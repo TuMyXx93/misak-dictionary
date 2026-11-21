@@ -664,7 +664,45 @@ dialog::backdrop {
   }
 }
 
+@keyframes misakNodeDrift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(var(--drift-x, 5px), calc(var(--drift-y, 5px) * -1), 0);
+  }
+  50% {
+    transform: translate3d(0, 0, 0);
+  }
+  75% {
+    transform: translate3d(calc(var(--drift-x, 5px) * -1), var(--drift-y, 5px), 0);
+  }
+}
+
+@keyframes misakScrollCue {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .misak-field-node-drift {
+    animation: misakNodeDrift var(--drift-duration, 10s) ease-in-out var(--drift-delay, 0s) infinite;
+  }
+
+  [data-drift-paused='true'] .misak-field-node-drift {
+    animation-play-state: paused;
+  }
+
+  .misak-scroll-cue {
+    animation: misakScrollCue 2s ease-in-out infinite;
+  }
+
   .misak-field-icon[data-animated='true'] .misak-svg-flame {
     transform-box: fill-box;
     transform-origin: center bottom;

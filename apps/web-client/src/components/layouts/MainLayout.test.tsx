@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { PublicShellProvider } from '@/contexts/PublicShellContext';
 import { MainLayout } from './MainLayout';
 
 describe('MainLayout', () => {
@@ -23,38 +24,36 @@ describe('MainLayout', () => {
     expect(getByText('Test Content')).toBeInTheDocument();
   });
 
-  it('aplica snap-y con snap-proximity mobile-first y md:snap-mandatory en escritorio', () => {
+  it('usa el flujo de documento raíz sin scroll-snap ni scroller anidado (Spec 015 Opción 2)', () => {
     const { container } = render(
       <MainLayout>
         <div>Content</div>
       </MainLayout>,
     );
 
-    const mainDiv = container.querySelector('.snap-y');
-    expect(mainDiv).toBeInTheDocument();
-    expect(mainDiv).toHaveClass('snap-proximity', 'md:snap-mandatory');
+    const wrapper = container.querySelector('.misak-public-scope');
+    expect(wrapper).toBeInTheDocument();
+    expect(wrapper).toHaveClass('min-h-dvh');
+    expect(wrapper).not.toHaveClass(
+      'snap-y',
+      'snap-proximity',
+      'md:snap-mandatory',
+      'overflow-y-scroll',
+      'h-dvh',
+    );
   });
 
-  it('tiene overflow-y-scroll configurado', () => {
-    const { container } = render(
-      <MainLayout>
-        <div>Content</div>
-      </MainLayout>,
+  it('delega al shell persistente cuando hasPublicShell es true', () => {
+    const { container, getByText } = render(
+      <PublicShellProvider value={{ hasPublicShell: true, setPageTitle: () => {} }}>
+        <MainLayout>
+          <div>Shell Content</div>
+        </MainLayout>
+      </PublicShellProvider>,
     );
 
-    const mainDiv = container.querySelector('.overflow-y-scroll');
-    expect(mainDiv).toBeInTheDocument();
-  });
-
-  it('tiene altura de viewport completa', () => {
-    const { container } = render(
-      <MainLayout>
-        <div>Content</div>
-      </MainLayout>,
-    );
-
-    const mainDiv = container.querySelector('.h-dvh');
-    expect(mainDiv).toBeInTheDocument();
+    expect(getByText('Shell Content')).toBeInTheDocument();
+    expect(container.querySelector('#home-scroll-container')).toBeNull();
   });
 
   it('permite múltiples children', () => {

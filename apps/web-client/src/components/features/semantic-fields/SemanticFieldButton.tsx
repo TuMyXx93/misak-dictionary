@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { SemanticFieldSummary } from '@/types/semanticField';
 import { cn } from '@/utils/cn';
@@ -181,7 +181,7 @@ export const SemanticFieldButton = ({
               initial={isSpatial ? { opacity: 0, width: 0 } : { opacity: 1, width: 'auto' }}
               animate={{ opacity: 1, width: 'auto' }}
               exit={isSpatial ? { opacity: 0, width: 0 } : undefined}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
               className="font-display font-bold text-sm tracking-wide text-white drop-shadow-xs whitespace-nowrap overflow-hidden pr-1"
             >
               {field.name || 'Campos semánticos'}
@@ -196,7 +196,7 @@ export const SemanticFieldButton = ({
       'bg-gradient-to-r from-[#0055AA] via-[#082245] to-[#2B0818] text-white',
       'border border-white/40 hover:border-white/90 shadow-xl shadow-black/60',
       'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] focus-visible:ring-offset-2 focus-visible:ring-offset-black',
-      'transition-[border-color,background-color,shadow] duration-200 select-none cursor-pointer',
+      'transition-[border-color,background-color,box-shadow] duration-200 select-none cursor-pointer',
       isSpatial
         ? isExpanded
           ? 'px-5 py-2.5 gap-3'
@@ -209,7 +209,6 @@ export const SemanticFieldButton = ({
       return (
         <MotionLink
           to={to}
-          layout={!prefersReducedMotion}
           onClick={handleClick}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
@@ -217,8 +216,8 @@ export const SemanticFieldButton = ({
           onBlur={handleBlur}
           aria-label={`Acceder a ${field.name || 'Campos semánticos'}: Catálogo general del diccionario`}
           className={globalClasses}
-          whileHover={!isSpatial || isTouchPointer() ? {} : { scale: 1.05 }}
-          whileFocus={!isSpatial ? { scale: 1.01 } : { scale: 1.05 }}
+          whileHover={!isSpatial || isTouchPointer() || prefersReducedMotion ? {} : { scale: 1.05 }}
+          whileFocus={prefersReducedMotion ? {} : !isSpatial ? { scale: 1.01 } : { scale: 1.05 }}
         >
           {globalContent}
         </MotionLink>
@@ -228,7 +227,6 @@ export const SemanticFieldButton = ({
     return (
       <motion.button
         type="button"
-        layout={!prefersReducedMotion}
         onClick={handleClick}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
@@ -236,8 +234,8 @@ export const SemanticFieldButton = ({
         onBlur={handleBlur}
         aria-label={`Acceder a ${field.name || 'Campos semánticos'}: Catálogo general del diccionario`}
         className={globalClasses}
-        whileHover={!isSpatial || isTouchPointer() ? {} : { scale: 1.05 }}
-        whileFocus={!isSpatial ? { scale: 1.01 } : { scale: 1.05 }}
+        whileHover={!isSpatial || isTouchPointer() || prefersReducedMotion ? {} : { scale: 1.05 }}
+        whileFocus={prefersReducedMotion ? {} : !isSpatial ? { scale: 1.01 } : { scale: 1.05 }}
       >
         {globalContent}
       </motion.button>
@@ -248,41 +246,25 @@ export const SemanticFieldButton = ({
   // VARIANTE: 'field-node' (Nodos 1..7 de campos semánticos)
   // --------------------------------------------------------------------------
   const staggerDelay = 0.15 + index * 0.08;
+  const hasCssDrift = isSpatial && !prefersReducedMotion && (field.drift?.duration ?? 0) > 0;
 
-  const drift =
-    !isSpatial || prefersReducedMotion
-      ? { x: [0], y: [0] }
-      : {
-          x: [0, field.drift.amplitudeX, 0, -field.drift.amplitudeX, 0],
-          y: [0, -field.drift.amplitudeY, 0, field.drift.amplitudeY, 0],
-        };
-
-  const transition =
-    !isSpatial || prefersReducedMotion
-      ? { duration: 0.4, delay: staggerDelay }
-      : {
-          opacity: { duration: 0.45, delay: staggerDelay },
-          x: {
-            duration: field.drift.duration,
-            repeat: Infinity,
-            ease: 'easeInOut',
-            delay: staggerDelay + field.drift.delay,
-          },
-          y: {
-            duration: field.drift.duration,
-            repeat: Infinity,
-            ease: 'easeInOut',
-            delay: staggerDelay + field.drift.delay,
-          },
-        };
+  const nodeStyle: CSSProperties | undefined = isSpatial
+    ? ({
+        left: `${safeX}%`,
+        top: `${safeY}%`,
+        '--drift-x': `${field.drift?.amplitudeX ?? 5}px`,
+        '--drift-y': `${field.drift?.amplitudeY ?? 5}px`,
+        '--drift-duration': `${field.drift?.duration ?? 10}s`,
+        '--drift-delay': `${staggerDelay + (field.drift?.delay ?? 0)}s`,
+      } as CSSProperties)
+    : undefined;
 
   return (
     <motion.button
       type="button"
-      layout={!prefersReducedMotion}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1, ...drift }}
-      transition={transition}
+      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.4, delay: staggerDelay }}
       onClick={handleClick}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -292,14 +274,18 @@ export const SemanticFieldButton = ({
       className={cn(
         isSpatial ? 'absolute rounded-full' : 'relative rounded-2xl w-full min-h-[48px]',
         isSpatial && (isExpanded ? 'z-30 max-w-[min(16rem,calc(100vw-1.5rem))]' : 'z-10'),
-        'group backdrop-blur-md bg-black/80 text-white shadow-lg pointer-events-auto cursor-pointer',
+        hasCssDrift && 'misak-field-node-drift',
+        'group bg-black/90 text-white shadow-lg pointer-events-auto cursor-pointer',
         isBlueAccent
           ? 'border border-[#0055AA]/75 hover:border-[#0055AA] hover:bg-[#0055AA]/35 hover:shadow-[0_0_20px_rgba(0,85,170,0.35)] focus-visible:ring-[#0055AA]'
           : 'border border-[#E52D6D]/65 hover:border-[#E52D6D] hover:bg-[#E52D6D]/25 hover:shadow-[0_0_20px_rgba(229,45,109,0.30)] focus-visible:ring-[#E52D6D]',
         'flex items-center gap-2.5 font-display select-none',
         'focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black',
         'focus:outline-none',
-        'transition-[border-color,background-color,transform] duration-200',
+        'transition-[border-color,background-color,box-shadow,scale] duration-200',
+        isSpatial
+          ? 'motion-safe:hover:scale-105 motion-safe:focus-visible:scale-105'
+          : 'motion-safe:focus-visible:scale-[1.01]',
         !isSpatial && 'px-4 py-3 justify-start text-left flex-row',
         isSpatial &&
           (expandDirection === 'right'
@@ -311,16 +297,7 @@ export const SemanticFieldButton = ({
             : 'w-12 h-12 md:w-13 md:h-13 min-h-[48px] min-w-[48px] justify-center p-0'),
         className,
       )}
-      style={
-        isSpatial
-          ? {
-              left: `${safeX}%`,
-              top: `${safeY}%`,
-            }
-          : undefined
-      }
-      whileHover={!isSpatial || isTouchPointer() ? {} : { scale: 1.05 }}
-      whileFocus={!isSpatial ? { scale: 1.01 } : { scale: 1.05 }}
+      style={nodeStyle}
     >
       <div
         className={cn(
@@ -340,7 +317,7 @@ export const SemanticFieldButton = ({
             initial={isSpatial ? { opacity: 0, width: 0 } : { opacity: 1, width: 'auto' }}
             animate={{ opacity: 1, width: 'auto' }}
             exit={isSpatial ? { opacity: 0, width: 0 } : undefined}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
             className="flex flex-col min-w-0 pr-1 text-left"
           >
             <span className="truncate font-bold text-xs sm:text-sm text-white tracking-wide">

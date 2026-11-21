@@ -54,18 +54,23 @@ export const CamposIndex = () => {
         <div className="container mx-auto px-4 py-8 sm:py-12 relative z-10">
           <div className="max-w-3xl mb-8">
             <motion.h1
-              className="text-fluid-h1 font-bold font-display tracking-tight text-balance mb-3 text-white"
-              initial={{ opacity: 0, y: -12 }}
+              tabIndex={-1}
+              className="text-fluid-h1 font-bold font-display tracking-tight text-balance mb-3 text-white focus:outline-none"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: 'easeOut' }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.45, ease: 'easeOut' }}
             >
               Campos semánticos
             </motion.h1>
             <motion.p
               className="text-gray-300 leading-relaxed"
-              initial={{ opacity: 0, y: -6 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.08, ease: 'easeOut' }}
+              transition={{
+                duration: prefersReducedMotion ? 0 : 0.4,
+                delay: prefersReducedMotion ? 0 : 0.08,
+                ease: 'easeOut',
+              }}
             >
               Explora los campos semánticos del diccionario Misak. Cada campo representa un ámbito
               del conocimiento ancestral de nuestra comunidad.

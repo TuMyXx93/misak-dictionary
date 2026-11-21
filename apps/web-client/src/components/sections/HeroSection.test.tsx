@@ -33,12 +33,12 @@ describe('HeroSection', () => {
     expect(scrollIcon).toBeInTheDocument();
   });
 
-  it('aplica las clases de estilo correctas y optimización LCP', () => {
+  it('aplica min-h-svh sin snap-start y optimización LCP prioritaria vía LazyImage (R-001, R-008)', () => {
     const { container } = renderHero();
 
     const section = container.querySelector('section');
-    expect(section).toHaveClass('relative', 'snap-start');
-    expect(section?.className).toContain('min-h-dvh');
+    expect(section).toHaveClass('relative', 'min-h-svh');
+    expect(section).not.toHaveClass('snap-start', 'min-h-dvh');
 
     const heroImg = container.querySelector('img[alt="Territorio Misak"]');
     expect(heroImg).not.toHaveAttribute('loading', 'lazy');
@@ -52,12 +52,14 @@ describe('HeroSection', () => {
     expect(overlay).toBeInTheDocument();
   });
 
-  it('el título tiene animación de framer-motion', () => {
+  it('el título h1 tiene tabIndex=-1, texto accesible estable y contenido visual Diccionario Misak (R-007, R-008)', () => {
     renderHero();
 
-    const title = screen.getByText('Diccionario Misak');
-    expect(title.tagName).toBe('H1');
-    expect(title).toHaveClass('text-fluid-hero', 'font-bold');
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1).toHaveAttribute('tabindex', '-1');
+    expect(h1).toHaveClass('text-fluid-hero', 'font-bold');
+    expect(h1.textContent).toContain('Wamtɵrmarɵpik — Diccionario Misak Namtrik – Castellano');
+    expect(screen.getByText('Diccionario Misak')).toBeInTheDocument();
   });
 
   it('renderiza el botón estandarizado "Campos Semánticos" sin punto magenta ni flecha', () => {
