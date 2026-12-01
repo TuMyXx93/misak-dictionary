@@ -27,8 +27,8 @@ const MOCK_ESCUDO_ITEM: GallerySymbolItem = {
 
 const MOCK_LOGO_ITEM: GallerySymbolItem = {
   id: 3,
-  url: 'https://api.iconify.design/mdi/book-open-variant.svg',
-  alt: 'Icono temporal de libro abierto',
+  url: '/brand/equipo-linguistico-misak.svg',
+  alt: 'Icono local del libro abierto del equipo lingüístico',
   title: 'Logo del equipo lingüístico Misak',
   subtitle: 'Investigación comunitaria Namtrik – Castellano',
   containEmblem: false,

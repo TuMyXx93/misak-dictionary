@@ -160,6 +160,20 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: 'portada',
+            lazy: async () => ({
+              Component: withPermission(
+                PERMISSIONS.MEDIOS_ESCRIBIR,
+                (await import('@/pages/admin/AdminPortadaPage')).AdminPortadaPage,
+                [
+                  PERMISSIONS.MEDIOS_ESCRIBIR,
+                  PERMISSIONS.AJUSTES_GESTIONAR,
+                  PERMISSIONS.TAXONOMIA_RATIFICAR,
+                ],
+              ),
+            }),
+          },
+          {
             path: 'revision',
             lazy: async () => ({
               Component: withPermission(

@@ -56,6 +56,15 @@ export const ADMIN_ROUTE_POLICIES: readonly AdminRoutePolicy[] = [
     anyOfPermissions: [PERMISSIONS.MEDIOS_LEER, PERMISSIONS.MEDIOS_ESCRIBIR],
   },
   {
+    path: '/admin/portada',
+    permission: PERMISSIONS.MEDIOS_ESCRIBIR,
+    anyOfPermissions: [
+      PERMISSIONS.MEDIOS_ESCRIBIR,
+      PERMISSIONS.AJUSTES_GESTIONAR,
+      PERMISSIONS.TAXONOMIA_RATIFICAR,
+    ],
+  },
+  {
     path: '/admin/revision',
     permission: PERMISSIONS.DICCIONARIO_LEER,
     anyOfPermissions: [

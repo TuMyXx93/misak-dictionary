@@ -63,6 +63,18 @@ const NAV_ITEMS: NavItem[] = [
       'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z',
   },
   {
+    label: 'Portada y Hero',
+    to: '/admin/portada',
+    permission: PERMISSIONS.MEDIOS_ESCRIBIR,
+    anyOfPermissions: [
+      PERMISSIONS.MEDIOS_ESCRIBIR,
+      PERMISSIONS.AJUSTES_GESTIONAR,
+      PERMISSIONS.TAXONOMIA_RATIFICAR,
+    ],
+    iconPath:
+      'M4 5a1 1 0 011-1h14a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h6a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM16 14h4M16 18h4',
+  },
+  {
     label: 'Cola de Revisión',
     to: '/admin/revision',
     permission: PERMISSIONS.TAXONOMIA_RATIFICAR,

@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ABREVIATURAS_OFICIALES, setDynamicAbreviaturasCatalog } from '@/constants/abreviaturas';
 import { AdminApiError, adminHttp } from '@/services/adminHttp';
 import { useAuthStore } from '@/stores/authStore';
+import type { HeroScrimIntensity, HomeHeroConfig } from '@/types/semanticField';
 
 export interface AdminSentidosParams {
   nodo?: string;
@@ -1118,7 +1119,18 @@ export interface AdminMediaItem {
   varianteDialectal?: string | null;
   descripcionEspanol?: string | null;
   descripcionNamtrik?: string | null;
+  altText?: string | null;
   licenciaComunitaria: string;
+  consentimientoComunitario?: boolean | null;
+  consentimientoVerificado?: boolean;
+  version?: number;
+  variantes?: Array<{
+    proposito: string;
+    mime: string;
+    anchoPx: number | null;
+    altoPx: number | null;
+    sizeBytes: string;
+  }>;
   subidoPorId?: string | null;
   ratificadoPorId?: string | null;
   ratificadoAt?: string | null;
@@ -1358,6 +1370,328 @@ export function useAdminMediaSentidoSearch(query: string, enabled = true, limit 
         `/api/admin/medios/buscar-sentidos?${params.toString()}`,
       );
       return res.data ?? [];
+    },
+  });
+}
+
+// =============================================================================
+// Spec 017 (T-021) — Gestión de Portada: Carrusel Hero, HOME_HERO_CONFIG y Slots
+// =============================================================================
+
+export interface VersionConflictDetails {
+  serverVersion: number;
+  serverData?: {
+    lema?: string;
+    glosa?: string;
+    version?: number;
+    updatedAt?: string;
+    [key: string]: unknown;
+  };
+}
+
+/**
+ * Extrae metadatos de conflicto de concurrencia (HTTP 409 VERSION_CONFLICT)
+ * desde un AdminApiError para alimentar ConflictoVersionDialog.
+ */
+export function extractVersionConflict(err: unknown): VersionConflictDetails | null {
+  if (!(err instanceof AdminApiError) || err.statusCode !== 409) {
+    return null;
+  }
+  const details = err.details;
+  if (!details || typeof details !== 'object') {
+    return { serverVersion: 1 };
+  }
+
+  const record = details as Record<string, unknown>;
+  const serverVersionRaw = record.serverVersion;
+  const serverVersion = typeof serverVersionRaw === 'number' ? serverVersionRaw : 1;
+  const rawServerData = record.serverData;
+  const serverData =
+    rawServerData && typeof rawServerData === 'object'
+      ? (rawServerData as VersionConflictDetails['serverData'])
+      : undefined;
+
+  return {
+    serverVersion,
+    serverData,
+  };
+}
+
+export interface AdminHeroSlideItem {
+  id: string;
+  uuid: string;
+  medioId: string;
+  orden: number;
+  activo: boolean;
+  tituloCortoNamtrik?: string | null;
+  tituloCortoEspanol?: string | null;
+  altTextOverride?: string | null;
+  scrimIntensity: HeroScrimIntensity;
+  focalX: number;
+  focalY: number;
+  mobileFocalX: number;
+  mobileFocalY: number;
+  vigenteDesde?: string | null;
+  vigenteHasta?: string | null;
+  estado: 'borrador' | 'ratificado' | string;
+  version: number;
+  creadoPorId?: string | null;
+  ultimoEditorId?: string | null;
+  ultimoEditorAt?: string | null;
+  ratificadoPorId?: string | null;
+  ratificadoAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  medio?: AdminMediaItem | null;
+}
+
+export interface CreateHeroSlideInput {
+  medioId: string;
+  orden?: number;
+  activo?: boolean;
+  tituloCortoNamtrik?: string | null;
+  tituloCortoEspanol?: string | null;
+  altTextOverride?: string | null;
+  scrimIntensity?: HeroScrimIntensity;
+  focalX?: number;
+  focalY?: number;
+  mobileFocalX?: number;
+  mobileFocalY?: number;
+  vigenteDesde?: string | null;
+  vigenteHasta?: string | null;
+}
+
+export interface UpdateHeroSlideInput {
+  id: string;
+  version: number;
+  orden?: number;
+  activo?: boolean;
+  tituloCortoNamtrik?: string | null;
+  tituloCortoEspanol?: string | null;
+  altTextOverride?: string | null;
+  scrimIntensity?: HeroScrimIntensity;
+  focalX?: number;
+  focalY?: number;
+  mobileFocalX?: number;
+  mobileFocalY?: number;
+  vigenteDesde?: string | null;
+  vigenteHasta?: string | null;
+}
+
+export function useAdminHeroSlides(enabled = true) {
+  return useQuery({
+    queryKey: ['admin', 'home', 'hero-slides'],
+    enabled,
+    queryFn: async () => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem[] }>(
+        '/api/admin/home/hero-slides',
+      );
+      return res.data ?? [];
+    },
+  });
+}
+
+export function useCreateHeroSlide() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CreateHeroSlideInput) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem }>(
+        '/api/admin/home/hero-slides',
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export function useUpdateHeroSlide() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: UpdateHeroSlideInput) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem }>(
+        `/api/admin/home/hero-slides/${id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export function useRatifyHeroSlide() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, version }: { id: string; version: number }) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem }>(
+        `/api/admin/home/hero-slides/${id}/ratificar`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ version }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export function useReorderHeroSlides() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (items: Array<{ id: string; orden: number; version: number }>) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem[] }>(
+        '/api/admin/home/hero-slides/reordenar',
+        {
+          method: 'PUT',
+          body: JSON.stringify({ items }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export function useDeleteHeroSlide() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, version }: { id: string; version?: number }) => {
+      await adminHttp<void>(`/api/admin/home/hero-slides/${id}`, {
+        method: 'DELETE',
+        body: version !== undefined ? JSON.stringify({ version }) : undefined,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export interface AdminHomeHeroConfigResponse {
+  config: HomeHeroConfig;
+  version: number;
+  updatedAt: string;
+}
+
+export function useAdminHomeHeroConfig(enabled = true) {
+  return useQuery({
+    queryKey: ['admin', 'settings', 'home-hero'],
+    enabled,
+    queryFn: async () => {
+      return adminHttp<AdminHomeHeroConfigResponse>('/api/admin/settings/home-hero');
+    },
+  });
+}
+
+export function useUpdateAdminHomeHeroConfig() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: Partial<HomeHeroConfig> & { version: number }) => {
+      return adminHttp<AdminHomeHeroConfigResponse>('/api/admin/settings/home-hero', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'settings', 'home-hero'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export interface AdminHomeSlotSemanticField {
+  id: string;
+  codigo: string;
+  slug: string;
+  namtrikTermino: string;
+  espanolTermino: string;
+  estado: 'borrador' | 'ratificado' | string;
+}
+
+export interface AdminHomeSlotItem {
+  id: string;
+  clave: string;
+  etiqueta: string;
+  posicion: number;
+  campoSemanticoId?: string | null;
+  version: number;
+  updatedAt: string;
+  campo?: AdminHomeSlotSemanticField | null;
+}
+
+export interface AdminHomeSlotsResponse {
+  slots: AdminHomeSlotItem[];
+  campos: AdminHomeSlotSemanticField[];
+}
+
+export function useAdminHomeSlots(enabled = true) {
+  return useQuery({
+    queryKey: ['admin', 'home', 'slots'],
+    enabled,
+    queryFn: async () => {
+      const res = await adminHttp<{ success: boolean; data: AdminHomeSlotsResponse }>(
+        '/api/admin/home/slots',
+      );
+      return res.data;
+    },
+  });
+}
+
+export function useUpdateAdminHomeSlot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      etiqueta,
+      posicion,
+      campoSemanticoId,
+      version,
+    }: {
+      id: string;
+      etiqueta?: string;
+      posicion?: number;
+      campoSemanticoId?: string | null;
+      version: number;
+    }) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHomeSlotItem }>(
+        `/api/admin/home/slots/${id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            etiqueta,
+            posicion,
+            campoSemanticoId,
+            version,
+          }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-slots'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }

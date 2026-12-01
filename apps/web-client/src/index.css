@@ -699,12 +699,18 @@ dialog::backdrop {
     animation: misakNodeDrift var(--drift-duration, 10s) ease-in-out var(--drift-delay, 0s) infinite;
   }
 
-  [data-drift-paused='true'] .misak-field-node-drift {
+  [data-drift-paused='true'] .misak-field-node-drift,
+  [data-hero-paused='true'] .misak-field-node-drift {
     animation-play-state: paused;
   }
 
   .misak-scroll-cue {
     animation: misakScrollCue 2s ease-in-out infinite;
+  }
+
+  [data-hero-paused='true'] .misak-scroll-cue,
+  [data-hero-paused='true'] .misak-field-icon * {
+    animation-play-state: paused;
   }
 
   .misak-field-icon[data-animated='true'] .misak-svg-flame {

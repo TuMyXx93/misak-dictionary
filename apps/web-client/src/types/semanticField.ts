@@ -32,6 +32,55 @@ export type EstadoSentido = 'borrador' | 'ratificado';
  */
 export type CulturalMediaType = 'audio' | 'imagen' | 'video' | (string & {});
 
+export interface PublicVisualMediaVariant {
+  perfil: 'thumb_320' | 'card_640' | 'medium_1024' | 'hero_1600';
+  width: number;
+  url: string;
+  mimetype: 'image/webp';
+}
+
+export interface PublicVisualMedia {
+  id: string;
+  uuid: string;
+  altText: string;
+  anchoPx: number | null;
+  altoPx: number | null;
+  focalX: number;
+  focalY: number;
+  fallbackUrl: string;
+  variants: PublicVisualMediaVariant[];
+  creditos: {
+    autor: string | null;
+    variante: string | null;
+    licencia: string;
+    descripcionNamtrik: string | null;
+    descripcionEspanol: string | null;
+  };
+}
+
+export type HeroTransitionStyle = 'crossfade' | 'subtle-zoom' | 'none';
+export type HeroScrimIntensity = 'suave' | 'medio' | 'alto';
+
+export interface HomeHeroConfig {
+  autoRotateEnabled: boolean;
+  intervalSeconds: number;
+  transitionDurationMs: number;
+  transitionStyle: HeroTransitionStyle;
+  pauseOnHoverOrFocus: boolean;
+  showIndicators: boolean;
+  showCreditsChip: boolean;
+}
+
+export interface PublicHeroSlide extends PublicVisualMedia {
+  slideId: string;
+  orden: number;
+  mobileFocalX: number;
+  mobileFocalY: number;
+  scrimIntensity: HeroScrimIntensity;
+  tituloCortoNamtrik: string | null;
+  tituloCortoEspanol: string | null;
+}
+
 export interface CulturalMediaSummary {
   id?: string;
   uuid: string;

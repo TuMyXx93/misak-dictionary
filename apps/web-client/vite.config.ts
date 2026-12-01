@@ -214,6 +214,10 @@ export default defineConfig({
               test: /\/admin\/(Sentido|AdminAbreviaturas)/,
             },
             {
+              name: 'admin-home',
+              test: /\/admin\/(AdminPortada|portada\/)/,
+            },
+            {
               name: 'admin-media-governance',
               test: /\/admin\/(Taxonomia|Revision|AdminMedia|MediaTaxonomyAndSentidoFields|mediaCatalogHelpers)/,
             },

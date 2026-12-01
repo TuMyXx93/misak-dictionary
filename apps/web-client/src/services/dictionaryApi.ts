@@ -9,7 +9,9 @@ import type {
   CulturalMediaSummary,
   CulturalMediaType,
   EstadoSentido,
+  HomeHeroConfig,
   Microfield,
+  PublicHeroSlide,
   SemanticField,
   Term,
 } from '@/types/semanticField';
@@ -200,6 +202,11 @@ export interface SearchResponse {
   };
 }
 
+export interface ApiHomeHero {
+  config: HomeHeroConfig;
+  slides: PublicHeroSlide[];
+}
+
 export interface ApiHomeSlot {
   id: string;
   clave: string;
@@ -269,6 +276,10 @@ export function fetchSemanticFields(signal?: AbortSignal): Promise<ApiSemanticFi
 
 export function fetchHomeSlots(signal?: AbortSignal): Promise<ApiHomeSlot[]> {
   return getJson<ApiHomeSlot[]>('/api/dictionary/home-slots', signal);
+}
+
+export function fetchHomeHero(signal?: AbortSignal): Promise<ApiHomeHero> {
+  return getJson<ApiHomeHero>('/api/dictionary/home-hero', signal);
 }
 
 export function fetchSemanticFieldBySlug(

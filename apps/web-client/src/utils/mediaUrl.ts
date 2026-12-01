@@ -7,7 +7,9 @@ const API_BASE_URL = String(rawBaseUrl).replace(/\/+$/, '');
 
 export interface MediaVariantDescriptor {
   perfil: string;
-  anchoPx: number;
+  anchoPx?: number;
+  width?: number;
+  url?: string;
   hashSha256?: string | null;
 }
 
@@ -82,15 +84,25 @@ export function buildWebpSrcSet(
   variants?: ReadonlyArray<MediaVariantDescriptor>,
 ): string | undefined {
   if (!variants || variants.length === 0) return undefined;
+  const resolveWidth = (variant: MediaVariantDescriptor): number =>
+    variant.anchoPx ?? variant.width ?? 0;
+
   const entries = [...variants]
-    .filter((variant) => Number.isFinite(variant.anchoPx) && variant.anchoPx > 0)
-    .sort((a, b) => a.anchoPx - b.anchoPx)
+    .filter((variant) => {
+      const w = resolveWidth(variant);
+      return Number.isFinite(w) && w > 0;
+    })
+    .sort((a, b) => resolveWidth(a) - resolveWidth(b))
     .map((variant) => {
+      const w = resolveWidth(variant);
+      if (variant.url) {
+        return `${resolveApiAssetUrl(variant.url)} ${w}w`;
+      }
       const hashPrefix = variant.hashSha256 ? variant.hashSha256.slice(0, 8) : undefined;
       return `${buildPublicMediaStreamUrl(uuid, {
         variant: variant.perfil,
         hash: hashPrefix,
-      })} ${variant.anchoPx}w`;
+      })} ${w}w`;
     });
   return entries.length > 0 ? entries.join(', ') : undefined;
 }
