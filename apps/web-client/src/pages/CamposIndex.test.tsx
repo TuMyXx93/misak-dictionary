@@ -87,6 +87,25 @@ describe('CamposIndex', () => {
       expect(screen.getByRole('button', { name: /reintentar/i })).toBeInTheDocument();
     });
   });
+
+  it('evita backdrop-blur-md en tarjetas y mantiene SemanticFieldIcon en modo estático (Spec 016 R-002)', async () => {
+    const { container } = renderCamposIndex();
+    await waitFor(() => {
+      expect(screen.getByText('Ya')).toBeInTheDocument();
+    });
+
+    const cards = Array.from(container.querySelectorAll('a[href^="/campos/"]'));
+    expect(cards.length).toBeGreaterThan(0);
+    for (const card of cards) {
+      expect(card.className).not.toContain('backdrop-blur-md');
+    }
+
+    const icons = Array.from(container.querySelectorAll('.misak-field-icon'));
+    expect(icons.length).toBeGreaterThan(0);
+    for (const icon of icons) {
+      expect(icon).toHaveAttribute('data-animated', 'false');
+    }
+  });
 });
 
 // Referencia para evitar lint de import no usado

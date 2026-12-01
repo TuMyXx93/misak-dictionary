@@ -3,26 +3,30 @@
  *
  * Navegación pública mobile-first (320px -> desktop) del Diccionario Misak.
  * - Incluye la cinta oficial de 4 franjas (#E52D6D, #0055AA, #FFFFFF, #000000) y el Escudo Misak.
- * - Header condicional inteligente: oculto en el Hero de la Home, visible en scroll y en /campos/*.
- * - Sincronización precisa de estado activo para Inicio, Campos Semánticos, Recorrido, Símbolos y Créditos.
- * - Drawer móvil con altura 100svh, bloqueo inert del contenido de fondo, Escape y light-dismiss.
+ * - Header condicional inteligente: oculto con `inert` en el Hero de la Home, visible en scroll y en /campos/*.
+ * - Píldora activa compartida (layoutId) animada en GPU sin saltos de ancho ni CLS horizontal.
+ * - Drawer móvil con altura 100svh, bloqueo inert del contenido de fondo, Escape, light-dismiss y tap targets >= 48px.
  */
 
+import { LayoutGroup, motion, useReducedMotion } from 'framer-motion';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Link, useInRouterContext, useLocation } from 'react-router-dom';
+import { Link, useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
 import { MisakBandStripe, MisakBrandEmblem } from '@/components/ui/MisakBandStripe';
 import { MisakWordmark } from '@/components/ui/MisakWordmark';
+import type { HomeSectionId } from '@/hooks/useHomeNavigation';
 import { cn } from '@/utils/cn';
 
 export interface PublicHeaderProps {
   /** ID del elemento contenedor principal para aplicar atributo inert al abrir el menú móvil */
   mainTargetId?: string;
-  /** En el Home scrollytelling la barra puede flotar fija sobre el contenido */
+  /** En el Home la barra puede flotar fija sobre el contenido */
   variant?: 'overlay' | 'sticky';
-  /** Si es false, oculta suavemente el header hacia arriba */
+  /** Si es false, oculta suavemente el header hacia arriba con inert */
   isVisible?: boolean;
   /** Sección activa actualmente (p. ej. 'inicio', 'recorrido', 'simbolos', 'creditos') */
   activeSection?: string;
+  /** Callback coordinado con useHomeNavigation para scroll programático y sincronización de URL */
+  onNavigateSection?: (sectionId: HomeSectionId) => void;
 }
 
 const PRIMARY_CAMPOS_NAV = {
@@ -45,6 +49,7 @@ export const PublicHeader = ({
   variant = 'sticky',
   isVisible = true,
   activeSection,
+  onNavigateSection,
 }: PublicHeaderProps) => {
   const inRouter = useInRouterContext();
   if (!inRouter) return null;
@@ -55,6 +60,7 @@ export const PublicHeader = ({
       variant={variant}
       isVisible={isVisible}
       activeSection={activeSection}
+      onNavigateSection={onNavigateSection}
     />
   );
 };
@@ -64,6 +70,7 @@ interface PublicHeaderInnerProps {
   variant: 'overlay' | 'sticky';
   isVisible: boolean;
   activeSection?: string;
+  onNavigateSection?: (sectionId: HomeSectionId) => void;
 }
 
 const PublicHeaderInner = ({
@@ -71,12 +78,19 @@ const PublicHeaderInner = ({
   variant,
   isVisible,
   activeSection,
+  onNavigateSection,
 }: PublicHeaderInnerProps) => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
+  const navGroupId = useId();
+  const headerRef = useRef<HTMLElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const isHidden = !isVisible && !drawerOpen;
 
   const closeDrawer = useCallback(() => {
     setDrawerOpen(false);
@@ -84,6 +98,19 @@ const PublicHeaderInner = ({
       triggerRef.current?.focus();
     });
   }, []);
+
+  // Desenfocar cualquier control dentro del header al ocultarse para evitar foco fantasma (WCAG 2.4.11)
+  useEffect(() => {
+    if (!isHidden) return;
+    const activeEl = document.activeElement;
+    if (
+      activeEl instanceof HTMLElement &&
+      headerRef.current &&
+      headerRef.current.contains(activeEl)
+    ) {
+      activeEl.blur();
+    }
+  }, [isHidden]);
 
   // Cerrar el drawer al cambiar de ruta o hash
   // biome-ignore lint/correctness/useExhaustiveDependencies: el efecto debe reaccionar al cambio de ruta/hash para cerrar el drawer móvil
@@ -126,13 +153,24 @@ const PublicHeaderInner = ({
     setDrawerOpen(false);
     const isHomeAnchor = to === '/' || to.startsWith('/#');
     if (location.pathname === '/' && isHomeAnchor) {
-      const targetId = to.includes('#') ? to.split('#')[1] : 'inicio';
-      const targetEl = document.getElementById(targetId);
-      if (targetEl) {
-        e.preventDefault();
-        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        window.history.replaceState(null, '', to);
+      const targetId = (to.includes('#') ? to.split('#')[1] : 'inicio') as HomeSectionId;
+      e.preventDefault();
+
+      if (onNavigateSection) {
+        onNavigateSection(targetId);
+        return;
       }
+
+      const behavior: ScrollBehavior = prefersReducedMotion ? 'auto' : 'smooth';
+      if (targetId === 'inicio' && typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, behavior });
+      } else {
+        const targetEl = document.getElementById(targetId);
+        if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+          targetEl.scrollIntoView({ behavior, block: 'start' });
+        }
+      }
+      navigate(to, { replace: true, preventScrollReset: true });
     }
   };
 
@@ -142,7 +180,9 @@ const PublicHeaderInner = ({
       return location.pathname.startsWith('/campos');
     }
     if (location.pathname === '/') {
-      const currentActive = activeSection || location.hash.replace('#', '') || 'inicio';
+      const hashSection = location.hash.replace('#', '');
+      const normalizedHash = hashSection === 'territorio-metafora' ? 'recorrido' : hashSection;
+      const currentActive = activeSection || normalizedHash || 'inicio';
       return currentActive === sectionId;
     }
     return false;
@@ -151,10 +191,12 @@ const PublicHeaderInner = ({
   return (
     <>
       <header
+        ref={headerRef}
+        inert={isHidden}
         className={cn(
-          'w-full z-40 border-b border-[#0055AA]/35 backdrop-blur-md transition-all duration-300',
+          'w-full z-40 border-b border-[#0055AA]/35 backdrop-blur-md transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-opacity motion-reduce:duration-150',
           isOverlay ? 'fixed top-0 inset-x-0 bg-black/75' : 'sticky top-0 bg-black/88',
-          !isVisible && !drawerOpen && 'opacity-0 -translate-y-full pointer-events-none',
+          isHidden && 'opacity-0 -translate-y-full motion-reduce:translate-y-0 pointer-events-none',
         )}
       >
         {/* Cinta superior en el orden canónico de la bandera Misak */}
@@ -165,7 +207,7 @@ const PublicHeaderInner = ({
           <Link
             to="/"
             onClick={handleLinkClick('/')}
-            className="inline-flex items-center gap-2.5 min-w-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] rounded-xl p-1"
+            className="inline-flex items-center gap-2.5 min-w-0 min-h-12 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] rounded-xl px-1.5 py-1"
           >
             <MisakBrandEmblem
               emblem="escudo"
@@ -184,34 +226,47 @@ const PublicHeaderInner = ({
             </div>
           </Link>
 
-          {/* Navegación Desktop con indicador activo coherente */}
-          <nav
-            aria-label="Navegación principal del diccionario"
-            className="hidden md:flex items-center gap-1 lg:gap-2"
-          >
-            {PUBLIC_NAV_LINKS.map((item) => {
-              const isActive = checkIsActive(item.to, item.sectionId);
+          {/* Navegación Desktop con píldora compartida en GPU y métricas fijas (CLS = 0) */}
+          <LayoutGroup id={navGroupId}>
+            <nav
+              aria-label="Navegación principal del diccionario"
+              className="hidden md:flex items-center gap-1 lg:gap-2"
+            >
+              {PUBLIC_NAV_LINKS.map((item) => {
+                const isActive = checkIsActive(item.to, item.sectionId);
 
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  onClick={handleLinkClick(item.to)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={cn(
-                    'px-3.5 py-2 rounded-xl text-xs lg:text-sm font-medium transition-all min-h-[40px] inline-flex items-center',
-                    isActive
-                      ? 'bg-[#0055AA]/30 text-white border border-[#0055AA]/70 shadow-xs font-semibold'
-                      : 'text-text-muted hover:text-white hover:bg-white/8',
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    onClick={handleLinkClick(item.to)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={cn(
+                      'relative px-3.5 py-2 rounded-xl text-xs lg:text-sm font-semibold border border-transparent min-h-12 inline-flex items-center transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D]',
+                      isActive ? 'text-white' : 'text-text-muted hover:text-white hover:bg-white/8',
+                    )}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="public-nav-active-pill"
+                        data-active-pill="true"
+                        aria-hidden="true"
+                        transition={
+                          prefersReducedMotion
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 420, damping: 34, mass: 0.8 }
+                        }
+                        className="absolute inset-0 rounded-xl bg-[#0055AA]/30 border border-[#0055AA]/70 shadow-xs pointer-events-none"
+                      />
+                    )}
+                    <span className="relative z-10">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </LayoutGroup>
 
-          {/* Acciones Derecha (Móvil) */}
+          {/* Acciones Derecha (Móvil — Tap targets >= 48px) */}
           <div className="flex items-center gap-2">
             <Link
               to={PRIMARY_CAMPOS_NAV.to}
@@ -221,12 +276,12 @@ const PublicHeaderInner = ({
                   ? 'page'
                   : undefined
               }
-              className="md:hidden inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-xl text-xs font-semibold bg-[#0055AA] text-white border border-[#0055AA] shadow-xs"
+              className="md:hidden inline-flex items-center gap-1.5 px-3.5 py-2 min-h-12 rounded-xl text-xs font-semibold bg-[#0055AA] text-white border border-[#0055AA] shadow-xs"
             >
               <span>{PRIMARY_CAMPOS_NAV.shortLabel}</span>
             </Link>
 
-            {/* Botón Hamburguesa Móvil (44x44px mínimo) */}
+            {/* Botón Hamburguesa Móvil (48x48px mínimo) */}
             <button
               ref={triggerRef}
               type="button"
@@ -234,7 +289,7 @@ const PublicHeaderInner = ({
               aria-expanded={drawerOpen}
               aria-controls={drawerId}
               onClick={() => setDrawerOpen((prev) => !prev)}
-              className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D]"
+              className="md:hidden inline-flex items-center justify-center w-12 h-12 min-w-12 min-h-12 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D]"
             >
               <svg
                 aria-hidden="true"
@@ -290,7 +345,7 @@ const PublicHeaderInner = ({
                   type="button"
                   onClick={closeDrawer}
                   aria-label="Cerrar menú"
-                  className="w-10 h-10 rounded-xl inline-flex items-center justify-center text-text-muted hover:text-white hover:bg-white/10"
+                  className="w-12 h-12 min-w-12 min-h-12 rounded-xl inline-flex items-center justify-center text-text-muted hover:text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D]"
                 >
                   <svg
                     aria-hidden="true"
@@ -316,10 +371,10 @@ const PublicHeaderInner = ({
                         onClick={handleLinkClick(item.to)}
                         aria-current={isActive ? 'page' : undefined}
                         className={cn(
-                          'flex items-center justify-between px-4 py-3 min-h-[48px] rounded-xl text-sm font-semibold transition-colors',
+                          'flex items-center justify-between px-4 py-3 min-h-12 rounded-xl text-sm font-semibold border transition-colors',
                           isActive
-                            ? 'bg-[#0055AA]/30 text-white border border-[#0055AA]'
-                            : 'text-text-muted hover:text-white hover:bg-white/8',
+                            ? 'bg-[#0055AA]/30 text-white border-[#0055AA]'
+                            : 'text-text-muted border-transparent hover:text-white hover:bg-white/8',
                         )}
                       >
                         <span>{item.label}</span>

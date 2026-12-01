@@ -37,7 +37,7 @@ export const SubfieldCard = ({ subfield, fieldId }: SubfieldCardProps) => {
   return (
     <Link
       to={`/campos/${fieldId}/${subfield.id}`}
-      className="group h-full flex flex-col justify-between p-5 sm:p-6 rounded-2xl border border-[#0055AA]/40 bg-background-dark/65 hover:bg-background-dark/90 hover:border-[#E52D6D]/75 transition-all duration-250 shadow-md @container"
+      className="group h-full flex flex-col justify-between p-5 sm:p-6 rounded-2xl border border-[#0055AA]/40 bg-background-dark/65 hover:bg-background-dark/90 hover:border-[#E52D6D]/75 focus:outline-none focus-visible:outline-2 focus-visible:outline-[#E52D6D] focus-visible:outline-offset-2 transition-all duration-250 shadow-md @container"
     >
       <div className="space-y-2.5 min-w-0">
         <div className="flex items-start justify-between gap-3">

@@ -1,7 +1,7 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/stores/authStore';
-import { router } from './index';
+import { router, routes } from './index';
 
 // Mocks para evitar llamadas a red en renderizado
 vi.mock('@/services/adminHttp', () => ({
@@ -43,8 +43,20 @@ describe('Admin Router Integration (T-051, R-001, R-004, R-023)', () => {
   });
 
   it('el router está configurado con las rutas administrativas protegidas', () => {
+    const flattenRoutes = (
+      routeList: typeof router.routes,
+    ): Array<(typeof router.routes)[number]> => {
+      return routeList.flatMap((route) => [
+        route,
+        ...(route.children ? flattenRoutes(route.children) : []),
+      ]);
+    };
+
     expect(router).toBeDefined();
-    expect(router.routes.some((r) => r.path === '/admin')).toBe(true);
-    expect(router.routes.some((r) => r.path === '/admin/login')).toBe(true);
+    expect(routes[0]?.HydrateFallback).toBeDefined();
+
+    const allRoutes = flattenRoutes(router.routes);
+    expect(allRoutes.some((r) => r.path === '/admin')).toBe(true);
+    expect(allRoutes.some((r) => r.path === '/admin/login')).toBe(true);
   });
 });

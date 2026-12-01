@@ -3,10 +3,11 @@ import { useLazyImage } from '@/hooks/useLazyImage';
 import { cn } from '@/utils/cn';
 
 /**
- * LazyImage - Componente de imagen con lazy loading y responsive images
+ * LazyImage - Componente canónico de imagen (Constitución C3.3)
  *
  * Implementa lazy loading usando Intersection Observer y muestra
- * un skeleton loader mientras la imagen se carga.
+ * un skeleton loader mientras la imagen se carga, con soporte `priority`
+ * para candidatos LCP (`fetchPriority="high"`, sin `loading="lazy"` ni fade oculto).
  * Soporta srcset, sizes, WebP con fallback automático y modos de ajuste `cover` / `contain`.
  */
 
@@ -21,6 +22,8 @@ interface LazyImageProps {
   imgClassName?: string;
   /** Modo de ajuste visual de la imagen ('cover' para tarjetas/portadas, 'contain' para visores completos sin recorte) */
   fit?: 'cover' | 'contain';
+  /** Prioriza descarga LCP (fetchPriority="high", sin lazy loading ni skeleton) */
+  priority?: boolean;
   /** Ancho intrínseco opcional para preservar aspect ratio previo a la carga */
   width?: number;
   /** Alto intrínseco opcional para preservar aspect ratio previo a la carga */
@@ -35,7 +38,7 @@ interface LazyImageProps {
   webpSrc?: string;
   /** srcset para la imagen WebP */
   webpSrcSet?: string;
-  /** Props adicionales para motion.img */
+  /** Props adicionales para img / motion.img */
   [key: string]: unknown;
 }
 
@@ -45,6 +48,7 @@ export const LazyImage = ({
   className = '',
   imgClassName = '',
   fit = 'cover',
+  priority = false,
   width,
   height,
   placeholder,
@@ -54,16 +58,17 @@ export const LazyImage = ({
   webpSrcSet,
   ...props
 }: LazyImageProps) => {
-  const { imageSrc, isLoaded, imgRef } = useLazyImage(src, placeholder);
+  const { imageSrc, isLoaded, imgRef } = useLazyImage(src, placeholder, priority);
 
   // Determinar si usamos <picture> (cuando hay WebP) o <img> simple
   const usePicture = !!(webpSrc || webpSrcSet);
   const isContain = fit === 'contain';
+  const showImageImmediately = priority || isLoaded;
 
   const wrapperClasses = isContain
     ? cn(
         'relative flex items-center justify-center max-w-full max-h-full min-w-0 min-h-0',
-        !isLoaded && 'min-w-[140px] min-h-[140px]',
+        !showImageImmediately && 'min-w-[140px] min-h-[140px]',
         className,
       )
     : cn('relative overflow-hidden', className);
@@ -71,14 +76,72 @@ export const LazyImage = ({
   const imageClasses = isContain
     ? cn(
         'block max-w-full max-h-full w-auto h-auto object-contain transition-opacity duration-500',
-        isLoaded ? 'opacity-100' : 'opacity-0',
+        showImageImmediately ? 'opacity-100' : 'opacity-0',
         imgClassName,
       )
     : cn(
         'w-full h-full object-cover transition-opacity duration-500',
-        isLoaded ? 'opacity-100' : 'opacity-0',
+        showImageImmediately ? 'opacity-100' : 'opacity-0',
         imgClassName,
       );
+
+  if (priority) {
+    const priorityImgProps = {
+      ...(props as React.ImgHTMLAttributes<HTMLImageElement>),
+      loading: undefined,
+    };
+
+    return (
+      <div className={wrapperClasses}>
+        {usePicture ? (
+          <picture
+            className={
+              isContain
+                ? 'flex items-center justify-center max-w-full max-h-full min-w-0 min-h-0'
+                : 'block w-full h-full'
+            }
+          >
+            <source type="image/webp" srcSet={webpSrcSet || webpSrc} sizes={sizes} />
+            <img
+              src={src}
+              srcSet={srcSet}
+              sizes={sizes}
+              alt={alt}
+              width={width}
+              height={height}
+              fetchPriority="high"
+              decoding="async"
+              {...priorityImgProps}
+              className={cn(
+                isContain
+                  ? 'block max-w-full max-h-full w-auto h-auto object-contain'
+                  : 'w-full h-full object-cover',
+                imgClassName,
+              )}
+            />
+          </picture>
+        ) : (
+          <img
+            src={src}
+            srcSet={srcSet}
+            sizes={sizes}
+            alt={alt}
+            width={width}
+            height={height}
+            fetchPriority="high"
+            decoding="async"
+            {...priorityImgProps}
+            className={cn(
+              isContain
+                ? 'block max-w-full max-h-full w-auto h-auto object-contain'
+                : 'w-full h-full object-cover',
+              imgClassName,
+            )}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={wrapperClasses}>

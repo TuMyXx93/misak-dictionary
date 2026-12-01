@@ -72,6 +72,38 @@ describe('useRotatingText', () => {
     expect(result.current.displayText).toBe('Primero');
   });
 
+  it('limpia el setTimeout anidado al desmontar durante la ventana de fade (R-008)', () => {
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const errorSpy = vi.spyOn(console, 'error');
+
+    const { unmount } = renderHook(() =>
+      useRotatingText({
+        texts: ['Uno', 'Dos'],
+        intervalMs: 1000,
+        fadeDurationMs: 300,
+      }),
+    );
+
+    // Entrar en la ventana de fade donde swapTimeout está activo
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    unmount();
+
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(errorSpy).not.toHaveBeenCalled();
+
+    clearTimeoutSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
   it('respeta prefers-reduced-motion fijando el primer elemento sin animar', () => {
     mockUseReducedMotion.mockReturnValue(true);
 

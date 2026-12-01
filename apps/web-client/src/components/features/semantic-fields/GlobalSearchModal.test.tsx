@@ -124,4 +124,61 @@ describe('GlobalSearchModal', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     window.history.pushState({}, '', '/');
   });
+
+  it('elimina backdrop-blur-md y animate-pulse, usa clases landscape/puntero, piso --vvh 160px y protege Escape en composición IME (Spec 016)', () => {
+    const originalVV = window.visualViewport;
+    let fakeHeight = 180;
+    const fakeVV = {
+      get height() {
+        return fakeHeight;
+      },
+      offsetTop: 0,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as VisualViewport;
+
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      writable: true,
+      value: fakeVV,
+    });
+
+    try {
+      renderWithProviders();
+      fireEvent.click(screen.getByText('Abrir modal test'));
+
+      const dialog = screen.getByRole('dialog', { name: /Buscador global del diccionario/i });
+      expect(dialog.className).toContain('misak-search-dialog');
+      expect(dialog.className).not.toContain('backdrop-blur-md');
+      expect(dialog.style.getPropertyValue('--vvh')).toBe('180px');
+
+      const closeBtn = screen.getByRole('button', { name: /Cerrar buscador/i });
+      expect(closeBtn.className).toContain('w-12');
+      expect(closeBtn.className).toContain('h-12');
+      expect(dialog.querySelectorAll('.animate-pulse')).toHaveLength(0);
+
+      // Clases de puntero real en vez de hidden sm:inline
+      const desktopHint = screen.getByText(/Ctrl\+N·P/i);
+      const touchHint = screen.getByText(/Toca un resultado o presiona Buscar/i);
+      expect(desktopHint.className).toContain('misak-search-hint-desktop');
+      expect(desktopHint.className).not.toContain('hidden');
+      expect(touchHint.className).toContain('misak-search-hint-touch');
+      expect(touchHint.className).not.toContain('sm:hidden');
+
+      // Escape durante composición IME no debe cerrar el modal
+      fakeHeight = 100;
+      fireEvent.keyDown(window, { key: 'Escape', isComposing: true });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+      // Escape normal sí cierra el modal
+      fireEvent.keyDown(window, { key: 'Escape', isComposing: false });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, 'visualViewport', {
+        configurable: true,
+        writable: true,
+        value: originalVV,
+      });
+    }
+  });
 });

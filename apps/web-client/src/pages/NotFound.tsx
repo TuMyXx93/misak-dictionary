@@ -28,6 +28,7 @@ export const NotFound: FC = () => {
         >
           {/* Número 404 grande */}
           <motion.h1
+            tabIndex={-1}
             initial={{ scale: 0.8 }}
             animate={{ scale: 1 }}
             transition={{
@@ -36,7 +37,7 @@ export const NotFound: FC = () => {
               stiffness: 200,
               damping: 15,
             }}
-            className="mb-4 text-9xl font-bold text-primary"
+            className="mb-4 text-9xl font-bold text-primary focus:outline-none focus-visible:outline-none"
             aria-label="Error 404"
           >
             404

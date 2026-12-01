@@ -38,7 +38,8 @@ describe('InfoSection', () => {
     const { container } = render(<InfoSection />);
 
     const section = container.querySelector('section');
-    expect(section).toHaveClass('min-h-dvh', 'snap-start', 'bg-background');
+    expect(section).toHaveClass('scroll-mt-16', 'bg-background');
+    expect(section).not.toHaveClass('min-h-dvh', 'snap-start');
     expect(section).toHaveAttribute('aria-labelledby', 'info-heading');
     expect(section).toHaveAttribute('id', 'territorio-metafora');
   });

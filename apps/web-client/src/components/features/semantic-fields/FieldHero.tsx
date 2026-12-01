@@ -110,7 +110,7 @@ export const FieldHero = ({
             )}
             <div className="min-w-0 flex-1">
               <h1
-                className="text-fluid-h1 font-bold font-display tracking-tight text-white break-words"
+                className="text-fluid-h1 font-bold font-display tracking-tight text-white break-words focus:outline-none focus-visible:outline-none"
                 tabIndex={-1}
               >
                 {resolvedTitle}

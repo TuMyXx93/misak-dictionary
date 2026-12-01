@@ -47,7 +47,12 @@ export const MicrofieldPage = () => {
       <FieldLayout pageTitle="Campo no encontrado">
         <div className="min-h-[60dvh] bg-background text-white flex items-center justify-center px-4">
           <div className="text-center">
-            <h1 className="text-3xl font-bold font-display mb-4">Campo no encontrado</h1>
+            <h1
+              tabIndex={-1}
+              className="text-3xl font-bold font-display mb-4 focus:outline-none focus-visible:outline-none"
+            >
+              Campo no encontrado
+            </h1>
             <Link to="/campos" className="text-primary-light hover:underline">
               Volver a Campos
             </Link>
@@ -62,7 +67,12 @@ export const MicrofieldPage = () => {
       <FieldLayout pageTitle="Subcampo no encontrado">
         <div className="min-h-[60dvh] bg-background text-white flex items-center justify-center px-4">
           <div className="text-center">
-            <h1 className="text-3xl font-bold font-display mb-4">Subcampo no encontrado</h1>
+            <h1
+              tabIndex={-1}
+              className="text-3xl font-bold font-display mb-4 focus:outline-none focus-visible:outline-none"
+            >
+              Subcampo no encontrado
+            </h1>
             <Link to={`/campos/${field.id}`} className="text-primary-light hover:underline">
               Volver a {field.name}
             </Link>
@@ -77,7 +87,12 @@ export const MicrofieldPage = () => {
       <FieldLayout pageTitle="Microcampo no encontrado">
         <div className="min-h-[60dvh] bg-background text-white flex items-center justify-center px-4">
           <div className="text-center">
-            <h1 className="text-3xl font-bold font-display mb-4">Microcampo no encontrado</h1>
+            <h1
+              tabIndex={-1}
+              className="text-3xl font-bold font-display mb-4 focus:outline-none focus-visible:outline-none"
+            >
+              Microcampo no encontrado
+            </h1>
             <Link
               to={`/campos/${field.id}/${subfield.id}`}
               className="text-primary-light hover:underline"

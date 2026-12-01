@@ -1,8 +1,8 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
-**Última Actualización**: 2026-11-14  
+**Última Actualización**: 2026-11-30  
 **Versión**: `v0.5.0-alpha.0`  
-**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 014` consolidadas)  
+**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 015` consolidadas; enmienda `Spec 015 v0.1.1` + `Spec 016` implementadas en `fix/015-navegacion-publica-scroll-determinista`)  
 **Estado Operativo**: Plataforma funcional de extremo a extremo (Exploración Pública + Buscador Global Híbrido Multinivel con Deep Linking Anti-CLS + Catálogo Dinámico de Abreviaturas + Panel Editorial RBAC Endurecido con Máquina de Estados Editorial y Fuente Única de Rutas `ADMIN_ROUTE_POLICIES`)
 
 ---
@@ -11,7 +11,7 @@
 
 **Wamtɵrmarɵpik — Diccionario Misak** es la plataforma digital bilingüe (`Namtrik – Castellano`) del pueblo Misak. El sistema integra una aplicación web progresiva (**PWA**) de alto rendimiento visual y cultural con un servicio **API Clean Architecture** sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18**.
 
-### Hitos Consolidados (`Spec 001` – `Spec 014`)
+### Hitos Consolidados (`Spec 001` – `Spec 016`)
 
 1. **Gobernanza SDD y Ecosistema Multi-Agente (`Spec 001`, `ADR-0001`, `ADR-0002`)**: Constitución del proyecto, contratos EARS + Gherkin, sincronización determinista `.opencode/` → `.agents/` y gates de calidad (`/version-gate`, `/docs-gate`, `/merge-gate`).
 2. **Seguridad, Autenticación y RBAC (`Spec 002`, `Spec 008`, `ADR-0004`)**: Hashing primario **Argon2id** (`@node-rs/argon2`) con migración transparente de hashes heredados, `accessToken` JWT en memoria (`15m`), `refreshToken` opaco en cookie `HttpOnly` (`7d`) con rotación *single-flight*, bloqueo ante intentos fallidos, flujo forzoso de cambio de clave temporal y 6 roles con permisos granulares.
@@ -33,6 +33,8 @@
     - **Fuente Única de Verdad RBAC (`ADMIN_ROUTE_POLICIES`) y Saneamiento Post-Login**: Unifica router guards, sidebar de `AdminLayout`, `canAccessAdminPath` y `firstAllowedRoute`, eliminando redirecciones a rutas heredadas no autorizadas (`location.state.from`) y condiciones de carrera al cerrar sesión.
     - **Alineación de Permisos y Estado de Cuenta Activa**: `DELETE` de sentidos y `/api/admin/papelera` exigen `dictionary:delete`; `/revertir` exige `taxonomy:revert`; `/api/admin/settings` y `/admin/ajustes` usan `settings:manage` (habilitando a `admin` y `super_admin`); `/admin/dashboard` usa `dictionary:read`; `adminMediaRoutes` resuelve `user.userId` con alias `/ratify` y `PATCH /:id`; y `requirePasswordChanged` bloquea en tiempo real cuentas suspendidas (`isActive: false` → `403 AUTH_ACCOUNT_SUSPENDED`).
 11. **Ecosistema Bidireccional de Medios Culturales, Streaming Móvil RFC 9110 y Layout Responsivo (`Spec 014`, `ADR-0010`)**: Vinculación bidireccional DAM ↔ `SentidoEditorPage` sin duplicar binarios (`PATCH /api/admin/medios/:id`, `AdminMediaEditModal`, `AdminMediaLinkExistingModal`, rollback de huérfanos y sanitización SVG/CSP), streaming autenticado con cookie `misak_at` y cumplimiento RFC 9110 (`HEAD`, sufijo `bytes=-N`, `ETag`/`If-None-Match` `304`/`If-Range`, `proxy_buffering off` y `416 Content-Range: bytes */total`), aislamiento de cuotas (`stream`/`admin`/`public`/`global`, pool acotado `PrismaPg` y caché compartida `SystemSettingsService`), resiliencia de `AudioPlayerContext` en navegadores móviles + `CulturalVideoPlayer` (`preload="none"` y relación de aspecto dinámica) + caché Workbox sólo `status 200`, visor `CulturalMediaLightbox` sin recortes (`fit="contain"`, `92dvh`), regiones de tabla operables por teclado, filtros admin con `useDebounce`, `<dialog>` nativo sin atributos/listeners redundantes y sidebar administrativo con scroll independiente en `<nav>` y desbloqueo `inert` vía `matchMedia` (`R-015`).
+12. **Navegación Pública Fluida, Header GPU y Restauración Determinista de Scroll (`Spec 015` `v0.1.1`, `ADR-0011`)**: Adopción de desplazamiento único sobre el documento raíz sin `scroll-snap` ni scroller anidado (`MainLayout`, portada `HeroSection` en `min-h-svh` y capítulos `scroll-mt-16`), `RootLayout` con `<ScrollRestoration />` de React Router 7 + `HydrateFallback` y rutas `route.lazy`, shell público persistente (`PublicLayout` + `PublicShellContext` con `HomeHeader` aislado y live region fuera de `<main>`), scroll-spy multi-observador desacoplado de altura de sección (`Hero`, franja central `-38% 0px -54% 0px` y `#home-end-sentinel`) con bloqueo hasta `scrollend` y `navigate(..., { replace: true, preventScrollReset: true })`, `PublicHeader` con `inert` al ocultarse, píldora activa FLIP (`layoutId`) sin CLS horizontal y tap targets `>= 48px`, recuperación de foco programático en `<h1>` (`tabIndex={-1}`) tras carga asíncrona (`useRouteFocus`) suprimiendo el anillo UA en clic/redirección mediante `focus:outline-none focus-visible:outline-none` y regla `#main-content h1[tabindex='-1']:focus`, outlines magenta `#E52D6D` en `:focus-visible` para tarjetas `SubfieldCard`/`MicrofieldCard`, carga LCP prioritaria vía `LazyImage priority`, fachada ligera `youtube-nocookie.com` en `VideoSection` y deriva CSS compositor-only pausada fuera de viewport.
+13. **Endurecimiento del Buscador Global, Reducción de GPU y Modo Landscape (`Spec 016`)**: Clave compuesta determinista `resultKey` (`${tipoResultado}:${id}`) en `PalabraRepository.ts` con consulta taxonómica restringida a `page === 1`, más deduplicación por `getSearchResultKey` en `dictionaryApi.ts` y `SearchBox.tsx` eliminando colisiones de `key` en React; mitigación de consumo sostenido de GPU suprimiendo `backdrop-filter` apilados y `animate-pulse`, pausando animaciones de fondo y SVGs al abrir `<dialog>` (`body:has(dialog.misak-search-dialog[open])`), desactivando `<motion.div layout>` y `animated` en `CamposIndex.tsx`, extrayendo `StaticAbbreviationPill` + `MutationObserver` singleton en `AbbreviationBadge.tsx`, memoizando `SearchResultItem` y difiriendo escritura en `localStorage` durante arrastre en `DraggableSearchTrigger.tsx`; ergonomía móvil/landscape (`--vvh` mínimo `160px`, media queries por altura `500px`/`300px` con `safe-area-inset-*`, hints por `@media (hover: hover) and (pointer: fine)`, tarjetas verticales anti-aplastamiento y tap targets `>= 44px`/`48px`), `keepPreviousData` + `.trim()` en `useSearchTerms` y guardia IME en `Escape` sobre `GlobalSearchContext.tsx`.
 
 ---
 
@@ -42,9 +44,9 @@
 
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
-| `apps/web-client` | `88` archivos | `659` tests | `100% PASS` |
-| `apps/backend-service` (unitarios) | `64` archivos | `500` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`152` archivos** | **`1.159` tests** | **`100% PASS`** |
+| `apps/web-client` | `91` archivos | `672` tests | `100% PASS` |
+| `apps/backend-service` (unitarios) | `64` archivos | `501` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`155` archivos** | **`1.173` tests** | **`100% PASS`** |
 | `apps/backend-service` (integración) | Suite `integration` | PostgreSQL 18 real (`searchRankingMisak`: `13` tests PASS contra DB viva en puerto 5434) | `100% PASS` |
 
 ### Corpus y Base de Datos

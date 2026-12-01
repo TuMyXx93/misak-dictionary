@@ -34,6 +34,39 @@ export interface AbbreviationBadgeProps {
 const SAFE_VIEWPORT_MARGIN = 12;
 const MAX_TOOLTIP_WIDTH = 260;
 
+const STATIC_BADGE_TONE_CLASSES =
+  'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800';
+
+const docThemeListeners = new Set<() => void>();
+let docThemeObserver: MutationObserver | null = null;
+
+function subscribeDocumentTheme(listener: () => void): () => void {
+  docThemeListeners.add(listener);
+  if (
+    typeof MutationObserver !== 'undefined' &&
+    typeof document !== 'undefined' &&
+    docThemeObserver === null
+  ) {
+    docThemeObserver = new MutationObserver(() => {
+      for (const cb of docThemeListeners) {
+        cb();
+      }
+    });
+    docThemeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-admin-resolved', 'data-admin-theme'],
+    });
+  }
+
+  return () => {
+    docThemeListeners.delete(listener);
+    if (docThemeListeners.size === 0 && docThemeObserver !== null) {
+      docThemeObserver.disconnect();
+      docThemeObserver = null;
+    }
+  };
+}
+
 interface TooltipPosition {
   left: number;
   width: number;
@@ -46,10 +79,23 @@ interface TooltipPosition {
 interface AbbreviationPillProps {
   item: AbreviaturaItem;
   sizeClasses: string;
-  disabled: boolean;
 }
 
-const AbbreviationPill = ({ item, sizeClasses, disabled }: AbbreviationPillProps) => {
+const StaticAbbreviationPill = ({ item, sizeClasses }: AbbreviationPillProps) => (
+  <abbr
+    title={`${item.codigo}: ${item.etiquetaCompleta}`}
+    className={cn(
+      'no-underline inline-flex items-center gap-1 font-mono font-medium rounded-md border cursor-default',
+      sizeClasses,
+      STATIC_BADGE_TONE_CLASSES,
+    )}
+  >
+    <span>{item.codigo}</span>
+    <span className="sr-only">: {item.etiquetaCompleta}</span>
+  </abbr>
+);
+
+const AbbreviationPill = ({ item, sizeClasses }: AbbreviationPillProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [coords, setCoords] = useState<TooltipPosition | null>(null);
   const [isDarkScope, setIsDarkScope] = useState<boolean>(() => {
@@ -60,7 +106,6 @@ const AbbreviationPill = ({ item, sizeClasses, disabled }: AbbreviationPillProps
     return !window.location.pathname.startsWith('/admin');
   });
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const spanRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const closeTimeoutRef = useRef<number | null>(null);
   const isTouchRef = useRef(false);
@@ -68,7 +113,7 @@ const AbbreviationPill = ({ item, sizeClasses, disabled }: AbbreviationPillProps
 
   const detectThemeScope = useCallback(() => {
     if (typeof document === 'undefined') return true;
-    const triggerEl = buttonRef.current ?? spanRef.current;
+    const triggerEl = buttonRef.current;
     if (triggerEl?.closest('.misak-public-scope')) return true;
     if (triggerEl?.closest('[data-admin-resolved="dark"]')) return true;
     if (triggerEl?.closest('[data-admin-resolved="light"]')) return false;
@@ -80,15 +125,9 @@ const AbbreviationPill = ({ item, sizeClasses, disabled }: AbbreviationPillProps
 
   useEffect(() => {
     setIsDarkScope(detectThemeScope());
-    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
-    const observer = new MutationObserver(() => {
+    return subscribeDocumentTheme(() => {
       setIsDarkScope(detectThemeScope());
     });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-admin-resolved', 'data-admin-theme'],
-    });
-    return () => observer.disconnect();
   }, [detectThemeScope]);
 
   const clearCloseTimer = useCallback(() => {
@@ -282,23 +321,6 @@ const AbbreviationPill = ({ item, sizeClasses, disabled }: AbbreviationPillProps
       </div>
     ) : null;
 
-  if (disabled) {
-    return (
-      <abbr
-        ref={spanRef}
-        title={`${item.codigo}: ${item.etiquetaCompleta}`}
-        className={cn(
-          'no-underline inline-flex items-center gap-1 font-mono font-medium rounded-md border cursor-default',
-          sizeClasses,
-          badgeToneClasses,
-        )}
-      >
-        <span>{item.codigo}</span>
-        <span className="sr-only">: {item.etiquetaCompleta}</span>
-      </abbr>
-    );
-  }
-
   return (
     <div className="relative inline-flex items-center">
       <button
@@ -379,9 +401,13 @@ export const AbbreviationBadge = ({
 
   return (
     <div className={cn('relative inline-flex items-center gap-1 select-none', className)}>
-      {keyedItems.map(({ item, pillKey }) => (
-        <AbbreviationPill key={pillKey} item={item} sizeClasses={sizeClasses} disabled={disabled} />
-      ))}
+      {keyedItems.map(({ item, pillKey }) =>
+        disabled ? (
+          <StaticAbbreviationPill key={pillKey} item={item} sizeClasses={sizeClasses} />
+        ) : (
+          <AbbreviationPill key={pillKey} item={item} sizeClasses={sizeClasses} />
+        ),
+      )}
     </div>
   );
 };

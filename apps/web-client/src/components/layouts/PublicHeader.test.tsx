@@ -18,7 +18,7 @@ describe('PublicHeader', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('resalta "Campos Semánticos" como activo cuando la ruta es /campos', () => {
+  it('resalta "Campos Semánticos" con píldora compartida cuando la ruta es /campos', () => {
     render(
       <MemoryRouter initialEntries={['/campos']}>
         <PublicHeader mainTargetId="main-content" variant="sticky" />
@@ -27,10 +27,13 @@ describe('PublicHeader', () => {
 
     const camposLink = screen.getByRole('link', { name: 'Campos semánticos' });
     expect(camposLink).toHaveAttribute('aria-current', 'page');
-    expect(camposLink).toHaveClass('bg-[#0055AA]/30');
+    const pill = camposLink.querySelector('[data-active-pill="true"]');
+    expect(pill).toBeInTheDocument();
+    expect(pill).toHaveClass('bg-[#0055AA]/30');
 
     const recorridoLink = screen.getByRole('link', { name: 'Recorrido' });
     expect(recorridoLink).not.toHaveAttribute('aria-current');
+    expect(recorridoLink.querySelector('[data-active-pill="true"]')).toBeNull();
   });
 
   it('resalta "Recorrido" cuando activeSection es recorrido en la Home', () => {
@@ -42,21 +45,119 @@ describe('PublicHeader', () => {
 
     const recorridoLink = screen.getByRole('link', { name: 'Recorrido' });
     expect(recorridoLink).toHaveAttribute('aria-current', 'page');
-    expect(recorridoLink).toHaveClass('bg-[#0055AA]/30');
+    const pill = recorridoLink.querySelector('[data-active-pill="true"]');
+    expect(pill).toBeInTheDocument();
+    expect(pill).toHaveClass('bg-[#0055AA]/30');
 
     const camposLink = screen.getByRole('link', { name: 'Campos semánticos' });
     expect(camposLink).not.toHaveAttribute('aria-current');
+    expect(camposLink.querySelector('[data-active-pill="true"]')).toBeNull();
   });
 
-  it('aplica clases de ocultamiento cuando isVisible es false', () => {
-    const { container } = render(
+  it('mantiene métricas fijas (font-semibold y border-transparent) en todos los enlaces desktop para CLS=0', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <PublicHeader mainTargetId="main-content" activeSection="simbolos" />
+      </MemoryRouter>,
+    );
+
+    const navLinks = [
+      screen.getByRole('link', { name: 'Inicio' }),
+      screen.getByRole('link', { name: 'Campos semánticos' }),
+      screen.getByRole('link', { name: 'Recorrido' }),
+      screen.getByRole('link', { name: 'Símbolos' }),
+      screen.getByRole('link', { name: 'Créditos' }),
+    ];
+
+    for (const link of navLinks) {
+      expect(link).toHaveClass('font-semibold', 'border', 'border-transparent', 'min-h-12');
+    }
+  });
+
+  it('aplica inert y ocultamiento GPU cuando isVisible es false y retira inert al hacerse visible', () => {
+    const { container, rerender } = render(
       <MemoryRouter initialEntries={['/']}>
         <PublicHeader mainTargetId="main-content" isVisible={false} />
       </MemoryRouter>,
     );
 
     const header = container.querySelector('header');
-    expect(header).toHaveClass('opacity-0', '-translate-y-full', 'pointer-events-none');
+    expect(header).toHaveClass(
+      'opacity-0',
+      '-translate-y-full',
+      'pointer-events-none',
+      'transition-[transform,opacity]',
+    );
+    expect(header).toHaveAttribute('inert');
+
+    rerender(
+      <MemoryRouter initialEntries={['/']}>
+        <PublicHeader mainTargetId="main-content" isVisible />
+      </MemoryRouter>,
+    );
+
+    expect(header).not.toHaveAttribute('inert');
+  });
+
+  it('desenfoca el elemento enfocado dentro del header cuando pasa a oculto', () => {
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/']}>
+        <PublicHeader mainTargetId="main-content" isVisible activeSection="recorrido" />
+      </MemoryRouter>,
+    );
+
+    const recorridoLink = screen.getByRole('link', { name: 'Recorrido' });
+    recorridoLink.focus();
+    expect(document.activeElement).toBe(recorridoLink);
+
+    rerender(
+      <MemoryRouter initialEntries={['/']}>
+        <PublicHeader mainTargetId="main-content" isVisible={false} activeSection="inicio" />
+      </MemoryRouter>,
+    );
+
+    expect(document.activeElement).not.toBe(recorridoLink);
+  });
+
+  it('invoca onNavigateSection al pulsar anclas del Home sin llamar history.replaceState(null, ...)', () => {
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
+    const onNavigateSection = vi.fn();
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <PublicHeader
+          mainTargetId="main-content"
+          isVisible
+          activeSection="recorrido"
+          onNavigateSection={onNavigateSection}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('link', { name: 'Símbolos' }));
+
+    expect(onNavigateSection).toHaveBeenCalledWith('simbolos');
+    expect(replaceStateSpy).not.toHaveBeenCalled();
+
+    replaceStateSpy.mockRestore();
+  });
+
+  it('cumple tap targets mínimos de 48px (min-h-12 / min-w-12) en controles móviles y desktop', () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <PublicHeader mainTargetId="main-content" isVisible />
+      </MemoryRouter>,
+    );
+
+    const camposMobile = screen.getByRole('link', { name: 'Campos' });
+    const menuButton = screen.getByRole('button', { name: 'Abrir menú de navegación' });
+
+    expect(camposMobile).toHaveClass('min-h-12');
+    expect(menuButton).toHaveClass('min-w-12', 'min-h-12');
+
+    fireEvent.click(menuButton);
+    const closeButton = screen.getByRole('button', { name: 'Cerrar menú' });
+    expect(closeButton).toHaveClass('min-w-12', 'min-h-12');
   });
 
   it('navega efectivamente a /campos al hacer clic en "Campos semánticos" desde el Home con #inicio presente (R-024)', () => {

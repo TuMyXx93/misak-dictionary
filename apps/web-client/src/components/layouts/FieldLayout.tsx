@@ -1,18 +1,17 @@
 /**
  * @module FieldLayout
- * @description Shared layout wrapper for semantic field pages.
- *              Provides PublicHeader, skip link, focus management, route transition
- *              animations, and live region for accessibility.
+ * @description Wrapper de páginas de campos semánticos. Cuando se ejecuta bajo
+ *              PublicLayout delega cabecera, foco, deep-linking y buscador global
+ *              al shell persistente; en renderizado standalone provee el contenedor completo.
  */
 
 import { useDeepLinkAnchor } from '@hooks/useDeepLinkAnchor';
 import { useRouteFocus } from '@hooks/useRouteFocus';
 import { cn } from '@utils/cn';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
 import { DraggableSearchTrigger } from '@/components/features/semantic-fields/DraggableSearchTrigger';
 import { GlobalSearchModal } from '@/components/features/semantic-fields/GlobalSearchModal';
+import { usePublicShell } from '@/contexts/PublicShellContext';
 import { PublicHeader } from './PublicHeader';
 
 interface FieldLayoutProps {
@@ -22,29 +21,12 @@ interface FieldLayoutProps {
   children: React.ReactNode;
 }
 
-export const FieldLayout = ({ pageTitle, children }: FieldLayoutProps) => {
-  const location = useLocation();
-  const prefersReducedMotion = useReducedMotion();
-  const [displayLocation, setDisplayLocation] = useState(location);
-  const [visible, setVisible] = useState(true);
-
-  useRouteFocus();
+const StandaloneFieldLayout = ({ pageTitle, children }: FieldLayoutProps) => {
+  useRouteFocus(pageTitle);
   useDeepLinkAnchor();
-
-  useEffect(() => {
-    if (location.pathname !== displayLocation.pathname) {
-      setVisible(false);
-      const timeout = setTimeout(() => {
-        setDisplayLocation(location);
-        setVisible(true);
-      }, 150);
-      return () => clearTimeout(timeout);
-    }
-  }, [location, displayLocation.pathname]);
 
   return (
     <div className="misak-public-scope min-h-dvh bg-background text-white flex flex-col">
-      {/* Skip link for keyboard navigation */}
       <a
         href="#main-content"
         className={cn(
@@ -56,32 +38,34 @@ export const FieldLayout = ({ pageTitle, children }: FieldLayoutProps) => {
         Saltar a contenido principal
       </a>
 
-      {/* Live region announces route changes to screen readers */}
       <output aria-live="polite" aria-atomic="true" className="sr-only">
         {pageTitle} — Misak Dictionary
       </output>
 
-      {/* Cabecera pública mobile-first */}
       <PublicHeader mainTargetId="main-content" variant="sticky" />
 
-      {/* Animated main content */}
-      <main id="main-content" className="flex-1 min-h-[calc(100dvh-4rem)] bg-background text-white">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={displayLocation.pathname}
-            initial={prefersReducedMotion ? {} : { opacity: 0 }}
-            animate={{ opacity: visible ? 1 : 0 }}
-            transition={{
-              duration: prefersReducedMotion ? 0 : 0.15,
-              ease: 'easeOut',
-            }}
-          >
-            {children}
-          </motion.div>
-        </AnimatePresence>
+      <main id="main-content" className="flex-1 bg-background text-white">
+        {children}
       </main>
+
       <DraggableSearchTrigger />
       <GlobalSearchModal />
     </div>
   );
+};
+
+export const FieldLayout = ({ pageTitle, children }: FieldLayoutProps) => {
+  const { hasPublicShell, setPageTitle } = usePublicShell();
+
+  useEffect(() => {
+    if (hasPublicShell) {
+      setPageTitle(pageTitle);
+    }
+  }, [hasPublicShell, pageTitle, setPageTitle]);
+
+  if (hasPublicShell) {
+    return <>{children}</>;
+  }
+
+  return <StandaloneFieldLayout pageTitle={pageTitle}>{children}</StandaloneFieldLayout>;
 };
