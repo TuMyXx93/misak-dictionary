@@ -253,6 +253,14 @@ export const buildApp = async (): Promise<FastifyInstance> => {
   });
 
   /**
+   * Admin Home Routes (Protected API — slides del Hero y HomeSlots, Spec 017)
+   */
+  const { adminHomeRoutes } = await import('./api/admin/routes/adminHomeRoutes.js');
+  await app.register(adminHomeRoutes, {
+    prefix: '/api/admin/home',
+  });
+
+  /**
    * Cabecera Cache-Control: no-store en rutas autenticadas y administrativas (R-024)
    * Previene almacenamiento en cachés intermedias, proxies o historial de navegación.
    */

@@ -1,7 +1,8 @@
 /**
  * Admin Settings Routes
- * Spec 006 (R-026) - Rutas de configuración administrativa global del sistema.
- * Restringido exclusivamente al rol super_admin.
+ * Spec 006 (R-026) + Spec 017 (R-008, R-009, R-016) -
+ * Rutas de configuración administrativa global del sistema.
+ * Protegido mediante permiso `settings:manage`.
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -13,7 +14,10 @@ import {
 } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { AppError } from '../../../shared/errors/AppError.js';
-import { SystemSettingsService } from '../../../shared/settings/SystemSettingsService.js';
+import {
+  SystemSettingsService,
+  UpdateHomeHeroConfigSchema,
+} from '../../../shared/settings/SystemSettingsService.js';
 
 const UpdatePublicOnlyRatifiedBodySchema = z
   .object({
@@ -34,7 +38,7 @@ export async function adminSettingsRoutes(app: FastifyInstance): Promise<void> {
 
   /**
    * GET /api/admin/settings/public-only-ratified
-   * Consulta el estado de la bandera PUBLIC_ONLY_RATIFIED (solo super_admin)
+   * Consulta el estado de la bandera PUBLIC_ONLY_RATIFIED
    */
   app.get('/public-only-ratified', async (_request: FastifyRequest, reply: FastifyReply) => {
     const enabled = await settingsService.getPublicOnlyRatified();
@@ -47,7 +51,7 @@ export async function adminSettingsRoutes(app: FastifyInstance): Promise<void> {
 
   /**
    * PUT & PATCH /api/admin/settings/public-only-ratified
-   * Actualiza el estado de la bandera PUBLIC_ONLY_RATIFIED (solo super_admin)
+   * Actualiza el estado de la bandera PUBLIC_ONLY_RATIFIED
    */
   const handleUpdate = async (request: FastifyRequest, reply: FastifyReply) => {
     const parsedBody = UpdatePublicOnlyRatifiedBodySchema.safeParse(request.body);
@@ -65,6 +69,8 @@ export async function adminSettingsRoutes(app: FastifyInstance): Promise<void> {
     const updated = await settingsService.setPublicOnlyRatified(isEnabled, {
       userId: BigInt(actor.userId),
       username: actor.username,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
     });
 
     return reply.code(200).send({
@@ -76,4 +82,50 @@ export async function adminSettingsRoutes(app: FastifyInstance): Promise<void> {
 
   app.put('/public-only-ratified', handleUpdate);
   app.patch('/public-only-ratified', handleUpdate);
+
+  /**
+   * GET /api/admin/settings/home-hero
+   * Consulta la configuración de comportamiento y transiciones del Hero principal
+   */
+  app.get('/home-hero', async (_request: FastifyRequest, reply: FastifyReply) => {
+    const record = await settingsService.getHomeHeroConfig();
+    return reply.code(200).send({
+      config: record.config,
+      version: record.version,
+      updatedAt: record.updatedAt.toISOString(),
+    });
+  });
+
+  /**
+   * PUT & PATCH /api/admin/settings/home-hero
+   * Actualiza HOME_HERO_CONFIG con validación Zod, control de versión optimista (409) y auditoría
+   */
+  const handleUpdateHomeHero = async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsedBody = UpdateHomeHeroConfigSchema.safeParse(request.body);
+    if (!parsedBody.success) {
+      throw new AppError(parsedBody.error.issues[0]?.message ?? 'Datos inválidos', 400);
+    }
+
+    const actor = request.user;
+    if (!actor) {
+      throw new AppError('No estás autenticado', 401);
+    }
+
+    const { version, ...patch } = parsedBody.data;
+    const updated = await settingsService.updateHomeHeroConfig(patch, version, {
+      userId: BigInt(actor.userId),
+      username: actor.username,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
+    return reply.code(200).send({
+      config: updated.config,
+      version: updated.version,
+      updatedAt: updated.updatedAt.toISOString(),
+    });
+  };
+
+  app.put('/home-hero', handleUpdateHomeHero);
+  app.patch('/home-hero', handleUpdateHomeHero);
 }

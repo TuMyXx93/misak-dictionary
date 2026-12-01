@@ -9,6 +9,7 @@ import type { GetHomeSlotsUseCase } from '../../../application/use-cases/diction
 import type { GetSemanticFieldsUseCase } from '../../../application/use-cases/dictionary/GetSemanticFieldsUseCase.js';
 import type { GetWordByIdUseCase } from '../../../application/use-cases/dictionary/GetWordByIdUseCase.js';
 import type { SearchWordsUseCase } from '../../../application/use-cases/dictionary/SearchWordsUseCase.js';
+import type { GetHomeHeroUseCase } from '../../../application/use-cases/home/GetHomeHeroUseCase.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { serializeBigInt as serializeBigIntSafe } from '../../../shared/utils/serializeBigInt.js';
 import { toSlug } from '../../../shared/utils/slug.js';
@@ -20,6 +21,7 @@ export class DictionaryController {
     private readonly getWordByIdUseCase: GetWordByIdUseCase,
     private readonly getSemanticFieldsUseCase: GetSemanticFieldsUseCase,
     private readonly getHomeSlotsUseCase: GetHomeSlotsUseCase,
+    private readonly getHomeHeroUseCase?: GetHomeHeroUseCase,
   ) {}
 
   /**
@@ -177,6 +179,41 @@ export class DictionaryController {
       const slots = await this.getHomeSlotsUseCase.execute();
       const serialized = this.serializeBigInt(slots);
       return reply.status(200).send(serialized);
+    } catch (error) {
+      request.log.error(error);
+      return reply.status(500).send({ error: 'Error interno del servidor' });
+    }
+  }
+
+  /**
+   * GET /api/dictionary/home-hero
+   * Spec 017 R-010: Configuración global del Hero y slides públicos ratificados/vigentes (ETag + 304)
+   */
+  async getHomeHero(request: FastifyRequest, reply: FastifyReply) {
+    try {
+      if (!this.getHomeHeroUseCase) {
+        return reply.status(501).send({ error: 'GetHomeHeroUseCase no configurado' });
+      }
+      const { config, slides, etag } = await this.getHomeHeroUseCase.execute();
+
+      reply.header('ETag', etag);
+      reply.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+
+      const ifNoneMatch =
+        typeof request.headers['if-none-match'] === 'string'
+          ? request.headers['if-none-match']
+          : undefined;
+      if (ifNoneMatch) {
+        const candidates = ifNoneMatch.split(',').map((token) => {
+          const t = token.trim();
+          return t.startsWith('W/') ? t.slice(2).trim() : t;
+        });
+        if (candidates.includes('*') || candidates.includes(etag)) {
+          return reply.status(304).send();
+        }
+      }
+
+      return reply.status(200).send({ config, slides });
     } catch (error) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Error interno del servidor' });
