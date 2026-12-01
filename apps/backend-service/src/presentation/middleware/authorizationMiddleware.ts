@@ -76,6 +76,7 @@ export function requirePermission(
     }
 
     const permisos = await resolvePermissions(user.userId);
+    request.userPermissions = permisos;
 
     if (!permisos.includes(permission)) {
       return reply.status(403).send({
@@ -108,6 +109,7 @@ export function requireAnyPermission(
     }
 
     const permisos = await resolvePermissions(user.userId);
+    request.userPermissions = permisos;
     const hasAny = permissions.some((permission) => permisos.includes(permission));
 
     if (!hasAny) {

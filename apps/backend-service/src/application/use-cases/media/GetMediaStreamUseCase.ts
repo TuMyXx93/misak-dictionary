@@ -106,18 +106,15 @@ export class GetMediaStreamUseCase {
       throw new AppError('Archivo multimedia no encontrado', 404);
     }
 
-    // Gobernanza Cultural: Solo evaluamos permisos cuando el medio está en borrador para evitar consultas innecesarias en recursos públicos (R-002)
-    if (medio.estado === 'borrador') {
+    // Gobernanza Cultural: Solo evaluamos permisos cuando el medio no está ratificado y devolvemos 404 homogéneo en público (Spec 017 R-002)
+    if (medio.estado !== 'ratificado') {
       const canRead =
         typeof input.canReadDrafts === 'function'
           ? await input.canReadDrafts()
           : Boolean(input.canReadDrafts);
 
       if (!canRead) {
-        throw new AppError(
-          'El archivo multimedia se encuentra en estado borrador y no está disponible públicamente',
-          403,
-        );
+        throw new AppError('Archivo multimedia no encontrado', 404);
       }
     }
 

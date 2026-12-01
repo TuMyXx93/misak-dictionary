@@ -180,12 +180,7 @@ export const MIMETYPES_AUDIO_PERMITIDOS = [
   'audio/webm',
 ] as const;
 
-export const MIMETYPES_IMAGEN_PERMITIDOS = [
-  'image/webp',
-  'image/jpeg',
-  'image/png',
-  'image/svg+xml',
-] as const;
+export const MIMETYPES_IMAGEN_PERMITIDOS = ['image/webp', 'image/jpeg', 'image/png'] as const;
 
 export const MIMETYPES_VIDEO_PERMITIDOS = ['video/mp4', 'video/webm', 'video/ogg'] as const;
 

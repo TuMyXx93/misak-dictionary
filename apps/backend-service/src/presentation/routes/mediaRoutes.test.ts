@@ -1,23 +1,17 @@
 import { Readable } from 'node:stream';
-import fastifyCookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PERMISSIONS } from '../../shared/auth/permissions.js';
-import { RangeNotSatisfiableError } from '../../shared/errors/AppError.js';
+import { AppError, RangeNotSatisfiableError } from '../../shared/errors/AppError.js';
 import { mediaRoutes } from './mediaRoutes.js';
 
 // Mocks de Use Cases y Repositorios
 const mocks = vi.hoisted(() => ({
   getMediaStreamExecute: vi.fn(),
   findByUuid: vi.fn(),
-  verifyAccessToken: vi.fn(),
-  findPermissions: vi.fn(),
 }));
 
 const mockGetMediaStreamExecute = mocks.getMediaStreamExecute;
 const mockFindByUuid = mocks.findByUuid;
-const mockVerifyAccessToken = mocks.verifyAccessToken;
-const mockFindPermissions = mocks.findPermissions;
 
 vi.mock('../../application/use-cases/media/GetMediaStreamUseCase.js', () => ({
   GetMediaStreamUseCase: class {
@@ -35,25 +29,12 @@ vi.mock('../../shared/storage/local-storage.service.js', () => ({
   LocalStorageService: class {},
 }));
 
-vi.mock('../../infrastructure/auth/TokenService.js', () => ({
-  TokenService: class {
-    verifyAccessToken = mocks.verifyAccessToken;
-  },
-}));
-
-vi.mock('../../infrastructure/repositories/PermissionRepository.js', () => ({
-  PermissionRepository: class {
-    findPermissionNamesForUser = mocks.findPermissions;
-  },
-}));
-
 describe('Public Media Routes (GET /api/media)', () => {
   let app: FastifyInstance;
 
   beforeEach(async () => {
     vi.clearAllMocks();
     app = Fastify();
-    await app.register(fastifyCookie);
     await app.register(mediaRoutes);
     await app.ready();
   });
@@ -119,48 +100,25 @@ describe('Public Media Routes (GET /api/media)', () => {
       expect(response.headers['accept-ranges']).toBe('bytes');
     });
 
-    it('permite transmitir borradores con cookie HttpOnly misak_at y soporta ?download=1 (R-003)', async () => {
-      mockVerifyAccessToken.mockReturnValue({ userId: 7n, roles: ['media_admin'] });
-      mockFindPermissions.mockResolvedValue([PERMISSIONS.MEDIOS_LEER]);
-
-      const stream = Readable.from(['DRAFT_AUDIO']);
-      mockGetMediaStreamExecute.mockResolvedValue({
-        streamResult: {
-          stream,
-          totalSize: 11,
-          start: 0,
-          end: 10,
-          isPartial: false,
-          contentType: 'audio/webm',
-        },
-        medio: {
-          uuid: 'uuid-draft-media',
-          originalName: 'borrador.webm',
-          estado: 'borrador',
-        },
-      });
+    it('restringe /:uuid/stream a medios ratificados (canReadDrafts: false) y devuelve 404 homogéneo para borradores incluso con cookie (Spec 017 R-002)', async () => {
+      mockGetMediaStreamExecute.mockRejectedValue(
+        new AppError('Archivo multimedia no encontrado', 404),
+      );
 
       const response = await app.inject({
         method: 'GET',
-        url: '/uuid-draft-media/stream?download=1',
+        url: '/uuid-draft-media/stream',
         headers: {
           cookie: 'misak_at=valid-media-jwt',
         },
       });
 
-      expect(response.statusCode).toBe(200);
+      expect(response.statusCode).toBe(404);
       expect(mockGetMediaStreamExecute).toHaveBeenCalledWith({
         uuid: 'uuid-draft-media',
         rangeHeader: undefined,
-        canReadDrafts: expect.any(Function),
+        canReadDrafts: false,
       });
-      const callArgs = mockGetMediaStreamExecute.mock.calls[0]?.[0] as {
-        canReadDrafts: () => Promise<boolean>;
-      };
-      await expect(callArgs.canReadDrafts()).resolves.toBe(true);
-      expect(response.headers['cache-control']).toBe('private, no-store');
-      expect(response.headers['content-disposition']).toBe('attachment; filename="borrador.webm"');
-      expect(response.headers['x-content-type-options']).toBe('nosniff');
     });
 
     it('responde 416 Range Not Satisfiable con Content-Range bytes */total cuando el rango excede el archivo', async () => {
@@ -212,7 +170,7 @@ describe('Public Media Routes (GET /api/media)', () => {
       expect(mockGetMediaStreamExecute).toHaveBeenCalledWith({
         uuid: 'uuid-valid',
         rangeHeader: undefined,
-        canReadDrafts: expect.any(Function),
+        canReadDrafts: false,
         headOnly: true,
       });
     });

@@ -197,7 +197,7 @@ export class DictionaryController {
       }
 
       const serialized = this.serializeBigInt(field);
-      return reply.status(200).send(serialized);
+      return reply.status(200).send(this.enrichWithSlugs(serialized));
     } catch (error) {
       if (error instanceof AppError) {
         return reply.status(error.statusCode).send({ error: error.message });

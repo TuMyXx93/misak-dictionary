@@ -452,8 +452,10 @@ describe('DictionaryController Integration Tests', () => {
       const body = JSON.parse(response.body);
       expect(body.id).toBe('1');
       expect(body.namtrikTermino).toBe('naturaleza');
+      expect(body.slug).toBe('naturaleza');
       expect(body.subcampos).toHaveLength(1);
       expect(body.subcampos[0].id).toBe('10');
+      expect(body.subcampos[0].slug).toBe('animales');
     });
   });
 

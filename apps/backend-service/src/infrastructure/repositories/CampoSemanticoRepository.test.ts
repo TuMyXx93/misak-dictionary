@@ -188,25 +188,25 @@ describe('CampoSemanticoRepository', () => {
 
   // ========== findByIdWithHierarchy ==========
   describe('findByIdWithHierarchy', () => {
-    it('debería retornar el campo con el árbol de microcampos cuando existe', async () => {
+    it('debería retornar el campo activo (deletedAt: null) con el árbol de microcampos cuando existe', async () => {
       // Arrange
       // biome-ignore lint/suspicious/noExplicitAny: mock de Prisma con includes anidados
-      vi.mocked(prisma.campoSemantico.findUnique).mockResolvedValue(mockCampoConJerarquia as any);
+      vi.mocked(prisma.campoSemantico.findFirst).mockResolvedValue(mockCampoConJerarquia as any);
 
       // Act
       const result = await repository.findByIdWithHierarchy(BigInt(1));
 
       // Assert
       expect(result?.subcampos[0]?.microcampos[0]?.subniveles[0]?.subniveles).toHaveLength(1);
-      expect(prisma.campoSemantico.findUnique).toHaveBeenCalledWith({
-        where: { id: BigInt(1) },
+      expect(prisma.campoSemantico.findFirst).toHaveBeenCalledWith({
+        where: { id: BigInt(1), deletedAt: null },
         include: INCLUDE_ESPERADO,
       });
     });
 
-    it('debería retornar null cuando el campo no existe', async () => {
+    it('debería retornar null cuando el campo no existe o está en papelera', async () => {
       // Arrange
-      vi.mocked(prisma.campoSemantico.findUnique).mockResolvedValue(null);
+      vi.mocked(prisma.campoSemantico.findFirst).mockResolvedValue(null);
 
       // Act
       const result = await repository.findByIdWithHierarchy(BigInt(999));
@@ -727,6 +727,70 @@ describe('CampoSemanticoRepository', () => {
         deletedAt: null,
         estado: 'ratificado',
       });
+    });
+
+    it('filtra estado="ratificado" en nodos taxonómicos y findHomeSlots cuando PUBLIC_ONLY_RATIFIED=true (Spec 017 R-001)', async () => {
+      vi.mocked(prisma.systemSetting.findUnique).mockResolvedValue({
+        key: 'PUBLIC_ONLY_RATIFIED',
+        value: true,
+        // biome-ignore lint/suspicious/noExplicitAny: mock parcial de SystemSetting
+      } as any);
+      vi.mocked(prisma.campoSemantico.findMany).mockResolvedValue([]);
+      vi.mocked(prisma.homeSlot.findMany).mockResolvedValue([
+        {
+          id: BigInt(1),
+          clave: 'ya',
+          etiqueta: 'Ya',
+          posicion: 1,
+          campo: {
+            id: BigInt(1),
+            codigo: 'C1',
+            slug: 'ya',
+            namtrikTermino: 'Ya',
+            espanolTermino: 'Casa',
+            espanolDescripcion: null,
+            estado: 'ratificado',
+            deletedAt: null,
+          },
+        },
+        {
+          id: BigInt(2),
+          clave: 'borrador',
+          etiqueta: 'Borrador',
+          posicion: 2,
+          campo: {
+            id: BigInt(2),
+            codigo: 'C2',
+            slug: 'borrador',
+            namtrikTermino: 'Pirɵ',
+            espanolTermino: 'Tierra',
+            espanolDescripcion: null,
+            estado: 'borrador',
+            deletedAt: null,
+          },
+        },
+      ] as never);
+
+      await repository.findAllWithHierarchy();
+      const callArg = vi.mocked(prisma.campoSemantico.findMany).mock.calls[0]?.[0] as {
+        where: { deletedAt: null; estado?: string };
+        include: {
+          subcampos: {
+            where: { deletedAt: null; estado?: string };
+            include: { microcampos: { where: { deletedAt: null; estado?: string } } };
+          };
+        };
+      };
+      expect(callArg.where).toEqual({ deletedAt: null, estado: 'ratificado' });
+      expect(callArg.include.subcampos.where).toEqual({ deletedAt: null, estado: 'ratificado' });
+      expect(callArg.include.subcampos.include.microcampos.where).toEqual({
+        deletedAt: null,
+        estado: 'ratificado',
+      });
+
+      const slots = await repository.findHomeSlots();
+      expect(slots[0]?.campo?.codigo).toBe('C1');
+      expect(slots[1]?.campo).toBeNull();
     });
   });
 });

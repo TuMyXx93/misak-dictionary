@@ -395,7 +395,7 @@ describe('AuthController Integration Tests', () => {
       expect(cookies[0]).toContain('Path=/auth');
       expect(cookies[1]).toContain('misak_at=mock-access-token');
       expect(cookies[1]).toContain('HttpOnly');
-      expect(cookies[1]).toContain('Path=/api/media');
+      expect(cookies[1]).toContain('Path=/api/admin/medios');
     });
 
     it('en login rechaza con 403 si el Origin no está permitido', async () => {
@@ -441,7 +441,7 @@ describe('AuthController Integration Tests', () => {
       expect(cookies[0]).toContain('misak_rt=same-refresh-token');
       expect(cookies[0]).toContain('HttpOnly');
       expect(cookies[1]).toContain('misak_at=new-access-token');
-      expect(cookies[1]).toContain('Path=/api/media');
+      expect(cookies[1]).toContain('Path=/api/admin/medios');
     });
 
     it('en refresh rechaza con 401 si no hay cookie misak_rt', async () => {

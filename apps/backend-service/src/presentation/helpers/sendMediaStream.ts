@@ -11,6 +11,7 @@ import type { StreamFileResult } from '../../shared/storage/storage.service.js';
 export interface SendMediaStreamOptions {
   etag?: string | undefined;
   notModified?: boolean | undefined;
+  forcePrivateNoStore?: boolean | undefined;
 }
 
 export function sendMediaStreamResponse(
@@ -37,10 +38,12 @@ export function sendMediaStreamResponse(
     );
   }
 
-  // Caché pública para medios ratificados (1 hora en navegador, 1 día en CDN); borradores nunca se cachean
+  // Caché pública para medios ratificados (1 hora en navegador, 1 día en CDN); borradores o stream admin nunca se cachean
+  const shouldPrivateNoStore =
+    Boolean(options?.forcePrivateNoStore) || medio.estado !== 'ratificado';
   reply.header(
     'Cache-Control',
-    medio.estado === 'ratificado' ? 'public, max-age=3600, s-maxage=86400' : 'private, no-store',
+    shouldPrivateNoStore ? 'private, no-store' : 'public, max-age=3600, s-maxage=86400',
   );
 
   if (options?.notModified) {

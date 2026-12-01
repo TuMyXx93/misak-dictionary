@@ -15,6 +15,7 @@ const mockGetMediaStreamExecute = vi.fn();
 const mockObtenerArbol = vi.fn();
 const mockSearchSentidosExecute = vi.fn();
 const mockFindById = vi.fn();
+const mockFindByUuid = vi.fn();
 const mockUpdateMetadata = vi.fn();
 
 vi.mock('../../../application/use-cases/media/ListMediaUseCase.js', () => ({
@@ -62,6 +63,7 @@ vi.mock('../../../application/use-cases/admin/ListSentidosAdminUseCase.js', () =
 vi.mock('../../../infrastructure/repositories/MedioCulturalRepository.js', () => ({
   PrismaMedioCulturalRepository: class {
     findById = mockFindById;
+    findByUuid = mockFindByUuid;
     updateMetadata = mockUpdateMetadata;
   },
 }));
@@ -92,8 +94,8 @@ vi.mock('../../../infrastructure/repositories/UserRepository.js', () => ({
   },
 }));
 
-vi.mock('../../../presentation/middleware/authMiddleware.js', () => ({
-  authMiddleware: async (req: { user?: unknown }) => {
+const { mockAuthHandler } = vi.hoisted(() => ({
+  mockAuthHandler: async (req: { user?: unknown }) => {
     req.user = {
       userId: BigInt(1),
       username: 'admin_test',
@@ -101,6 +103,11 @@ vi.mock('../../../presentation/middleware/authMiddleware.js', () => ({
       roles: ['media_admin'],
     };
   },
+}));
+
+vi.mock('../../../presentation/middleware/authMiddleware.js', () => ({
+  authMiddleware: mockAuthHandler,
+  authMiddlewareAllowMediaCookie: mockAuthHandler,
 }));
 
 describe('Admin Media Routes (adminMediaRoutes)', () => {
@@ -602,6 +609,37 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
       expect(resHead.statusCode).toBe(200);
       expect(resHead.headers['content-length']).toBe('4096');
       expect(resHead.body).toBe('');
+    });
+
+    it('fuerza Cache-Control: private, no-store en /uuid/:uuid/stream y /:id/stream incluso para medios ratificados (Spec 017 R-002)', async () => {
+      mockUserPermissions = [PERMISSIONS.MEDIOS_LEER];
+      const medioRatificado = {
+        id: BigInt(12),
+        uuid: '11111111-2222-4333-8444-555555555555',
+        originalName: 'portada.webp',
+        estado: 'ratificado',
+      };
+      mockFindByUuid.mockResolvedValue(medioRatificado);
+      mockGetMediaStreamExecute.mockResolvedValue({
+        streamResult: {
+          stream: Readable.from(['WEBP_DATA']),
+          totalSize: 9,
+          start: 0,
+          end: 8,
+          isPartial: false,
+          contentType: 'image/webp',
+        },
+        medio: medioRatificado,
+      });
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/uuid/11111111-2222-4333-8444-555555555555/stream',
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['cache-control']).toBe('private, no-store');
+      expect(res.headers['content-type']).toBe('image/webp');
     });
   });
 });

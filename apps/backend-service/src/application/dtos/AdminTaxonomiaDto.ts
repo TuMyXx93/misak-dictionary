@@ -7,6 +7,28 @@
 
 import { z } from 'zod';
 
+const SAFE_LEGACY_IMAGEN_REGEX = /^\/(?:api\/media|brand)\/[a-zA-Z0-9._~:/?#[\]@!$&'()*+,;=%-]+$/;
+const UNSAFE_SCHEME_REGEX = /^(?:javascript|data|vbscript|file|https?):/i;
+
+export const SafeLegacyImagenSchema = z
+  .string()
+  .refine(
+    (val) => {
+      const trimmed = val.trim();
+      if (trimmed === '') return true;
+      if (UNSAFE_SCHEME_REGEX.test(trimmed) || trimmed.startsWith('//') || trimmed.includes('..')) {
+        return false;
+      }
+      return SAFE_LEGACY_IMAGEN_REGEX.test(trimmed);
+    },
+    {
+      message:
+        'La ruta de imagen debe ser una ruta interna válida (/api/media/... o /brand/...) sin esquemas inseguros ni URLs externas',
+    },
+  )
+  .optional()
+  .nullable();
+
 export const CreateCampoSchema = z.object({
   codigo: z.string().min(1, 'El código es requerido').max(20),
   slug: z.string().min(1, 'El slug es requerido').max(50),
@@ -16,7 +38,7 @@ export const CreateCampoSchema = z.object({
   espanolTermino: z.string().min(1, 'El término en castellano es requerido'),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().default(0),
 });
 
@@ -27,7 +49,7 @@ export const UpdateCampoSchema = z.object({
   espanolTermino: z.string().min(1).optional(),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().optional(),
 });
 
@@ -41,7 +63,7 @@ export const CreateSubcampoSchema = z.object({
   espanolTermino: z.string().min(1, 'El término en castellano es requerido'),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().default(0),
 });
 
@@ -52,7 +74,7 @@ export const UpdateSubcampoSchema = z.object({
   espanolTermino: z.string().min(1).optional(),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().optional(),
 });
 
@@ -67,7 +89,7 @@ export const CreateMicrocampoSchema = z.object({
   espanolTermino: z.string().min(1, 'El término en castellano es requerido'),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().default(0),
 });
 
@@ -78,7 +100,7 @@ export const UpdateMicrocampoSchema = z.object({
   espanolTermino: z.string().min(1).optional(),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().optional(),
 });
 

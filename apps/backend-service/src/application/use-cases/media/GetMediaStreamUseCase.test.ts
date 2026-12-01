@@ -125,7 +125,7 @@ describe('GetMediaStreamUseCase', () => {
     });
   });
 
-  it('deniega acceso público con HTTP 403 si el medio está en estado borrador (R-002)', async () => {
+  it('deniega acceso público con HTTP 404 homogéneo si el medio está en estado borrador (Spec 017 R-002)', async () => {
     vi.mocked(mockMediaRepo.findByUuid).mockResolvedValue(mockDraftMedio);
 
     await expect(
@@ -133,7 +133,10 @@ describe('GetMediaStreamUseCase', () => {
         uuid: mockDraftMedio.uuid,
         canReadDrafts: false,
       }),
-    ).rejects.toThrow('El archivo multimedia se encuentra en estado borrador');
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      message: 'Archivo multimedia no encontrado',
+    });
 
     expect(mockStorage.getStream).not.toHaveBeenCalled();
   });

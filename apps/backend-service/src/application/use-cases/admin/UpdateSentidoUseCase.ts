@@ -43,11 +43,23 @@ export class UpdateSentidoUseCase {
           409,
           true,
           'VERSION_CONFLICT',
+          {
+            serverVersion: sentidoActual.version,
+            serverData: {
+              lema: sentidoActual.formas[0]?.lema ?? '',
+              glosa: sentidoActual.espanolGlosa ?? '',
+              updatedAt:
+                sentidoActual.updatedAt instanceof Date
+                  ? sentidoActual.updatedAt.toISOString()
+                  : null,
+            },
+          },
         );
       }
 
-      // 3. Preparar formas si se envían
+      // 3. Preparar formas si se envían (preservando id opcional para reconciliación)
       let nuevasFormasData: Array<{
+        id?: bigint;
         orden: number;
         lema: string;
         acepcionHomonima: number | null;
@@ -63,6 +75,7 @@ export class UpdateSentidoUseCase {
           throw new AppError('Debe incluir al menos una forma léxica', 400);
         }
         nuevasFormasData = dto.formas.map((f, index) => ({
+          ...(f.id && /^\d+$/.test(f.id) ? { id: BigInt(f.id) } : {}),
           orden: f.orden ?? index + 1,
           lema: normalizarNamtrik(f.lema).valor,
           acepcionHomonima: f.acepcionHomonima ?? null,
@@ -185,18 +198,141 @@ export class UpdateSentidoUseCase {
       if (dto.respuestaEspanolExplicacion !== undefined)
         updateData.respuestaEspanolExplicacion = dto.respuestaEspanolExplicacion;
 
-      // 7. Si se actualizan formas, reemplazar ordenadamente
+      // 7. Reconciliar formas preservando IDs existentes (sin borrado masivo que destruya medios)
       if (nuevasFormasData !== null) {
-        await tx.formaNamtrik.deleteMany({
-          where: { sentidoId: id },
-        });
+        const existingFormas = sentidoActual.formas;
+        const existingById = new Map(existingFormas.map((ef) => [ef.id, ef]));
+        const matchedExistingIds = new Set<bigint>();
+        const matchedTargets: Array<
+          | {
+              kind: 'update';
+              existingId: bigint;
+              existingOrden: number;
+              payload: (typeof nuevasFormasData)[number];
+            }
+          | { kind: 'create'; payload: (typeof nuevasFormasData)[number] }
+        > = new Array(nuevasFormasData.length);
 
-        await tx.formaNamtrik.createMany({
-          data: nuevasFormasData.map((f) => ({
-            ...f,
-            sentidoId: id,
-          })),
-        });
+        // Primera pasada: emparejar formas que envían explícitamente un id válido del sentido
+        for (let i = 0; i < nuevasFormasData.length; i++) {
+          const form = nuevasFormasData[i];
+          if (!form) continue;
+          if (
+            form.id !== undefined &&
+            existingById.has(form.id) &&
+            !matchedExistingIds.has(form.id)
+          ) {
+            const existing = existingById.get(form.id);
+            if (existing) {
+              matchedExistingIds.add(existing.id);
+              matchedTargets[i] = {
+                kind: 'update',
+                existingId: existing.id,
+                existingOrden: existing.orden,
+                payload: form,
+              };
+            }
+          }
+        }
+
+        // Segunda pasada: formas sin id se emparejan por orden o posicionalmente solo si el payload no envía ids explícitos
+        const hasAnyExplicitId = nuevasFormasData.some((f) => f.id !== undefined);
+        for (let i = 0; i < nuevasFormasData.length; i++) {
+          if (matchedTargets[i]) continue;
+          const form = nuevasFormasData[i];
+          if (!form) continue;
+
+          if (!hasAnyExplicitId) {
+            const matchByOrden = existingFormas.find(
+              (ef) => !matchedExistingIds.has(ef.id) && ef.orden === form.orden,
+            );
+            const fallbackExisting =
+              matchByOrden ?? existingFormas.find((ef) => !matchedExistingIds.has(ef.id));
+
+            if (fallbackExisting) {
+              matchedExistingIds.add(fallbackExisting.id);
+              matchedTargets[i] = {
+                kind: 'update',
+                existingId: fallbackExisting.id,
+                existingOrden: fallbackExisting.orden,
+                payload: form,
+              };
+              continue;
+            }
+          }
+
+          matchedTargets[i] = { kind: 'create', payload: form };
+        }
+
+        const removedIds = existingFormas
+          .filter((ef) => !matchedExistingIds.has(ef.id))
+          .map((ef) => ef.id);
+
+        if (removedIds.length > 0) {
+          // Desvincular medios de la forma removida para conservarlos en el sentido padre
+          if (typeof tx.medioCultural?.updateMany === 'function') {
+            await tx.medioCultural.updateMany({
+              where: { formaId: { in: removedIds } },
+              data: { formaId: null },
+            });
+          }
+
+          await tx.formaNamtrik.deleteMany({
+            where: { sentidoId: id, id: { in: removedIds } },
+          });
+        }
+
+        const retainedUpdates = matchedTargets.filter(
+          (t): t is Extract<(typeof matchedTargets)[number], { kind: 'update' }> =>
+            t.kind === 'update',
+        );
+
+        const anyOrdenChanged = retainedUpdates.some(
+          (item) => item.existingOrden !== item.payload.orden,
+        );
+
+        if (anyOrdenChanged) {
+          const maxOrden = Math.max(
+            10000,
+            ...existingFormas.map((ef) => ef.orden),
+            ...nuevasFormasData.map((nf) => nf.orden),
+          );
+          for (let i = 0; i < retainedUpdates.length; i++) {
+            const item = retainedUpdates[i];
+            if (!item) continue;
+            await tx.formaNamtrik.update({
+              where: { id: item.existingId },
+              data: { orden: maxOrden + 1 + i },
+            });
+          }
+        }
+
+        for (const item of retainedUpdates) {
+          const { id: _ignoredId, ...fieldsToUpdate } = item.payload;
+          await tx.formaNamtrik.update({
+            where: { id: item.existingId },
+            data: fieldsToUpdate,
+          });
+        }
+
+        const toCreate = matchedTargets
+          .filter(
+            (t): t is Extract<(typeof matchedTargets)[number], { kind: 'create' }> =>
+              t.kind === 'create',
+          )
+          .map(({ payload }) => {
+            const { id: _ignoredId, ...fieldsToCreate } = payload;
+            return {
+              ...fieldsToCreate,
+              sentidoId: id,
+            };
+          });
+
+        if (toCreate.length > 0) {
+          await tx.formaNamtrik.createMany({
+            data: toCreate,
+          });
+        }
       }
 
       const sentidoActualizado = await tx.sentidoLexico.update({

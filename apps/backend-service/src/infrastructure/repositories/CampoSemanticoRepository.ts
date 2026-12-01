@@ -130,6 +130,9 @@ export function buildHierarchyInclude(onlyRatified: boolean) {
   const sentidoWhere = onlyRatified
     ? { deletedAt: null, estado: 'ratificado' }
     : { deletedAt: null };
+  const taxonomyNodeWhere = onlyRatified
+    ? { deletedAt: null, estado: 'ratificado' }
+    : { deletedAt: null };
 
   // Opción A (Gobierno de Medios Públicos): aunque PUBLIC_ONLY_RATIFIED sea false durante pruebas,
   // los medios culturales en endpoints públicos SIEMPRE se filtran a estado 'ratificado' porque
@@ -160,7 +163,7 @@ export function buildHierarchyInclude(onlyRatified: boolean) {
   };
 
   const microcampos = {
-    where: { deletedAt: null },
+    where: taxonomyNodeWhere,
     orderBy: [{ posicion: 'asc' as const }, { codigo: 'asc' as const }],
     include: {
       palabrasM1: {
@@ -176,7 +179,7 @@ export function buildHierarchyInclude(onlyRatified: boolean) {
     medios: mediosInclude,
     sentidosUbicacion,
     subcampos: {
-      where: { deletedAt: null },
+      where: taxonomyNodeWhere,
       orderBy: { posicion: 'asc' as const },
       include: {
         medios: mediosInclude,
@@ -239,7 +242,10 @@ export class CampoSemanticoRepository {
   async findAllWithHierarchy() {
     const onlyRatified = await this.settingsService.getPublicOnlyRatified();
     const campos = await this.prisma.campoSemantico.findMany({
-      where: { deletedAt: null },
+      where: {
+        deletedAt: null,
+        ...(onlyRatified ? { estado: 'ratificado' } : {}),
+      },
       include: buildHierarchyInclude(onlyRatified),
       orderBy: { posicion: 'asc' },
     });
@@ -251,8 +257,12 @@ export class CampoSemanticoRepository {
    */
   async findByIdWithHierarchy(id: bigint) {
     const onlyRatified = await this.settingsService.getPublicOnlyRatified();
-    const campo = await this.prisma.campoSemantico.findUnique({
-      where: { id },
+    const campo = await this.prisma.campoSemantico.findFirst({
+      where: {
+        id,
+        deletedAt: null,
+        ...(onlyRatified ? { estado: 'ratificado' } : {}),
+      },
       include: buildHierarchyInclude(onlyRatified),
     });
     return campo ? conArbol(campo) : null;
@@ -264,7 +274,11 @@ export class CampoSemanticoRepository {
   async findBySlugWithHierarchy(slug: string) {
     const onlyRatified = await this.settingsService.getPublicOnlyRatified();
     const campo = await this.prisma.campoSemantico.findFirst({
-      where: { slug, deletedAt: null },
+      where: {
+        slug,
+        deletedAt: null,
+        ...(onlyRatified ? { estado: 'ratificado' } : {}),
+      },
       include: buildHierarchyInclude(onlyRatified),
     });
     return campo ? conArbol(campo) : null;
@@ -285,6 +299,7 @@ export class CampoSemanticoRepository {
    * ordenados por posición, con los datos del campo activo si está asignado.
    */
   async findHomeSlots() {
+    const onlyRatified = await this.settingsService.getPublicOnlyRatified();
     const slots = await this.prisma.homeSlot.findMany({
       orderBy: { posicion: 'asc' },
       include: {
@@ -296,6 +311,7 @@ export class CampoSemanticoRepository {
             namtrikTermino: true,
             espanolTermino: true,
             espanolDescripcion: true,
+            estado: true,
             deletedAt: true,
           },
         },
@@ -308,7 +324,7 @@ export class CampoSemanticoRepository {
       etiqueta: slot.etiqueta,
       posicion: slot.posicion,
       campo:
-        slot.campo && !slot.campo.deletedAt
+        slot.campo && !slot.campo.deletedAt && (!onlyRatified || slot.campo.estado === 'ratificado')
           ? {
               id: slot.campo.id,
               codigo: slot.campo.codigo,

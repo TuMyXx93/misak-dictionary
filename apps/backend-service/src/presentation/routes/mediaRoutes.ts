@@ -1,48 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { GetMediaStreamUseCase } from '../../application/use-cases/media/GetMediaStreamUseCase.js';
-import { TokenService } from '../../infrastructure/auth/TokenService.js';
 import { PrismaMedioCulturalRepository } from '../../infrastructure/repositories/MedioCulturalRepository.js';
-import { PermissionRepository } from '../../infrastructure/repositories/PermissionRepository.js';
-import { PERMISSIONS } from '../../shared/auth/permissions.js';
 import { LocalStorageService } from '../../shared/storage/local-storage.service.js';
 import { sendMediaStreamError, sendMediaStreamResponse } from '../helpers/sendMediaStream.js';
 
 interface StreamQuery {
   download?: string;
-}
-
-const tokenService = new TokenService();
-const permissionRepository = new PermissionRepository();
-
-function extractMediaToken(request: FastifyRequest): string | null {
-  const authHeader = request.headers.authorization;
-  if (authHeader?.startsWith('Bearer ')) {
-    const bearer = authHeader.slice(7).trim();
-    if (bearer) return bearer;
-  }
-
-  const cookies = (request as FastifyRequest & { cookies?: Record<string, string | undefined> })
-    .cookies;
-  const cookieToken = cookies?.['misak_at'];
-  return cookieToken && cookieToken.trim().length > 0 ? cookieToken.trim() : null;
-}
-
-async function canAuthenticatedUserReadDrafts(request: FastifyRequest): Promise<boolean> {
-  const token = extractMediaToken(request);
-  if (!token) return false;
-
-  const payload = tokenService.verifyAccessToken(token);
-  if (!payload) return false;
-
-  try {
-    const permissions = await permissionRepository.findPermissionNamesForUser(payload.userId);
-    return (
-      permissions.includes(PERMISSIONS.MEDIOS_LEER) ||
-      permissions.includes(PERMISSIONS.DICCIONARIO_LEER)
-    );
-  } catch {
-    return false;
-  }
 }
 
 export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
@@ -52,7 +15,7 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
 
   /**
    * GET /api/media/:uuid/stream
-   * Streaming de audio con HTTP Range 206, descarga (?download=1) y lectura autenticada de borradores
+   * Streaming público estrictamente restringido a medios ratificados (HTTP Range 206, descarga ?download=1)
    */
   fastify.get(
     '/:uuid/stream',
@@ -76,7 +39,7 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
         const result = await getMediaStreamUseCase.execute({
           uuid,
           rangeHeader,
-          canReadDrafts: () => canAuthenticatedUserReadDrafts(request),
+          canReadDrafts: false,
           ...(ifRangeHeader ? { ifRangeHeader } : {}),
           ...(ifNoneMatchHeader ? { ifNoneMatchHeader } : {}),
           ...(isHead ? { headOnly: true } : {}),
