@@ -65,4 +65,41 @@ describe('FieldHero y tarjetas de taxonomía (Spec 015 R-007 v0.1.1)', () => {
       );
     }
   });
+
+  it('cuando existe portada oculta SemanticFieldIcon, renderiza imagen LCP con fetchPriority="high" y abre lightbox (Spec 017 R-015)', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <FieldHero
+          title="Ya"
+          subtitle="La Casa"
+          iconKey="house"
+          portada={{
+            id: '10',
+            uuid: 'ya-portada-uuid',
+            altText: 'Casa tradicional de Guambía',
+            anchoPx: 1600,
+            altoPx: 900,
+            focalX: 40,
+            focalY: 50,
+            fallbackUrl: '/api/media/ya-portada-uuid/stream',
+            variants: [],
+            creditos: {
+              autor: 'Mama Elena',
+              variante: 'Guambía',
+              licencia: 'Propiedad Intelectual Colectiva del Pueblo Misak',
+              descripcionNamtrik: null,
+              descripcionEspanol: null,
+            },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    const img = container.querySelector('img[alt="Casa tradicional de Guambía"]');
+    expect(img).toBeInTheDocument();
+    expect(img).toHaveAttribute('fetchpriority', 'high');
+    expect(container.querySelector('.misak-hero-emblem')).toBeNull();
+    expect(container.querySelector('.misak-field-icon')).toBeNull();
+    expect(screen.getByText(/Foto: Mama Elena/i)).toBeInTheDocument();
+  });
 });

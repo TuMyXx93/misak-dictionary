@@ -115,6 +115,8 @@ export const MicrofieldPage = () => {
         namtrikAudio={microfield.namtrikAudio}
         espanolAudio={microfield.espanolAudio}
         imagen={microfield.imagen}
+        portada={microfield.portada}
+        galeria={microfield.galeria}
         medios={microfield.medios}
       >
         <FieldBreadcrumb field={field} subfield={subfield} microfieldName={microfield.name} />

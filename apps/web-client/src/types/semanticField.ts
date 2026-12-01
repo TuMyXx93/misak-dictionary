@@ -125,6 +125,8 @@ export interface SemanticField extends SemanticFieldSummary {
   descriptionMisak?: string;
   heroImage?: string;
   imagen?: string | null;
+  portada?: PublicVisualMedia | null;
+  galeria?: PublicVisualMedia[];
   namtrikAudio?: string | null;
   espanolAudio?: string | null;
   medios?: CulturalMediaSummary[];
@@ -140,6 +142,8 @@ export interface Subfield {
   description: string;
   descriptionMisak?: string;
   imagen?: string | null;
+  portada?: PublicVisualMedia | null;
+  galeria?: PublicVisualMedia[];
   namtrikAudio?: string | null;
   espanolAudio?: string | null;
   medios?: CulturalMediaSummary[];
@@ -156,6 +160,8 @@ export interface Microfield {
   description: string;
   descriptionMisak?: string;
   imagen?: string | null;
+  portada?: PublicVisualMedia | null;
+  galeria?: PublicVisualMedia[];
   namtrikAudio?: string | null;
   espanolAudio?: string | null;
   medios?: CulturalMediaSummary[];

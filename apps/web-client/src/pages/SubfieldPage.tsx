@@ -93,6 +93,8 @@ export const SubfieldPage = () => {
         namtrikAudio={subfield.namtrikAudio}
         espanolAudio={subfield.espanolAudio}
         imagen={subfield.imagen}
+        portada={subfield.portada}
+        galeria={subfield.galeria}
         medios={subfield.medios}
       >
         <FieldBreadcrumb field={field} subfield={subfield} />

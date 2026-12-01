@@ -12,8 +12,9 @@ import { DataError, DataLoading } from '@components/ui/QueryBoundary';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { MisakBandStripe } from '@/components/ui/MisakBandStripe';
+import { TaxonomyCoverImage } from '@/components/ui/TaxonomyCoverImage';
 import { getSemanticFieldConfig } from '@/constants/semanticFields';
-import { useSemanticFields } from '@/hooks/useDictionary';
+import { useSemanticFieldsSummary } from '@/hooks/useDictionary';
 import { resolveBilingualTitle } from '@/types/semanticField';
 
 const containerVariants = {
@@ -38,7 +39,7 @@ const cardVariants = {
 
 export const CamposIndex = () => {
   const prefersReducedMotion = useReducedMotion();
-  const { data: fields, isLoading, isError, refetch } = useSemanticFields();
+  const { data: fields, isLoading, isError, refetch } = useSemanticFieldsSummary();
 
   return (
     <FieldLayout pageTitle="Campos semánticos">
@@ -90,10 +91,14 @@ export const CamposIndex = () => {
               animate="visible"
             >
               {fields.map((field, index) => {
-                const config = getSemanticFieldConfig(field.id);
-                const isAvailable =
-                  field.subfields.length > 0 || Boolean(field.terms && field.terms.length > 0);
-                const { title, subtitle } = resolveBilingualTitle(field.name, field.nameSpanish);
+                const config = getSemanticFieldConfig(field.slug);
+                const isAvailable = field._count.subcampos > 0;
+                const { title, subtitle } = resolveBilingualTitle(
+                  field.namtrikTermino,
+                  field.espanolTermino,
+                );
+                const descriptionText = field.espanolDescripcion ?? field.namtrikDescripcion ?? '';
+                const hasPortada = Boolean(field.portada);
                 const isBlueAccent = index % 2 === 1;
 
                 return (
@@ -103,7 +108,7 @@ export const CamposIndex = () => {
                     className="h-full"
                   >
                     <Link
-                      to={isAvailable ? `/campos/${field.id}` : '#'}
+                      to={isAvailable ? `/campos/${field.slug}` : '#'}
                       onClick={(e) => {
                         if (!isAvailable) e.preventDefault();
                       }}
@@ -116,21 +121,31 @@ export const CamposIndex = () => {
                     >
                       <MisakBandStripe className="h-1" />
 
+                      {field.portada && (
+                        <TaxonomyCoverImage
+                          media={field.portada}
+                          aspectClass="aspect-[16/9]"
+                          priority={index < 2}
+                        />
+                      )}
+
                       <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-4">
                         <div className="flex items-start gap-4">
-                          <div
-                            className={`w-14 h-14 sm:w-15 sm:h-15 aspect-square rounded-2xl flex items-center justify-center shrink-0 border transition-colors duration-200 ${
-                              isBlueAccent
-                                ? 'bg-gradient-to-br from-[#0055AA]/35 via-[#0055AA]/15 to-black/50 border-[#0055AA]/60 text-secondary-light group-hover:bg-[#0055AA]/40 group-hover:border-[#3b9eff]/80'
-                                : 'bg-gradient-to-br from-[#E52D6D]/35 via-[#E52D6D]/15 to-black/50 border-[#E52D6D]/60 text-primary-light group-hover:bg-[#E52D6D]/40 group-hover:border-[#E52D6D]'
-                            }`}
-                          >
-                            <SemanticFieldIcon
-                              iconKey={config?.iconKey ?? 'house'}
-                              animated={false}
-                              className="w-[68%] h-[68%]"
-                            />
-                          </div>
+                          {!hasPortada && (
+                            <div
+                              className={`w-14 h-14 sm:w-15 sm:h-15 aspect-square rounded-2xl flex items-center justify-center shrink-0 border transition-colors duration-200 ${
+                                isBlueAccent
+                                  ? 'bg-gradient-to-br from-[#0055AA]/35 via-[#0055AA]/15 to-black/50 border-[#0055AA]/60 text-secondary-light group-hover:bg-[#0055AA]/40 group-hover:border-[#3b9eff]/80'
+                                  : 'bg-gradient-to-br from-[#E52D6D]/35 via-[#E52D6D]/15 to-black/50 border-[#E52D6D]/60 text-primary-light group-hover:bg-[#E52D6D]/40 group-hover:border-[#E52D6D]'
+                              }`}
+                            >
+                              <SemanticFieldIcon
+                                iconKey={config?.iconKey ?? 'house'}
+                                animated={false}
+                                className="w-[68%] h-[68%]"
+                              />
+                            </div>
+                          )}
                           <div className="flex-1 min-w-0">
                             <h2 className="text-xl font-bold font-display text-white group-hover:text-primary-light transition-colors break-words">
                               {title}
@@ -140,9 +155,9 @@ export const CamposIndex = () => {
                                 {subtitle}
                               </p>
                             )}
-                            {field.shortDescription && (
+                            {descriptionText && (
                               <p className="text-sm text-gray-300 leading-relaxed line-clamp-3 mt-2.5">
-                                {field.shortDescription}
+                                {descriptionText}
                               </p>
                             )}
                           </div>
@@ -159,8 +174,8 @@ export const CamposIndex = () => {
                             </span>
                           )}
                           <span className="text-xs text-gray-400">
-                            {field.subfields.length} subcampo
-                            {field.subfields.length !== 1 ? 's' : ''}
+                            {field._count.subcampos} subcampo
+                            {field._count.subcampos !== 1 ? 's' : ''}
                           </span>
                         </div>
                       </div>

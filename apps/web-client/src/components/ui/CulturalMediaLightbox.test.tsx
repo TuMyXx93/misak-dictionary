@@ -267,4 +267,36 @@ describe('CulturalMediaLightbox', () => {
     expect(videoWrapper).toBeInTheDocument();
     expect(videoWrapper?.querySelector('video')).toBeInTheDocument();
   });
+
+  it('soporta navegación multi-ítem con botones ≥48px, flechas de teclado y contador N / M (Spec 017 T-028)', () => {
+    const items: CulturalMediaItem[] = [
+      { ...sampleMedia, uuid: 'u1', alt: 'Foto 1 — Territorio' },
+      { ...sampleMedia, uuid: 'u2', alt: 'Foto 2 — Páramo' },
+    ];
+
+    render(
+      <CulturalMediaLightbox
+        isOpen={true}
+        onClose={mockOnClose}
+        media={items[0] ?? null}
+        items={items}
+        initialIndex={0}
+      />,
+    );
+
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Foto 1 — Territorio' })).toBeInTheDocument();
+
+    const nextBtn = screen.getByRole('button', { name: 'Elemento siguiente' });
+    const prevBtn = screen.getByRole('button', { name: 'Elemento anterior' });
+    expect(nextBtn.className).toContain('min-w-[48px]');
+    expect(prevBtn.className).toContain('min-h-[48px]');
+
+    fireEvent.click(nextBtn);
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Foto 2 — Páramo' })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+  });
 });

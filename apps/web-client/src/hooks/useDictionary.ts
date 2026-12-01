@@ -12,12 +12,14 @@ import {
   fetchSearch,
   fetchSemanticFieldBySlug,
   fetchSemanticFields,
+  fetchSemanticFieldsSummary,
   toSemanticField,
 } from '@/services/dictionaryApi';
 
 const dictionaryKeys = {
   all: ['dictionary'] as const,
   fields: () => [...dictionaryKeys.all, 'fields'] as const,
+  fieldsSummary: () => [...dictionaryKeys.fields(), 'summary'] as const,
   field: (slug: string) => [...dictionaryKeys.fields(), slug] as const,
   homeSlots: () => [...dictionaryKeys.all, 'home-slots'] as const,
   homeHero: () => [...dictionaryKeys.all, 'home-hero'] as const,
@@ -48,6 +50,14 @@ export function useSemanticFields() {
     queryKey: dictionaryKeys.fields(),
     queryFn: ({ signal }) => fetchSemanticFields(signal),
     select: (data) => data.map(toSemanticField),
+  });
+}
+
+/** Spec 017 (T-026): Vista ligera (?view=summary) para /campos sin léxico completo */
+export function useSemanticFieldsSummary() {
+  return useQuery({
+    queryKey: dictionaryKeys.fieldsSummary(),
+    queryFn: ({ signal }) => fetchSemanticFieldsSummary(signal),
   });
 }
 

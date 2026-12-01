@@ -2,6 +2,8 @@
  * Utilidades canónicas de resolución de URLs multimedia (Spec 017 R-002, R-004, R-007).
  */
 
+import type { PublicVisualMedia } from '@/types/semanticField';
+
 const rawBaseUrl = typeof import.meta !== 'undefined' ? (import.meta.env?.VITE_API_URL ?? '') : '';
 const API_BASE_URL = String(rawBaseUrl).replace(/\/+$/, '');
 
@@ -105,4 +107,23 @@ export function buildWebpSrcSet(
       })} ${w}w`;
     });
   return entries.length > 0 ? entries.join(', ') : undefined;
+}
+
+/**
+ * Adapta un objeto `PublicVisualMedia` al formato del visor `CulturalMediaLightbox`.
+ */
+export function publicVisualMediaToLightboxItem(media: PublicVisualMedia, fallbackTitle: string) {
+  return {
+    uuid: media.uuid,
+    tipo: 'imagen' as const,
+    src: resolveApiAssetUrl(media.fallbackUrl),
+    alt: media.altText || fallbackTitle,
+    anchoPx: media.anchoPx,
+    altoPx: media.altoPx,
+    descripcionNamtrik: media.creditos.descripcionNamtrik,
+    descripcionEspanol: media.creditos.descripcionEspanol,
+    autor: media.creditos.autor,
+    variante: media.creditos.variante,
+    licencia: media.creditos.licencia,
+  };
 }

@@ -7,6 +7,7 @@
  */
 
 import { Link } from 'react-router-dom';
+import { TaxonomyCoverImage } from '@/components/ui/TaxonomyCoverImage';
 import { resolveBilingualTitle, type Subfield } from '@/types/semanticField';
 
 interface SubfieldCardProps {
@@ -31,47 +32,58 @@ export const SubfieldCard = ({ subfield, fieldId }: SubfieldCardProps) => {
     subfield.namtrikAudio ||
       subfield.espanolAudio ||
       subfield.imagen ||
+      subfield.portada ||
+      (subfield.galeria && subfield.galeria.length > 0) ||
       (subfield.medios && subfield.medios.length > 0),
   );
 
   return (
     <Link
       to={`/campos/${fieldId}/${subfield.id}`}
-      className="group h-full flex flex-col justify-between p-5 sm:p-6 rounded-2xl border border-[#0055AA]/40 bg-background-dark/65 hover:bg-background-dark/90 hover:border-[#E52D6D]/75 focus:outline-none focus-visible:outline-2 focus-visible:outline-[#E52D6D] focus-visible:outline-offset-2 transition-all duration-250 shadow-md @container"
+      className="group h-full flex flex-col justify-between overflow-hidden rounded-2xl border border-[#0055AA]/40 bg-background-dark/65 hover:bg-background-dark/90 hover:border-[#E52D6D]/75 focus:outline-none focus-visible:outline-2 focus-visible:outline-[#E52D6D] focus-visible:outline-offset-2 transition-all duration-250 shadow-md @container"
     >
-      <div className="space-y-2.5 min-w-0">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-lg sm:text-xl font-bold font-display text-white group-hover:text-primary-light transition-colors break-words">
-              {title}
-            </h3>
-            {subtitle && (
-              <p className="text-sm text-secondary-light font-sans font-medium mt-0.5 break-words">
-                {subtitle}
-              </p>
-            )}
+      <div>
+        {subfield.portada && (
+          <TaxonomyCoverImage
+            media={subfield.portada}
+            aspectClass="aspect-[16/9]"
+            sizes="(min-width: 768px) 50vw, 100vw"
+          />
+        )}
+        <div className="p-5 sm:p-6 space-y-2.5 min-w-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-lg sm:text-xl font-bold font-display text-white group-hover:text-primary-light transition-colors break-words">
+                {title}
+              </h3>
+              {subtitle && (
+                <p className="text-sm text-secondary-light font-sans font-medium mt-0.5 break-words">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+            <span
+              aria-hidden="true"
+              className="w-8 h-8 rounded-xl border border-[#0055AA]/45 bg-[#0055AA]/15 text-secondary-light group-hover:border-[#E52D6D] group-hover:bg-[#E52D6D] group-hover:text-white inline-flex items-center justify-center shrink-0 transition-colors"
+            >
+              →
+            </span>
           </div>
-          <span
-            aria-hidden="true"
-            className="w-8 h-8 rounded-xl border border-[#0055AA]/45 bg-[#0055AA]/15 text-secondary-light group-hover:border-[#E52D6D] group-hover:bg-[#E52D6D] group-hover:text-white inline-flex items-center justify-center shrink-0 transition-colors"
-          >
-            →
-          </span>
-        </div>
 
-        {subfield.descriptionMisak && (
-          <p className="text-xs sm:text-sm text-white/95 font-sans font-medium leading-relaxed break-words">
-            {subfield.descriptionMisak}
-          </p>
-        )}
-        {subfield.description && (
-          <p className="text-sm text-gray-300 leading-relaxed break-words">
-            {subfield.description}
-          </p>
-        )}
+          {subfield.descriptionMisak && (
+            <p className="text-xs sm:text-sm text-white/95 font-sans font-medium leading-relaxed break-words">
+              {subfield.descriptionMisak}
+            </p>
+          )}
+          {subfield.description && (
+            <p className="text-sm text-gray-300 leading-relaxed break-words">
+              {subfield.description}
+            </p>
+          )}
+        </div>
       </div>
 
-      <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+      <div className="mx-5 sm:mx-6 mb-5 sm:mb-6 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-300 group-hover:text-white transition-colors">
           <span className="w-1.5 h-1.5 rounded-full bg-[#E52D6D]" aria-hidden="true" />
           {countLabel}
