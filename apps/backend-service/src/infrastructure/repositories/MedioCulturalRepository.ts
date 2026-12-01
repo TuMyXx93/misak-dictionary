@@ -1,6 +1,7 @@
 import type {
   CreateMedioCulturalPayload,
   MedioCultural,
+  MedioUsosSummary,
   UpdateMedioCulturalMetadataPayload,
 } from '../../domain/entities/MedioCultural.js';
 import type {
@@ -10,6 +11,9 @@ import type {
 } from '../../domain/interfaces/IMedioCulturalRepository.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma as defaultPrisma } from '../../shared/config/prisma.js';
+import { AppError } from '../../shared/errors/AppError.js';
+
+type PrismaClientOrTx = typeof defaultPrisma | Prisma.TransactionClient;
 
 const TAXONOMY_SUMMARY_SELECT = {
   id: true,
@@ -59,17 +63,147 @@ const MEDIO_RELATION_INCLUDE = {
   campoSemantico: { select: TAXONOMY_SUMMARY_SELECT },
   subcampoSemantico: { select: TAXONOMY_SUMMARY_SELECT },
   microcampo: { select: TAXONOMY_SUMMARY_SELECT },
+  variantes: {
+    orderBy: { anchoPx: 'asc' as const },
+  },
+  heroSlides: {
+    where: { deletedAt: null },
+    select: { id: true },
+  },
+  taxonomiaMedios: {
+    where: { deletedAt: null },
+    select: { rol: true },
+  },
 } as const;
 
+function serializeConflictSnapshot(record: MedioCultural): Record<string, unknown> {
+  return {
+    id: record.id.toString(),
+    uuid: record.uuid,
+    version: record.version,
+    estado: record.estado,
+    proposito: record.proposito,
+    hablanteAutor: record.hablanteAutor,
+    varianteDialectal: record.varianteDialectal,
+    descripcionEspanol: record.descripcionEspanol,
+    descripcionNamtrik: record.descripcionNamtrik,
+    licenciaComunitaria: record.licenciaComunitaria,
+    altText: record.altText,
+    consentimientoComunitario: record.consentimientoComunitario,
+    consentimientoVerificado: record.consentimientoVerificado,
+    posterUuid: record.posterUuid,
+    sentidoId: record.sentidoId?.toString() ?? null,
+    formaId: record.formaId?.toString() ?? null,
+    campoSemanticoId: record.campoSemanticoId?.toString() ?? null,
+    subcampoSemanticoId: record.subcampoSemanticoId?.toString() ?? null,
+    microcampoId: record.microcampoId?.toString() ?? null,
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+function mapPrismaRecord(raw: unknown): MedioCultural {
+  const record = raw as Record<string, unknown>;
+  const { heroSlides, taxonomiaMedios, ...rest } = record;
+  const hasUsos = Array.isArray(heroSlides) || Array.isArray(taxonomiaMedios);
+
+  if (!hasUsos) {
+    return rest as unknown as MedioCultural;
+  }
+
+  const usos: MedioUsosSummary = {
+    heroSlides: Array.isArray(heroSlides) ? heroSlides.length : 0,
+    taxonomiaPortadas: Array.isArray(taxonomiaMedios)
+      ? taxonomiaMedios.filter((item) => (item as { rol?: string }).rol === 'portada').length
+      : 0,
+    taxonomiaGalerias: Array.isArray(taxonomiaMedios)
+      ? taxonomiaMedios.filter((item) => (item as { rol?: string }).rol === 'galeria').length
+      : 0,
+  };
+
+  return {
+    ...rest,
+    usos,
+  } as unknown as MedioCultural;
+}
+
+function buildUpdateData(
+  payload: UpdateMedioCulturalMetadataPayload,
+): Prisma.MedioCulturalUncheckedUpdateInput {
+  return {
+    ...(payload.sentidoId !== undefined ? { sentidoId: payload.sentidoId } : {}),
+    ...(payload.formaId !== undefined ? { formaId: payload.formaId } : {}),
+    ...(payload.campoSemanticoId !== undefined
+      ? { campoSemanticoId: payload.campoSemanticoId }
+      : {}),
+    ...(payload.subcampoSemanticoId !== undefined
+      ? { subcampoSemanticoId: payload.subcampoSemanticoId }
+      : {}),
+    ...(payload.microcampoId !== undefined ? { microcampoId: payload.microcampoId } : {}),
+    ...(payload.proposito !== undefined ? { proposito: payload.proposito } : {}),
+    ...(payload.duracionSegundos !== undefined
+      ? { duracionSegundos: payload.duracionSegundos }
+      : {}),
+    ...(payload.anchoPx !== undefined ? { anchoPx: payload.anchoPx } : {}),
+    ...(payload.altoPx !== undefined ? { altoPx: payload.altoPx } : {}),
+    ...(payload.posterUuid !== undefined ? { posterUuid: payload.posterUuid } : {}),
+    ...(payload.metadata !== undefined
+      ? {
+          metadata:
+            payload.metadata === null
+              ? Prisma.JsonNull
+              : (payload.metadata as Prisma.InputJsonValue),
+        }
+      : {}),
+    ...(payload.hablanteAutor !== undefined ? { hablanteAutor: payload.hablanteAutor } : {}),
+    ...(payload.varianteDialectal !== undefined
+      ? { varianteDialectal: payload.varianteDialectal }
+      : {}),
+    ...(payload.descripcionEspanol !== undefined
+      ? { descripcionEspanol: payload.descripcionEspanol }
+      : {}),
+    ...(payload.descripcionNamtrik !== undefined
+      ? { descripcionNamtrik: payload.descripcionNamtrik }
+      : {}),
+    ...(payload.licenciaComunitaria !== undefined
+      ? { licenciaComunitaria: payload.licenciaComunitaria }
+      : {}),
+    ...(payload.altText !== undefined ? { altText: payload.altText } : {}),
+    ...(payload.consentimientoComunitario !== undefined
+      ? { consentimientoComunitario: payload.consentimientoComunitario }
+      : {}),
+    ...(payload.consentimientoVerificado !== undefined
+      ? { consentimientoVerificado: payload.consentimientoVerificado }
+      : {}),
+    ...(payload.estado !== undefined ? { estado: payload.estado } : {}),
+    ...(payload.ultimoEditorId !== undefined ? { ultimoEditorId: payload.ultimoEditorId } : {}),
+    ...(payload.ultimoEditorAt !== undefined ? { ultimoEditorAt: payload.ultimoEditorAt } : {}),
+    ...(payload.ratificadoPorId !== undefined ? { ratificadoPorId: payload.ratificadoPorId } : {}),
+    ...(payload.ratificadoAt !== undefined ? { ratificadoAt: payload.ratificadoAt } : {}),
+    version: { increment: 1 },
+  };
+}
+
 export class PrismaMedioCulturalRepository implements IMedioCulturalRepository {
-  constructor(private readonly db = defaultPrisma) {}
+  constructor(private readonly db: PrismaClientOrTx = defaultPrisma) {}
+
+  async withTransaction<T>(
+    callback: (txRepo: IMedioCulturalRepository, txClient: unknown) => Promise<T>,
+  ): Promise<T> {
+    if ('$transaction' in this.db && typeof this.db.$transaction === 'function') {
+      return this.db.$transaction(async (tx) => {
+        const txRepo = new PrismaMedioCulturalRepository(tx);
+        return callback(txRepo, tx);
+      });
+    }
+    return callback(this, this.db);
+  }
 
   async findById(id: bigint): Promise<MedioCultural | null> {
     const record = await this.db.medioCultural.findFirst({
       where: { id, deletedAt: null },
       include: MEDIO_RELATION_INCLUDE,
     });
-    return (record as unknown as MedioCultural) || null;
+    return record ? mapPrismaRecord(record) : null;
   }
 
   async findByUuid(uuid: string): Promise<MedioCultural | null> {
@@ -77,14 +211,14 @@ export class PrismaMedioCulturalRepository implements IMedioCulturalRepository {
       where: { uuid, deletedAt: null },
       include: MEDIO_RELATION_INCLUDE,
     });
-    return (record as unknown as MedioCultural) || null;
+    return record ? mapPrismaRecord(record) : null;
   }
 
   async findByHash(hashSha256: string): Promise<MedioCultural | null> {
     const record = await this.db.medioCultural.findFirst({
       where: { hashSha256, deletedAt: null },
     });
-    return (record as unknown as MedioCultural) || null;
+    return record ? mapPrismaRecord(record) : null;
   }
 
   async findBySentidoId(sentidoId: bigint, soloRatificados = false): Promise<MedioCultural[]> {
@@ -97,7 +231,7 @@ export class PrismaMedioCulturalRepository implements IMedioCulturalRepository {
       include: MEDIO_RELATION_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
-    return records as unknown as MedioCultural[];
+    return records.map(mapPrismaRecord);
   }
 
   async findByFormaId(formaId: bigint, soloRatificados = false): Promise<MedioCultural[]> {
@@ -110,7 +244,7 @@ export class PrismaMedioCulturalRepository implements IMedioCulturalRepository {
       include: MEDIO_RELATION_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
-    return records as unknown as MedioCultural[];
+    return records.map(mapPrismaRecord);
   }
 
   async findSentidoIdByFormaId(formaId: bigint): Promise<bigint | null> {
@@ -156,82 +290,128 @@ export class PrismaMedioCulturalRepository implements IMedioCulturalRepository {
         descripcionNamtrik: payload.descripcionNamtrik ?? null,
         licenciaComunitaria:
           payload.licenciaComunitaria ?? 'Propiedad Intelectual Colectiva del Pueblo Misak',
+        altText: payload.altText ?? null,
+        consentimientoComunitario: payload.consentimientoComunitario ?? false,
+        consentimientoVerificado: payload.consentimientoVerificado ?? false,
         subidoPorId: payload.subidoPorId ?? null,
+        ...(payload.variantes && payload.variantes.length > 0
+          ? {
+              variantes: {
+                create: payload.variantes.map((variant) => ({
+                  perfil: variant.perfil,
+                  formato: variant.formato,
+                  objectKey: variant.objectKey,
+                  mimeType: variant.mimeType,
+                  anchoPx: variant.anchoPx,
+                  altoPx: variant.altoPx,
+                  sizeBytes: variant.sizeBytes,
+                  hashSha256: variant.hashSha256,
+                })),
+              },
+            }
+          : {}),
       },
       include: MEDIO_RELATION_INCLUDE,
     });
 
-    return created as unknown as MedioCultural;
+    return mapPrismaRecord(created);
   }
 
   async updateMetadata(
     id: bigint,
     payload: UpdateMedioCulturalMetadataPayload,
+    expectedVersion?: number,
   ): Promise<MedioCultural> {
+    const data = buildUpdateData(payload);
+
+    if (expectedVersion !== undefined) {
+      const updatedCount = await this.db.medioCultural.updateMany({
+        where: { id, version: expectedVersion, deletedAt: null },
+        data,
+      });
+
+      if (updatedCount.count === 0) {
+        const current = await this.findById(id);
+        if (!current) {
+          throw new AppError('Medio cultural no encontrado', 404);
+        }
+        throw new AppError(
+          'El medio cultural fue modificado por otro editor. Recarga los datos antes de guardar.',
+          409,
+          true,
+          'VERSION_CONFLICT',
+          {
+            serverVersion: current.version,
+            serverData: serializeConflictSnapshot(current),
+          },
+        );
+      }
+
+      const fresh = await this.findById(id);
+      if (!fresh) {
+        throw new AppError('Medio cultural no encontrado', 404);
+      }
+      return fresh;
+    }
+
     const updated = await this.db.medioCultural.update({
       where: { id },
-      data: {
-        ...(payload.sentidoId !== undefined ? { sentidoId: payload.sentidoId } : {}),
-        ...(payload.formaId !== undefined ? { formaId: payload.formaId } : {}),
-        ...(payload.campoSemanticoId !== undefined
-          ? { campoSemanticoId: payload.campoSemanticoId }
-          : {}),
-        ...(payload.subcampoSemanticoId !== undefined
-          ? { subcampoSemanticoId: payload.subcampoSemanticoId }
-          : {}),
-        ...(payload.microcampoId !== undefined ? { microcampoId: payload.microcampoId } : {}),
-        ...(payload.proposito !== undefined ? { proposito: payload.proposito } : {}),
-        ...(payload.duracionSegundos !== undefined
-          ? { duracionSegundos: payload.duracionSegundos }
-          : {}),
-        ...(payload.anchoPx !== undefined ? { anchoPx: payload.anchoPx } : {}),
-        ...(payload.altoPx !== undefined ? { altoPx: payload.altoPx } : {}),
-        ...(payload.posterUuid !== undefined ? { posterUuid: payload.posterUuid } : {}),
-        ...(payload.metadata !== undefined
-          ? {
-              metadata:
-                payload.metadata === null
-                  ? Prisma.JsonNull
-                  : (payload.metadata as Prisma.InputJsonValue),
-            }
-          : {}),
-        ...(payload.hablanteAutor !== undefined ? { hablanteAutor: payload.hablanteAutor } : {}),
-        ...(payload.varianteDialectal !== undefined
-          ? { varianteDialectal: payload.varianteDialectal }
-          : {}),
-        ...(payload.descripcionEspanol !== undefined
-          ? { descripcionEspanol: payload.descripcionEspanol }
-          : {}),
-        ...(payload.descripcionNamtrik !== undefined
-          ? { descripcionNamtrik: payload.descripcionNamtrik }
-          : {}),
-        ...(payload.licenciaComunitaria !== undefined
-          ? { licenciaComunitaria: payload.licenciaComunitaria }
-          : {}),
-        ...(payload.estado !== undefined ? { estado: payload.estado } : {}),
-        ...(payload.ratificadoPorId !== undefined
-          ? { ratificadoPorId: payload.ratificadoPorId }
-          : {}),
-        ...(payload.ratificadoAt !== undefined ? { ratificadoAt: payload.ratificadoAt } : {}),
-      },
+      data,
       include: MEDIO_RELATION_INCLUDE,
     });
 
-    return updated as unknown as MedioCultural;
+    return mapPrismaRecord(updated);
   }
 
-  async ratify(id: bigint, ratificadoPorId: bigint): Promise<MedioCultural> {
+  async ratify(
+    id: bigint,
+    ratificadoPorId: bigint,
+    expectedVersion?: number,
+  ): Promise<MedioCultural> {
+    const ratifyData = {
+      estado: 'ratificado',
+      ratificadoPorId,
+      ratificadoAt: new Date(),
+      version: { increment: 1 },
+    };
+
+    if (expectedVersion !== undefined) {
+      const updatedCount = await this.db.medioCultural.updateMany({
+        where: { id, version: expectedVersion, deletedAt: null },
+        data: ratifyData,
+      });
+
+      if (updatedCount.count === 0) {
+        const current = await this.findById(id);
+        if (!current) {
+          throw new AppError('Medio cultural no encontrado', 404);
+        }
+        throw new AppError(
+          'El medio cultural cambió de versión antes de ratificar. Recarga antes de continuar.',
+          409,
+          true,
+          'VERSION_CONFLICT',
+          {
+            serverVersion: current.version,
+            serverData: serializeConflictSnapshot(current),
+          },
+        );
+      }
+
+      const fresh = await this.findById(id);
+      if (!fresh) {
+        throw new AppError('Medio cultural no encontrado', 404);
+      }
+      return fresh;
+    }
+
     const ratified = await this.db.medioCultural.update({
       where: { id },
-      data: {
-        estado: 'ratificado',
-        ratificadoPorId,
-        ratificadoAt: new Date(),
-      },
+      data: ratifyData,
       include: MEDIO_RELATION_INCLUDE,
     });
 
-    return ratified as unknown as MedioCultural;
+    return mapPrismaRecord(ratified);
   }
 
   async softDelete(id: bigint): Promise<void> {
@@ -266,6 +446,7 @@ export class PrismaMedioCulturalRepository implements IMedioCulturalRepository {
             { varianteDialectal: { contains: q, mode: 'insensitive' as const } },
             { descripcionEspanol: { contains: q, mode: 'insensitive' as const } },
             { descripcionNamtrik: { contains: q, mode: 'insensitive' as const } },
+            { altText: { contains: q, mode: 'insensitive' as const } },
             { sentido: { codigo: { contains: q, mode: 'insensitive' as const } } },
             { sentido: { espanolGlosa: { contains: q, mode: 'insensitive' as const } } },
             { sentido: { nombreCientifico: { contains: q, mode: 'insensitive' as const } } },
@@ -308,7 +489,7 @@ export class PrismaMedioCulturalRepository implements IMedioCulturalRepository {
     ]);
 
     return {
-      items: items as unknown as MedioCultural[],
+      items: items.map(mapPrismaRecord),
       total,
     };
   }

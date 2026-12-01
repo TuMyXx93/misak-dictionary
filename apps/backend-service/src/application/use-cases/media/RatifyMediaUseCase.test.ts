@@ -19,7 +19,7 @@ describe('RatifyMediaUseCase', () => {
     microcampoId: null,
     tipo: 'audio',
     proposito: 'pronunciacion_lema',
-    filename: 'audios/test.mp3',
+    filename: 'media/audio/2026/12/uuid/original.mp3',
     originalName: 'audio.mp3',
     mimetype: 'audio/mpeg',
     sizeBytes: BigInt(50000),
@@ -35,7 +35,13 @@ describe('RatifyMediaUseCase', () => {
     descripcionEspanol: null,
     descripcionNamtrik: null,
     licenciaComunitaria: 'Licencia Misak',
+    altText: null,
+    consentimientoComunitario: false,
+    consentimientoVerificado: false,
+    version: 1,
     subidoPorId: BigInt(1),
+    ultimoEditorId: null,
+    ultimoEditorAt: null,
     ratificadoPorId: null,
     ratificadoAt: null,
     createdAt: new Date(),
@@ -55,11 +61,12 @@ describe('RatifyMediaUseCase', () => {
       ratify: vi.fn(),
       softDelete: vi.fn(),
       list: vi.fn(),
+      withTransaction: vi.fn(async (cb) => cb(mockMediaRepo, { tx: true })),
     };
 
     mockAuditService = {
       record: vi.fn().mockResolvedValue(undefined),
-      recordInTx: vi.fn(),
+      recordInTx: vi.fn().mockResolvedValue(undefined),
     } as unknown as AuditService;
 
     useCase = new RatifyMediaUseCase(mockMediaRepo, mockAuditService);
@@ -70,6 +77,7 @@ describe('RatifyMediaUseCase', () => {
     const ratifiedMedio = {
       ...mockDraftMedio,
       estado: 'ratificado' as const,
+      version: 2,
       ratificadoPorId: BigInt(9),
       ratificadoAt: new Date(),
     };
@@ -77,19 +85,25 @@ describe('RatifyMediaUseCase', () => {
 
     const result = await useCase.execute({
       id: BigInt(5),
+      expectedVersion: 1,
       actorUserId: BigInt(9),
       actorUsername: 'cultural_checker',
+      ipAddress: '127.0.0.1',
+      userAgent: 'Vitest',
     });
 
     expect(result.estado).toBe('ratificado');
-    expect(mockMediaRepo.ratify).toHaveBeenCalledWith(BigInt(5), BigInt(9));
-    expect(mockAuditService.record).toHaveBeenCalledWith(
+    expect(mockMediaRepo.ratify).toHaveBeenCalledWith(BigInt(5), BigInt(9), 1);
+    expect(mockAuditService.recordInTx).toHaveBeenCalledWith(
+      { tx: true },
       expect.objectContaining({
         action: 'MEDIA_RATIFY',
         entity: 'medios_culturales',
         entityId: '5',
         actorUserId: BigInt(9),
         actorUsername: 'cultural_checker',
+        ipAddress: '127.0.0.1',
+        userAgent: 'Vitest',
       }),
     );
   });
@@ -105,6 +119,23 @@ describe('RatifyMediaUseCase', () => {
     ).rejects.toThrow('Medio cultural no encontrado');
   });
 
+  it('lanza 409 VERSION_CONFLICT cuando expectedVersion no coincide', async () => {
+    vi.mocked(mockMediaRepo.findById).mockResolvedValue({ ...mockDraftMedio, version: 4 });
+
+    await expect(
+      useCase.execute({
+        id: BigInt(5),
+        expectedVersion: 1,
+        actorUserId: BigInt(9),
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'VERSION_CONFLICT',
+      details: { serverVersion: 4 },
+    });
+    expect(mockMediaRepo.ratify).not.toHaveBeenCalled();
+  });
+
   it('retorna el medio sin re-auditar si ya estaba ratificado', async () => {
     const alreadyRatified = { ...mockDraftMedio, estado: 'ratificado' as const };
     vi.mocked(mockMediaRepo.findById).mockResolvedValue(alreadyRatified);
@@ -116,12 +147,16 @@ describe('RatifyMediaUseCase', () => {
 
     expect(result.estado).toBe('ratificado');
     expect(mockMediaRepo.ratify).not.toHaveBeenCalled();
-    expect(mockAuditService.record).not.toHaveBeenCalled();
+    expect(mockAuditService.recordInTx).not.toHaveBeenCalled();
   });
 
-  it('bloquea la autorratificación con 409 SELF_RATIFICATION_FORBIDDEN si no es super_admin', async () => {
-    const selfUploaded = { ...mockDraftMedio, subidoPorId: BigInt(9) };
-    vi.mocked(mockMediaRepo.findById).mockResolvedValue(selfUploaded);
+  it('bloquea autorratificación por subidoPorId o ultimoEditorId distinto al uploader (409)', async () => {
+    const editedByReviewer = {
+      ...mockDraftMedio,
+      subidoPorId: BigInt(1),
+      ultimoEditorId: BigInt(9),
+    };
+    vi.mocked(mockMediaRepo.findById).mockResolvedValue(editedByReviewer);
 
     await expect(
       useCase.execute({
@@ -135,6 +170,73 @@ describe('RatifyMediaUseCase', () => {
     });
 
     expect(mockMediaRepo.ratify).not.toHaveBeenCalled();
+  });
+
+  it('exige altText no vacío para ratificar imágenes culturales (422 ALT_TEXT_REQUIRED)', async () => {
+    const imageWithoutAlt: MedioCultural = {
+      ...mockDraftMedio,
+      tipo: 'imagen',
+      proposito: 'fotografia_territorio',
+      mimetype: 'image/jpeg',
+      altText: '   ',
+    };
+    vi.mocked(mockMediaRepo.findById).mockResolvedValue(imageWithoutAlt);
+
+    await expect(
+      useCase.execute({
+        id: BigInt(5),
+        actorUserId: BigInt(9),
+        actorRoles: ['cultural_reviewer'],
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'ALT_TEXT_REQUIRED',
+    });
+    expect(mockMediaRepo.ratify).not.toHaveBeenCalled();
+  });
+
+  it('exige posterUuid de imagen ratificada para ratificar videos (422)', async () => {
+    const videoWithoutPoster: MedioCultural = {
+      ...mockDraftMedio,
+      tipo: 'video',
+      proposito: 'relato_oral_video',
+      mimetype: 'video/mp4',
+      posterUuid: null,
+    };
+    vi.mocked(mockMediaRepo.findById).mockResolvedValueOnce(videoWithoutPoster);
+
+    await expect(
+      useCase.execute({
+        id: BigInt(5),
+        actorUserId: BigInt(9),
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'VIDEO_POSTER_REQUIRED',
+    });
+
+    const posterUuid = '22222222-3333-4444-8555-666666666666';
+    const videoWithDraftPoster: MedioCultural = {
+      ...videoWithoutPoster,
+      posterUuid,
+    };
+    vi.mocked(mockMediaRepo.findById).mockResolvedValueOnce(videoWithDraftPoster);
+    vi.mocked(mockMediaRepo.findByUuid).mockResolvedValueOnce({
+      ...mockDraftMedio,
+      uuid: posterUuid,
+      tipo: 'imagen',
+      estado: 'borrador',
+    });
+
+    await expect(
+      useCase.execute({
+        id: BigInt(5),
+        actorUserId: BigInt(9),
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'VIDEO_POSTER_NOT_RATIFIED',
+    });
   });
 
   it('permite que super_admin ratifique incluso un medio cargado por sí mismo', async () => {
@@ -154,6 +256,6 @@ describe('RatifyMediaUseCase', () => {
     });
 
     expect(result.estado).toBe('ratificado');
-    expect(mockMediaRepo.ratify).toHaveBeenCalledWith(BigInt(5), BigInt(1));
+    expect(mockMediaRepo.ratify).toHaveBeenCalledWith(BigInt(5), BigInt(1), undefined);
   });
 });

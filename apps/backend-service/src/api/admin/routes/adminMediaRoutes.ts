@@ -37,7 +37,8 @@ import {
 import { AuditService } from '../../../shared/audit/AuditService.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { AppError } from '../../../shared/errors/AppError.js';
-import { LocalStorageService } from '../../../shared/storage/local-storage.service.js';
+import { ImageProcessingService } from '../../../shared/media/ImageProcessingService.js';
+import { createStorageService } from '../../../shared/storage/storage.factory.js';
 import { serializeBigInt } from '../../../shared/utils/serializeBigInt.js';
 
 const MediaUuidParamSchema = z.object({
@@ -101,6 +102,10 @@ const UpdateMetadataBodySchema = z.object({
   altoPx: z.number().int().positive().nullable().optional(),
   posterUuid: z.string().uuid().nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+  altText: z.string().max(500).nullable().optional(),
+  consentimientoComunitario: z.boolean().optional(),
+  consentimientoVerificado: z.boolean().optional(),
+  version: z.number().int().positive().optional(),
   proposito: z
     .enum([
       'pronunciacion_lema',
@@ -120,6 +125,15 @@ const UpdateMetadataBodySchema = z.object({
 
 const StreamQuerySchema = z.object({
   download: z.enum(['0', '1', 'true', 'false']).optional(),
+  v: z.enum(['thumb_320', 'card_640', 'medium_1024', 'hero_1600']).optional(),
+  h: z
+    .string()
+    .regex(/^[a-f0-9]{8,64}$/i, 'Parámetro h inválido')
+    .optional(),
+});
+
+const RatifyMediaBodySchema = z.object({
+  version: z.number().int().positive().optional(),
 });
 
 const BuscarSentidosQuerySchema = z.object({
@@ -149,10 +163,16 @@ function resolveActorUserId(user: RequestUser | undefined): bigint | undefined {
 
 export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
   const mediaRepo = new PrismaMedioCulturalRepository();
-  const storageService = new LocalStorageService();
+  const storageService = createStorageService();
+  const imageProcessingService = new ImageProcessingService();
   const auditService = new AuditService();
 
-  const uploadMediaUseCase = new UploadMediaUseCase(mediaRepo, storageService);
+  const uploadMediaUseCase = new UploadMediaUseCase(
+    mediaRepo,
+    storageService,
+    imageProcessingService,
+    auditService,
+  );
   const listMediaUseCase = new ListMediaUseCase(mediaRepo);
   const updateMediaMetadataUseCase = new UpdateMediaMetadataUseCase(mediaRepo, auditService);
   const ratifyMediaUseCase = new RatifyMediaUseCase(mediaRepo, auditService);
@@ -167,9 +187,15 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
     medio: NonNullable<Awaited<ReturnType<typeof mediaRepo.findById>>>,
   ) => {
     const parsedQuery = StreamQuerySchema.safeParse(request.query);
-    const isDownload =
-      parsedQuery.success &&
-      (parsedQuery.data.download === '1' || parsedQuery.data.download === 'true');
+    if (!parsedQuery.success) {
+      return sendMediaStreamError(
+        request,
+        reply,
+        new AppError(parsedQuery.error.issues[0]?.message ?? 'Parámetros de stream inválidos', 400),
+      );
+    }
+
+    const isDownload = parsedQuery.data.download === '1' || parsedQuery.data.download === 'true';
 
     const isHead = request.method === 'HEAD';
     const ifRangeHeader =
@@ -182,6 +208,8 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
     try {
       const result = await getMediaStreamUseCase.execute({
         uuid: medio.uuid,
+        variant: parsedQuery.data.v,
+        cacheHash: parsedQuery.data.h,
         rangeHeader: request.headers.range,
         canReadDrafts: true,
         preloadedMedio: medio,
@@ -191,8 +219,10 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
       });
 
       return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
+        contentType: result.contentType,
         etag: result.etag,
         notModified: result.notModified,
+        lastModified: result.lastModified,
         forcePrivateNoStore: true,
       });
     } catch (err: unknown) {
@@ -390,6 +420,20 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
           metadata = parsedMetadata as Record<string, unknown>;
         }
 
+        const parseOptionalBoolean = (raw: string | undefined): boolean | undefined => {
+          if (raw === undefined) return undefined;
+          if (raw === 'true' || raw === '1') return true;
+          if (raw === 'false' || raw === '0') return false;
+          return undefined;
+        };
+
+        const altText = extractField('altText');
+        const consentimientoComunitario = parseOptionalBoolean(
+          extractField('consentimientoComunitario'),
+        );
+        const consentimientoVerificado = parseOptionalBoolean(
+          extractField('consentimientoVerificado'),
+        );
         const user = getAuthenticatedUser(request);
 
         const created = await uploadMediaUseCase.execute({
@@ -408,26 +452,16 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
           descripcionEspanol,
           descripcionNamtrik,
           licenciaComunitaria,
+          altText,
+          consentimientoComunitario,
+          consentimientoVerificado,
           duracionSegundos,
           anchoPx,
           altoPx,
           posterUuid,
           metadata,
           userId: resolveActorUserId(user),
-        });
-
-        await auditService.record({
-          actorUserId: resolveActorUserId(user),
           actorUsername: user?.username,
-          action: 'MEDIA_UPLOAD',
-          entity: 'medios_culturales',
-          entityId: created.id.toString(),
-          newData: {
-            uuid: created.uuid,
-            tipo: created.tipo,
-            proposito: created.proposito,
-            nombreOriginal: created.originalName ?? null,
-          },
           ipAddress: request.ip,
           userAgent: request.headers['user-agent'],
         });
@@ -552,9 +586,11 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError('Usuario no autenticado', 401);
       }
 
+      const { version, ...metadataPayload } = parsedBody.data;
       const updated = await updateMediaMetadataUseCase.execute({
         id: parsedParams.data.id,
-        payload: parsedBody.data,
+        payload: metadataPayload,
+        expectedVersion: version,
         actorUserId,
         actorUsername: user?.username,
         ipAddress: request.ip,
@@ -594,8 +630,14 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
       if (actorUserId === undefined) {
         throw new AppError('Usuario no autenticado', 401);
       }
+      const parsedBody = RatifyMediaBodySchema.safeParse(request.body ?? {});
+      if (!parsedBody.success) {
+        throw new AppError(parsedBody.error.issues[0]?.message ?? 'Cuerpo inválido', 400);
+      }
+
       const ratified = await ratifyMediaUseCase.execute({
         id: parsedParams.data.id,
+        expectedVersion: parsedBody.data.version,
         actorUserId,
         actorUsername: user?.username,
         actorRoles: user?.roles,

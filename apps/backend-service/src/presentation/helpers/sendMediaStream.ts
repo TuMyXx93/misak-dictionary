@@ -1,6 +1,6 @@
 /**
  * Helper compartido para responder streams multimedia con soporte HTTP Range 206,
- * descarga forzada (?download=1) y políticas de caché editorial (R-003).
+ * variantes responsivas, ETag/Last-Modified, descarga forzada (?download=1) y políticas de caché editorial.
  */
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -9,15 +9,18 @@ import { AppError, RangeNotSatisfiableError } from '../../shared/errors/AppError
 import type { StreamFileResult } from '../../shared/storage/storage.service.js';
 
 export interface SendMediaStreamOptions {
+  contentType?: string | undefined;
   etag?: string | undefined;
   notModified?: boolean | undefined;
   forcePrivateNoStore?: boolean | undefined;
+  isImmutableCache?: boolean | undefined;
+  lastModified?: Date | undefined;
 }
 
 export function sendMediaStreamResponse(
   reply: FastifyReply,
   streamResult: StreamFileResult,
-  medio: Pick<MedioCultural, 'uuid' | 'originalName' | 'estado'> & {
+  medio: Pick<MedioCultural, 'uuid' | 'originalName' | 'estado' | 'mimetype'> & {
     hashSha256?: string | null | undefined;
   },
   isDownload = false,
@@ -25,33 +28,42 @@ export function sendMediaStreamResponse(
 ): FastifyReply {
   reply.header('X-Content-Type-Options', 'nosniff');
   reply.header('Cross-Origin-Resource-Policy', 'cross-origin');
+  reply.header('Vary', 'Accept');
 
   const etag = options?.etag ?? (medio.hashSha256 ? `"${medio.hashSha256}"` : undefined);
   if (etag) {
     reply.header('ETag', etag);
   }
 
-  if (streamResult.contentType === 'image/svg+xml') {
+  const lastModified = options?.lastModified ?? streamResult.lastModified;
+  if (lastModified) {
+    reply.header('Last-Modified', lastModified.toUTCString());
+  }
+
+  const resolvedContentType = options?.contentType ?? medio.mimetype;
+  if (resolvedContentType === 'image/svg+xml') {
     reply.header(
       'Content-Security-Policy',
       "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
     );
   }
 
-  // Caché pública para medios ratificados (1 hora en navegador, 1 día en CDN); borradores o stream admin nunca se cachean
+  // Caché pública para medios ratificados (immutable cuando coincide ?h=<hash>, o 1h/24h); borradores nunca se cachean
   const shouldPrivateNoStore =
     Boolean(options?.forcePrivateNoStore) || medio.estado !== 'ratificado';
-  reply.header(
-    'Cache-Control',
-    shouldPrivateNoStore ? 'private, no-store' : 'public, max-age=3600, s-maxage=86400',
-  );
+  const cacheControl = shouldPrivateNoStore
+    ? 'private, no-store'
+    : options?.isImmutableCache
+      ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=3600, s-maxage=86400';
+  reply.header('Cache-Control', cacheControl);
 
   if (options?.notModified) {
     return reply.code(304).send();
   }
 
   reply.header('Accept-Ranges', 'bytes');
-  reply.header('Content-Type', streamResult.contentType);
+  reply.header('Content-Type', resolvedContentType);
 
   if (isDownload) {
     const safeFilename = (medio.originalName || `${medio.uuid}.bin`).replace(/["\r\n]/g, '_');
@@ -62,12 +74,12 @@ export function sendMediaStreamResponse(
     reply.code(206);
     reply.header(
       'Content-Range',
-      `bytes ${streamResult.start}-${streamResult.end}/${streamResult.totalSize}`,
+      `bytes ${streamResult.start}-${streamResult.end}/${streamResult.totalBytes}`,
     );
-    reply.header('Content-Length', String(streamResult.end - streamResult.start + 1));
+    reply.header('Content-Length', String(streamResult.contentLength));
   } else {
     reply.code(200);
-    reply.header('Content-Length', String(streamResult.totalSize));
+    reply.header('Content-Length', String(streamResult.totalBytes));
   }
 
   return reply.send(streamResult.stream);
@@ -100,10 +112,10 @@ export function sendMediaStreamError(
     });
   }
 
-  request.log.error(err, 'Error procesando streaming de medio');
+  request.log?.error({ err }, 'Error inesperado al transmitir medio cultural');
   return reply.code(500).send({
     statusCode: 500,
     error: 'Internal Server Error',
-    message: 'Error al acceder al archivo multimedia',
+    message: 'Error interno al procesar la transmisión del medio cultural',
   });
 }

@@ -9,7 +9,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { AuditService } from '../../../shared/audit/AuditService.js';
 import { prisma } from '../../../shared/config/prisma.js';
 import { AppError } from '../../../shared/errors/AppError.js';
-import { LocalStorageService } from '../../../shared/storage/local-storage.service.js';
+import { createStorageService } from '../../../shared/storage/storage.factory.js';
 
 export const NIVELES_PAPELERA = ['campo', 'subcampo', 'microcampo', 'sentido', 'medio'] as const;
 export type NivelPapelera = (typeof NIVELES_PAPELERA)[number];
@@ -31,7 +31,7 @@ export interface ActorAuditoria {
 }
 
 const auditService = new AuditService();
-const storageService = new LocalStorageService();
+const storageService = createStorageService();
 
 export interface ListPapeleraOptions {
   soloMedios?: boolean;
@@ -271,26 +271,50 @@ export class PapeleraUseCase {
     const archivosAPurgar: string[] = [];
 
     await prisma.$transaction(async (tx) => {
-      let cascadedMedia: Array<{ id: bigint; uuid: string; filename: string }> = [];
+      let cascadedMedia: Array<{
+        id: bigint;
+        uuid: string;
+        filename: string;
+        variantes?: Array<{ objectKey: string }>;
+      }> = [];
       if (nivel !== 'medio' && typeof tx.medioCultural?.findMany === 'function') {
         cascadedMedia = await tx.medioCultural.findMany({
           where: {
             deletedAt: { not: null },
             ...buildMediaCascadeWhere(nivel, id),
           },
-          select: { id: true, uuid: true, filename: true },
+          select: {
+            id: true,
+            uuid: true,
+            filename: true,
+            variantes: { select: { objectKey: true } },
+          },
         });
         for (const medio of cascadedMedia) {
           if (medio.filename) {
             archivosAPurgar.push(medio.filename);
           }
+          for (const variante of medio.variantes ?? []) {
+            if (variante.objectKey) {
+              archivosAPurgar.push(variante.objectKey);
+            }
+          }
         }
-      } else if (
-        nivel === 'medio' &&
-        'filename' in elemento &&
-        typeof elemento.filename === 'string'
-      ) {
-        archivosAPurgar.push(elemento.filename);
+      } else if (nivel === 'medio') {
+        if ('filename' in elemento && typeof elemento.filename === 'string' && elemento.filename) {
+          archivosAPurgar.push(elemento.filename);
+        }
+        if (typeof tx.medioVariante?.findMany === 'function') {
+          const variantes = await tx.medioVariante.findMany({
+            where: { medioId: id },
+            select: { objectKey: true },
+          });
+          for (const variante of variantes) {
+            if (variante.objectKey) {
+              archivosAPurgar.push(variante.objectKey);
+            }
+          }
+        }
       }
 
       // Snapshot previo para auditoría
@@ -327,16 +351,26 @@ export class PapeleraUseCase {
       });
     });
 
-    for (const filename of new Set(archivosAPurgar)) {
+    if (archivosAPurgar.length > 0) {
       try {
-        await storageService.delete(filename);
+        const result = await storageService.deleteObjects(archivosAPurgar);
+        for (const failedItem of result.failed) {
+          console.error(
+            JSON.stringify({
+              event: 'PAPELERA_PURGE_STORAGE_DELETE_FAILED',
+              nivel,
+              id: id.toString(),
+              objectKey: failedItem.objectKey,
+              error: failedItem.reason,
+            }),
+          );
+        }
       } catch (storageErr: unknown) {
         console.error(
           JSON.stringify({
             event: 'PAPELERA_PURGE_STORAGE_DELETE_FAILED',
             nivel,
             id: id.toString(),
-            filename,
             error: storageErr instanceof Error ? storageErr.message : String(storageErr),
           }),
         );

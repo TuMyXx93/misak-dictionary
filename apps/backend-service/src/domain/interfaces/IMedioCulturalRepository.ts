@@ -31,9 +31,16 @@ export interface IMedioCulturalRepository {
   findBySentidoId(sentidoId: bigint, soloRatificados?: boolean): Promise<MedioCultural[]>;
   findByFormaId(formaId: bigint, soloRatificados?: boolean): Promise<MedioCultural[]>;
   create(payload: CreateMedioCulturalPayload): Promise<MedioCultural>;
-  updateMetadata(id: bigint, payload: UpdateMedioCulturalMetadataPayload): Promise<MedioCultural>;
-  ratify(id: bigint, ratificadoPorId: bigint): Promise<MedioCultural>;
+  updateMetadata(
+    id: bigint,
+    payload: UpdateMedioCulturalMetadataPayload,
+    expectedVersion?: number,
+  ): Promise<MedioCultural>;
+  ratify(id: bigint, ratificadoPorId: bigint, expectedVersion?: number): Promise<MedioCultural>;
   softDelete(id: bigint): Promise<void>;
   list(filter: ListMediosFilter): Promise<ListMediosResult>;
   findSentidoIdByFormaId?(formaId: bigint): Promise<bigint | null>;
+  withTransaction?<T>(
+    callback: (txRepo: IMedioCulturalRepository, txClient: unknown) => Promise<T>,
+  ): Promise<T>;
 }

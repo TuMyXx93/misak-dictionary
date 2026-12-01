@@ -88,7 +88,13 @@ export interface MedioCultural {
   descripcionEspanol: string | null;
   descripcionNamtrik: string | null;
   licenciaComunitaria: string;
+  altText: string | null;
+  consentimientoComunitario: boolean;
+  consentimientoVerificado: boolean;
+  version: number;
   subidoPorId: bigint | null;
+  ultimoEditorId: bigint | null;
+  ultimoEditorAt: Date | null;
   ratificadoPorId: bigint | null;
   ratificadoAt: Date | null;
   createdAt: Date;
@@ -99,6 +105,39 @@ export interface MedioCultural {
   campoSemantico?: MedioTaxonomyNodeSummary | null;
   subcampoSemantico?: MedioTaxonomyNodeSummary | null;
   microcampo?: MedioTaxonomyNodeSummary | null;
+  variantes?: MedioVarianteInfo[] | undefined;
+  usos?: MedioUsosSummary | undefined;
+}
+
+export interface MedioVarianteInfo {
+  id: bigint;
+  medioId: bigint;
+  perfil: string;
+  formato: string;
+  objectKey: string;
+  mimeType: string;
+  anchoPx: number;
+  altoPx: number;
+  sizeBytes: number;
+  hashSha256: string;
+  createdAt: Date;
+}
+
+export interface MedioUsosSummary {
+  heroSlides: number;
+  taxonomiaPortadas: number;
+  taxonomiaGalerias: number;
+}
+
+export interface CreateMedioVariantePayload {
+  perfil: string;
+  formato: string;
+  objectKey: string;
+  mimeType: string;
+  anchoPx: number;
+  altoPx: number;
+  sizeBytes: number;
+  hashSha256: string;
 }
 
 export interface CreateMedioCulturalPayload {
@@ -126,7 +165,11 @@ export interface CreateMedioCulturalPayload {
   descripcionEspanol?: string | null | undefined;
   descripcionNamtrik?: string | null | undefined;
   licenciaComunitaria?: string | undefined;
+  altText?: string | null | undefined;
+  consentimientoComunitario?: boolean | undefined;
+  consentimientoVerificado?: boolean | undefined;
   subidoPorId?: bigint | null | undefined;
+  variantes?: CreateMedioVariantePayload[] | undefined;
 }
 
 export interface UpdateMedioCulturalMetadataPayload {
@@ -146,7 +189,12 @@ export interface UpdateMedioCulturalMetadataPayload {
   descripcionEspanol?: string | null | undefined;
   descripcionNamtrik?: string | null | undefined;
   licenciaComunitaria?: string | undefined;
+  altText?: string | null | undefined;
+  consentimientoComunitario?: boolean | undefined;
+  consentimientoVerificado?: boolean | undefined;
   estado?: EstadoMedio | undefined;
+  ultimoEditorId?: bigint | null | undefined;
+  ultimoEditorAt?: Date | null | undefined;
   ratificadoPorId?: bigint | null | undefined;
   ratificadoAt?: Date | null | undefined;
 }

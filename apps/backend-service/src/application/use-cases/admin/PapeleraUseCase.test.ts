@@ -6,6 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../../../generated/prisma/client.js';
 
+const mockDeleteObjects = vi.hoisted(() => vi.fn().mockResolvedValue({ deleted: [], failed: [] }));
+
 vi.mock('../../../shared/audit/AuditService.js', () => ({
   AuditService: class {
     record = vi.fn().mockResolvedValue(undefined);
@@ -13,10 +15,10 @@ vi.mock('../../../shared/audit/AuditService.js', () => ({
   },
 }));
 
-vi.mock('../../../shared/storage/local-storage.service.js', () => ({
-  LocalStorageService: class {
-    delete = vi.fn().mockResolvedValue(undefined);
-  },
+vi.mock('../../../shared/storage/storage.factory.js', () => ({
+  createStorageService: () => ({
+    deleteObjects: mockDeleteObjects,
+  }),
 }));
 
 vi.mock('../../../shared/config/prisma.js', () => ({
@@ -56,6 +58,9 @@ vi.mock('../../../shared/config/prisma.js', () => ({
       findMany: vi.fn(),
       delete: vi.fn(),
       count: vi.fn(),
+    },
+    medioVariante: {
+      findMany: vi.fn().mockResolvedValue([]),
     },
     sentidoUbicacion: { count: vi.fn() },
   },
@@ -313,12 +318,25 @@ describe('PapeleraUseCase', () => {
 
       vi.mocked(prisma.medioCultural.count).mockResolvedValueOnce(0);
       vi.mocked(prisma.medioCultural.findMany).mockResolvedValueOnce([
-        { id: 99n, uuid: 'uuid-99', filename: 'imagenes/cascada.webp' } as never,
+        {
+          id: 99n,
+          uuid: 'uuid-99',
+          filename: 'media/imagen/2026/12/uuid-99/original.jpg',
+          variantes: [
+            { objectKey: 'media/imagen/2026/12/uuid-99/thumb_320.webp' },
+            { objectKey: 'media/imagen/2026/12/uuid-99/card_640.webp' },
+          ],
+        } as never,
       ]);
       vi.mocked(prisma.sentidoLexico.delete).mockResolvedValue({} as never);
 
       await useCase.purgar('sentido', 21n, 'C1.S1.M1.E010', superAdminActor);
       expect(prisma.sentidoLexico.delete).toHaveBeenCalledWith({ where: { id: 21n } });
+      expect(mockDeleteObjects).toHaveBeenCalledWith([
+        'media/imagen/2026/12/uuid-99/original.jpg',
+        'media/imagen/2026/12/uuid-99/thumb_320.webp',
+        'media/imagen/2026/12/uuid-99/card_640.webp',
+      ]);
     });
   });
 });
