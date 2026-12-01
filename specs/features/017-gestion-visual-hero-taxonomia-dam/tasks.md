@@ -1,7 +1,7 @@
 ---
 id: 017-gestion-visual-hero-taxonomia-dam
 version: 0.1.0
-status: pending
+status: in-progress
 ---
 
 # Tareas: 017 — Gestión Visual Administrable: Hero Multi-Imagen, Taxonomía y Evolución del DAM
@@ -17,14 +17,14 @@ status: pending
 
 | ID | Tarea | Requisito | Estado |
 | --- | --- | --- | --- |
-| T-001 | **[@backend]** Reconciliar `FormaNamtrik` por `id`/orden en `UpdateSentidoUseCase` (sin `deleteMany` global) y propagar `details` (`serverVersion`, `serverData`) en `AppError` y el error handler `409 VERSION_CONFLICT` de `app.ts` | R-001, R-009 | pending |
-| T-002 | **[@backend]** Filtrar `deletedAt: null` en `CampoSemanticoRepository.findByIdWithHierarchy()`, aplicar `PUBLIC_ONLY_RATIFIED` en nodos taxonómicos y `findHomeSlots()`, y añadir `enrichWithSlugs` en `DictionaryController.getSemanticFieldById` | R-001 | pending |
-| T-003 | **[@backend]** Retirar `image/svg+xml` de `MIMETYPES_IMAGEN_PERMITIDOS` (`MedioCultural.ts`), añadir rama `else` de rechazo explícito en `validateMediaFile()` (`magic-byte-validator.ts`) y rechazar esquemas inseguros/nuevas URLs externas en `AdminTaxonomiaDto.imagen` | R-003 | pending |
-| T-004 | **[@backend]** Autorizar `/api/admin/papelera` (`adminPapeleraRoutes.ts`) con `requireAnyPermission(['dictionary:delete', 'media:delete'])` acotando a `media_admin` exclusivamente a `nivel === 'medio'`, y endurecer `PapeleraUseCase.purgar()` para bloquear o recolectar medios/variantes asociados al purgar padres con `recordInTx` y log estructurado | R-001, R-005 | pending |
-| T-005 | **[@backend]** Restringir `/api/media/:uuid/stream` (`mediaRoutes.ts`, `GetMediaStreamUseCase.ts`) exclusivamente a medios `ratificado` devolviendo `404` homogéneo ante borradores, y habilitar autenticación/cookie para previews admin en `/api/admin/medios/:id/stream` con `Cache-Control: private, no-store` | R-002 | pending |
-| T-006 | **[@frontend]** Crear `src/utils/mediaUrl.ts` (resolución `VITE_API_URL`, URLs públicas/admin y `srcSet` WebP) y refactorizar `useLazyImage.ts` + `LazyImage.tsx` (estado `'loading' \| 'loaded' \| 'error'` ligado a `onLoad`/`onError`, `loading="lazy"`, `decoding="async"`, `<source>` diferido, retiro de `min-w-[140px]`, `objectPosition` y fallback determinista) | R-004 | pending |
-| T-007 | **[@frontend]** Migrar previews multimedia administrativas (`AdminMediaPage`, `SentidoEditorPage`, `AdminMediaEditModal`, `RevisionPage`) a `/api/admin/medios/:id/stream` + `LazyImage` (C3.3), habilitar `/admin/papelera` (`adminRoutes.ts`, `router/index.tsx`, `AdminLayout.tsx`, `PapeleraPage.tsx`) para `media_admin`, y añadir `webp` + plugin `cacheWillUpdate` anti-`no-store`/`private` en `vite.config.ts` | R-002, R-004, R-005 | pending |
-| T-008 | **[@tester]** Añadir y actualizar pruebas unitarias e integración de Fase 0 (preservación de medios al editar formas, purga sin huérfanos, acceso acotado `media_admin`, bloqueo SVG/allowlists, `404` homogéneo en borradores, guard Workbox y `LazyImage` `onLoad`/`onError`) | R-001..R-005, R-020 | pending |
+| T-001 | **[@backend]** Reconciliar `FormaNamtrik` por `id`/orden en `UpdateSentidoUseCase` (sin `deleteMany` global) y propagar `details` (`serverVersion`, `serverData`) en `AppError` y el error handler `409 VERSION_CONFLICT` de `app.ts` | R-001, R-009 | done |
+| T-002 | **[@backend]** Filtrar `deletedAt: null` en `CampoSemanticoRepository.findByIdWithHierarchy()`, aplicar `PUBLIC_ONLY_RATIFIED` en nodos taxonómicos y `findHomeSlots()`, y añadir `enrichWithSlugs` en `DictionaryController.getSemanticFieldById` | R-001 | done |
+| T-003 | **[@backend]** Retirar `image/svg+xml` de `MIMETYPES_IMAGEN_PERMITIDOS` (`MedioCultural.ts`), añadir rama `else` de rechazo explícito en `validateMediaFile()` (`magic-byte-validator.ts`) y rechazar esquemas inseguros/nuevas URLs externas en `AdminTaxonomiaDto.imagen` | R-003 | done |
+| T-004 | **[@backend]** Autorizar `/api/admin/papelera` (`adminPapeleraRoutes.ts`) con `requireAnyPermission(['dictionary:delete', 'media:delete'])` acotando a `media_admin` exclusivamente a `nivel === 'medio'`, y endurecer `PapeleraUseCase.purgar()` para bloquear o recolectar medios/variantes asociados al purgar padres con `recordInTx` y log estructurado | R-001, R-005 | done |
+| T-005 | **[@backend]** Restringir `/api/media/:uuid/stream` (`mediaRoutes.ts`, `GetMediaStreamUseCase.ts`) exclusivamente a medios `ratificado` devolviendo `404` homogéneo ante borradores, y habilitar autenticación/cookie para previews admin en `/api/admin/medios/:id/stream` con `Cache-Control: private, no-store` | R-002 | done |
+| T-006 | **[@frontend]** Crear `src/utils/mediaUrl.ts` (resolución `VITE_API_URL`, URLs públicas/admin y `srcSet` WebP) y refactorizar `useLazyImage.ts` + `LazyImage.tsx` (estado `'loading' \| 'loaded' \| 'error'` ligado a `onLoad`/`onError`, `loading="lazy"`, `decoding="async"`, `<source>` diferido, retiro de `min-w-[140px]`, `objectPosition` y fallback determinista) | R-004 | done |
+| T-007 | **[@frontend]** Migrar previews multimedia administrativas (`AdminMediaPage`, `SentidoEditorPage`, `AdminMediaEditModal`, `RevisionPage`) a `/api/admin/medios/:id/stream` + `LazyImage` (C3.3), habilitar `/admin/papelera` (`adminRoutes.ts`, `router/index.tsx`, `AdminLayout.tsx`, `PapeleraPage.tsx`) para `media_admin`, y añadir `webp` + plugin `cacheWillUpdate` anti-`no-store`/`private` en `vite.config.ts` | R-002, R-004, R-005 | done |
+| T-008 | **[@tester]** Añadir y actualizar pruebas unitarias e integración de Fase 0 (preservación de medios al editar formas, purga sin huérfanos, acceso acotado `media_admin`, bloqueo SVG/allowlists, `404` homogéneo en borradores, guard Workbox y `LazyImage` `onLoad`/`onError`) | R-001..R-005, R-020 | done |
 
 ## Fase 1 — Fundaciones BD, `sharp` WebP y `IStorageService` Cloud-Ready (`R-006`–`R-009`)
 

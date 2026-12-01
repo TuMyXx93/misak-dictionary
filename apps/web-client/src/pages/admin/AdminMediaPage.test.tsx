@@ -397,7 +397,7 @@ describe('AdminMediaPage', () => {
 
     // Enlace de descarga autenticado
     const downloadLinks = screen.getAllByRole('link', { name: /descargar/i });
-    expect(downloadLinks[0]).toHaveAttribute('href', '/api/media/uuid-audio-1/stream?download=1');
+    expect(downloadLinks[0]).toHaveAttribute('href', '/api/admin/medios/media-1/stream?download=1');
 
     // Abrir modal de edición
     const editButtons = screen.getAllByRole('button', { name: 'Editar' });

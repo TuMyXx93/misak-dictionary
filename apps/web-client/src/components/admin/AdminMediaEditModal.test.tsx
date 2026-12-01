@@ -93,7 +93,7 @@ describe('AdminMediaEditModal (Spec 014 R-004, R-010)', () => {
     expect(screen.getByRole('note')).toHaveTextContent(/atención \(r-010\)/i);
 
     const downloadLink = screen.getByRole('link', { name: /descargar archivo original/i });
-    expect(downloadLink).toHaveAttribute('href', '/api/media/uuid-edit-1/stream?download=1');
+    expect(downloadLink).toHaveAttribute('href', '/api/admin/medios/med-edit-1/stream?download=1');
 
     const propositoSelect = screen.getByLabelText(/propósito cultural/i);
     await userEvent.selectOptions(propositoSelect, 'contexto_oracion');

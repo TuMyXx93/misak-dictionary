@@ -2,7 +2,7 @@
  * AdminMediaUploadModal — Spec 007 + Spec 014 (Medios Escalonados + Ecosistema Bidireccional)
  *
  * Modal accesible para la carga y catalogación de medios culturales (R-014):
- * - Soporta audios (MP3, OGG, WAV, WebM — máx 10 MB), ilustraciones (WebP, JPEG, PNG, SVG — máx 10 MB)
+ * - Soporta audios (MP3, OGG, WAV, WebM — máx 10 MB), ilustraciones (WebP, JPEG, PNG — máx 10 MB)
  *   y videos culturales (MP4, WebM, OGG — máx 100 MB).
  * - Vista previa instantánea en cliente (ObjectURL) con liberación automática de memoria.
  * - Vinculación a sentidos léxicos, formas/variantes o árbol taxonómico en cascada (sin IDs numéricos crudos).
@@ -18,6 +18,7 @@ import {
   AdminSelect,
   AdminTextarea,
 } from '@/components/admin/ui';
+import { LazyImage } from '@/components/ui/LazyImage';
 import { type AdminMediaItem, type AdminMediaTipo, useUploadAdminMedia } from '@/hooks/useAdmin';
 import { MediaTaxonomyAndSentidoFields } from './MediaTaxonomyAndSentidoFields';
 import { ACCEPT_BY_TIPO, formatSelectedFileSize, getPropositosByTipo } from './mediaCatalogHelpers';
@@ -491,10 +492,13 @@ export const AdminMediaUploadModal = ({
                       <track kind="captions" srcLang="es" label="Subtítulos en español" />
                     </audio>
                   ) : tipo === 'imagen' ? (
-                    <img
+                    <LazyImage
                       src={previewUrl}
                       alt={`Vista previa de ${file.name}`}
-                      className="max-h-48 mx-auto rounded-lg object-contain"
+                      fit="contain"
+                      priority
+                      className="max-h-48 mx-auto"
+                      imgClassName="max-h-48 rounded-lg"
                     />
                   ) : (
                     <video

@@ -189,6 +189,7 @@ export const routes: RouteObject[] = [
               Component: withPermission(
                 PERMISSIONS.DICCIONARIO_BORRAR,
                 (await import('@/pages/admin/PapeleraPage')).PapeleraPage,
+                [PERMISSIONS.DICCIONARIO_BORRAR, PERMISSIONS.MEDIOS_BORRAR],
               ),
             }),
           },

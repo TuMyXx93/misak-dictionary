@@ -23,6 +23,7 @@ import {
   useUpdateAdminMediaMetadata,
 } from '@/hooks/useAdmin';
 import { useDebounce } from '@/hooks/useDebounce';
+import { buildAdminMediaStreamUrl } from '@/utils/mediaUrl';
 import { formatMediaVinculacionSummary, getPropositoLabel } from './mediaCatalogHelpers';
 
 export interface AdminMediaLinkExistingModalProps {
@@ -200,7 +201,7 @@ export const AdminMediaLinkExistingModal = ({
                     {item.tipo === 'audio' ? (
                       <AudioPlayButton
                         trackId={item.uuid}
-                        audioUrl={`/api/media/${item.uuid}/stream`}
+                        audioUrl={buildAdminMediaStreamUrl(item.id)}
                         lema={item.originalName ?? item.filename}
                       />
                     ) : (

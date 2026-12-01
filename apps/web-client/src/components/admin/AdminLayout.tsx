@@ -29,6 +29,7 @@ interface NavItem {
   label: string;
   to: string;
   permission?: string;
+  anyOfPermissions?: readonly string[];
   role?: string;
   iconPath: string;
 }
@@ -71,6 +72,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Papelera',
     to: '/admin/papelera',
     permission: PERMISSIONS.DICCIONARIO_BORRAR,
+    anyOfPermissions: [PERMISSIONS.DICCIONARIO_BORRAR, PERMISSIONS.MEDIOS_BORRAR],
     iconPath:
       'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16',
   },
@@ -204,7 +206,12 @@ const AdminLayoutShell = ({ children, title = 'Panel Editorial Misak' }: AdminLa
     if (user) {
       return canAccessAdminPath(user, item.to);
     }
-    if (item.permission && !hasPermission(item.permission)) return false;
+    if (item.anyOfPermissions && !item.anyOfPermissions.some((p) => hasPermission(p))) {
+      return false;
+    }
+    if (!item.anyOfPermissions && item.permission && !hasPermission(item.permission)) {
+      return false;
+    }
     if (item.role && !hasRole(item.role)) return false;
     return true;
   });

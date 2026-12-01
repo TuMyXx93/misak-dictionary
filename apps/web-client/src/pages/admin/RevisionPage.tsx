@@ -42,6 +42,7 @@ import {
 } from '@/hooks/useAdmin';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useAuthStore } from '@/stores/authStore';
+import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
 
 export function RevisionPage() {
   const { hasPermission } = useAuthStore();
@@ -210,7 +211,7 @@ export function RevisionPage() {
   };
 
   const openMediaLightbox = (item: AdminMediaItem) => {
-    const streamUrl = item.streamUrl ?? `/api/media/${item.uuid}/stream`;
+    const streamUrl = buildAdminMediaStreamUrl(item.id);
     const vinc = formatMediaVinculacionSummary(item);
     setLightboxMedia({
       uuid: item.uuid,
@@ -218,7 +219,7 @@ export function RevisionPage() {
       src: streamUrl,
       alt: vinc.primary,
       mimetype: item.mimetype,
-      posterUrl: item.posterUuid ? `/api/media/${item.posterUuid}/stream` : undefined,
+      posterUrl: item.posterUuid ? buildAdminMediaStreamUrlByUuid(item.posterUuid) : undefined,
       duracionSegundos: item.duracionSegundos ?? undefined,
       descripcionEspanol: item.descripcionEspanol ?? item.originalName ?? undefined,
       descripcionNamtrik: item.descripcionNamtrik ?? undefined,
@@ -554,7 +555,7 @@ export function RevisionPage() {
               ) : (
                 <div className="divide-y divide-[var(--admin-border)]">
                   {pendingMediaData.items.map((item) => {
-                    const streamUrl = item.streamUrl ?? `/api/media/${item.uuid}/stream`;
+                    const streamUrl = buildAdminMediaStreamUrl(item.id);
                     const vinc = formatMediaVinculacionSummary(item);
                     const propositoLabel = getPropositoLabel(item.proposito);
 

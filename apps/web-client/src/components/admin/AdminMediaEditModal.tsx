@@ -15,7 +15,9 @@ import {
   AdminSelect,
   AdminTextarea,
 } from '@/components/admin/ui';
+import { LazyImage } from '@/components/ui/LazyImage';
 import { type AdminMediaItem, useUpdateAdminMediaMetadata } from '@/hooks/useAdmin';
+import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
 import { MediaTaxonomyAndSentidoFields } from './MediaTaxonomyAndSentidoFields';
 import { getPropositosByTipo } from './mediaCatalogHelpers';
 
@@ -69,7 +71,8 @@ export const AdminMediaEditModal = ({
   if (!media) return null;
 
   const propositosDisponibles = getPropositosByTipo(media.tipo);
-  const streamUrl = `/api/media/${media.uuid}/stream`;
+  const streamUrl = buildAdminMediaStreamUrl(media.id);
+  const downloadUrl = buildAdminMediaStreamUrl(media.id, { download: true });
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -135,7 +138,7 @@ export const AdminMediaEditModal = ({
               {media.originalName ?? media.filename}
             </span>
             <a
-              href={`${streamUrl}?download=1`}
+              href={downloadUrl}
               download={media.originalName ?? media.filename}
               className="text-xs font-semibold text-[#0055AA] hover:underline"
             >
@@ -153,10 +156,13 @@ export const AdminMediaEditModal = ({
               <track kind="captions" srcLang="es" label="Subtítulos en español" />
             </audio>
           ) : media.tipo === 'imagen' ? (
-            <img
+            <LazyImage
               src={streamUrl}
               alt={media.descripcionEspanol ?? media.originalName ?? media.filename}
-              className="max-h-44 mx-auto rounded-lg object-contain"
+              fit="contain"
+              priority
+              className="max-h-44 mx-auto"
+              imgClassName="max-h-44 rounded-lg"
             />
           ) : (
             <video
@@ -165,7 +171,9 @@ export const AdminMediaEditModal = ({
               width={480}
               height={270}
               src={streamUrl}
-              poster={media.posterUuid ? `/api/media/${media.posterUuid}/stream` : undefined}
+              poster={
+                media.posterUuid ? buildAdminMediaStreamUrlByUuid(media.posterUuid) : undefined
+              }
               className="w-full max-h-52 rounded-lg bg-black"
             >
               <track kind="captions" srcLang="es" label="Subtítulos en español" />

@@ -4,6 +4,7 @@
 
 import type { CulturalMediaItem } from '@/components/ui/CulturalMediaLightbox';
 import type { AdminMediaItem, AdminMediaTaxonomyNode, AdminMediaTipo } from '@/hooks/useAdmin';
+import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
 
 export const PROPOSITOS_AUDIO = [
   { value: 'pronunciacion_lema', label: 'Pronunciación estándar del lema' },
@@ -40,7 +41,7 @@ export function getPropositoLabel(proposito: string): string {
 
 export const ACCEPT_BY_TIPO: Record<AdminMediaTipo, string> = {
   audio: 'audio/mpeg,audio/ogg,audio/wav,audio/webm,.mp3,.ogg,.wav,.webm',
-  imagen: 'image/webp,image/jpeg,image/png,image/svg+xml,.webp,.jpg,.jpeg,.png,.svg',
+  imagen: 'image/webp,image/jpeg,image/png,.webp,.jpg,.jpeg,.png',
   video: 'video/mp4,video/webm,video/ogg,.mp4,.webm,.ogv',
 };
 
@@ -192,7 +193,6 @@ export function formatMediaVinculacionSummary(item: AdminMediaItem): Vinculacion
 export type AdminLightboxMediaItem = CulturalMediaItem & {
   tipo?: 'imagen' | 'video';
   duracionSegundos?: number | null;
-  posterSrc?: string | null;
 };
 
 export function formatMediaBytes(sizeBytes: string | number, forceMb = false): string {
@@ -220,7 +220,7 @@ export function toAdminLightboxMediaItem(
   tipo: 'imagen' | 'video',
 ): AdminLightboxMediaItem {
   return {
-    src: `/api/media/${item.uuid}/stream`,
+    src: buildAdminMediaStreamUrl(item.id),
     alt: item.descripcionEspanol ?? item.filename,
     tipo,
     descripcionEspanol: item.descripcionEspanol,
@@ -233,7 +233,7 @@ export function toAdminLightboxMediaItem(
     ...(tipo === 'video'
       ? {
           duracionSegundos: item.duracionSegundos,
-          posterSrc: item.posterUuid ? `/api/media/${item.posterUuid}/stream` : null,
+          posterUrl: item.posterUuid ? buildAdminMediaStreamUrlByUuid(item.posterUuid) : null,
         }
       : {}),
   };
