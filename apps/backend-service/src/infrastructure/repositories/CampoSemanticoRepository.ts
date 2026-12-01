@@ -6,6 +6,11 @@
 
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { prisma as defaultPrisma } from '../../shared/config/prisma.js';
+import {
+  buildPublicVisualMedia,
+  type PublicVisualMedia,
+  type VisualMediaSourceRecord,
+} from '../../shared/media/publicVisualMedia.js';
 import { SystemSettingsService } from '../../shared/settings/SystemSettingsService.js';
 import { arbolarMicrocampos } from '../../shared/utils/arbolMicrocampos.js';
 
@@ -144,6 +149,27 @@ export function buildHierarchyInclude(onlyRatified: boolean) {
     orderBy: { createdAt: 'asc' as const },
   };
 
+  const taxonomiaMediosInclude = {
+    where: {
+      deletedAt: null,
+      medio: {
+        deletedAt: null,
+        estado: 'ratificado',
+        tipo: 'imagen',
+      },
+    },
+    orderBy: [{ orden: 'asc' as const }, { id: 'asc' as const }],
+    include: {
+      medio: {
+        include: {
+          variantes: {
+            orderBy: { anchoPx: 'asc' as const },
+          },
+        },
+      },
+    },
+  };
+
   const sentidosUbicacion = {
     where: { sentido: sentidoWhere },
     orderBy: { posicion: 'asc' as const },
@@ -172,17 +198,20 @@ export function buildHierarchyInclude(onlyRatified: boolean) {
       },
       sentidosUbicacion,
       medios: mediosInclude,
+      taxonomiaMedios: taxonomiaMediosInclude,
     },
   };
 
   return {
     medios: mediosInclude,
+    taxonomiaMedios: taxonomiaMediosInclude,
     sentidosUbicacion,
     subcampos: {
       where: taxonomyNodeWhere,
       orderBy: { posicion: 'asc' as const },
       include: {
         medios: mediosInclude,
+        taxonomiaMedios: taxonomiaMediosInclude,
         sentidosUbicacion,
         microcampos,
       },
@@ -190,39 +219,140 @@ export function buildHierarchyInclude(onlyRatified: boolean) {
   };
 }
 
+export interface TaxonomiaMedioLinkRow {
+  rol: string;
+  orden: number;
+  focalX: number;
+  focalY: number;
+  caption?: string | null;
+  medio: VisualMediaSourceRecord;
+}
+
+function projectTaxonomiaVisuals(links?: readonly TaxonomiaMedioLinkRow[]): {
+  portada: PublicVisualMedia | null;
+  galeria: PublicVisualMedia[];
+} {
+  if (!links || links.length === 0) {
+    return { portada: null, galeria: [] };
+  }
+  const portadaRow = links.find((link) => link.rol === 'portada');
+  const galeriaRows = links.filter((link) => link.rol === 'galeria');
+  return {
+    portada: portadaRow
+      ? buildPublicVisualMedia(
+          portadaRow.medio,
+          portadaRow.focalX,
+          portadaRow.focalY,
+          portadaRow.caption,
+        )
+      : null,
+    galeria: galeriaRows.map((row) =>
+      buildPublicVisualMedia(row.medio, row.focalX, row.focalY, row.caption),
+    ),
+  };
+}
+
 type MicrocampoConSentidos = Parameters<typeof arbolarMicrocampos>[0][number] & {
   sentidosUbicacion?: SentidoUbicacionRow[];
   medios?: MedioCulturalRow[];
+  taxonomiaMedios?: TaxonomiaMedioLinkRow[];
+  ultimoEditorId?: bigint | null;
+  ultimoEditorAt?: Date | null;
+  ratificadoPorId?: bigint | null;
+  ratificadoAt?: Date | null;
+  deletedAt?: Date | null;
 };
 
 type CampoConJerarquiaPlana = {
   sentidosUbicacion?: SentidoUbicacionRow[];
   medios?: MedioCulturalRow[];
+  taxonomiaMedios?: TaxonomiaMedioLinkRow[];
+  ultimoEditorId?: bigint | null;
+  ultimoEditorAt?: Date | null;
+  ratificadoPorId?: bigint | null;
+  ratificadoAt?: Date | null;
+  deletedAt?: Date | null;
   subcampos: Array<{
     sentidosUbicacion?: SentidoUbicacionRow[];
     medios?: MedioCulturalRow[];
+    taxonomiaMedios?: TaxonomiaMedioLinkRow[];
+    ultimoEditorId?: bigint | null;
+    ultimoEditorAt?: Date | null;
+    ratificadoPorId?: bigint | null;
+    ratificadoAt?: Date | null;
+    deletedAt?: Date | null;
     microcampos: MicrocampoConSentidos[];
   }>;
 };
 
-/** Convierte los microcampos planos de cada subcampo en un árbol (`subniveles`) y proyecta `sentidos` y `medios`. */
+/** Convierte microcampos planos en árbol (`subniveles`), proyecta `portada`/`galeria` y limpia campos internos/duplicados. */
 function conArbol<T extends CampoConJerarquiaPlana>(campo: T) {
+  const {
+    sentidosUbicacion: campoSentidosUbicacion,
+    medios: campoMedios,
+    taxonomiaMedios: campoTaxMedios,
+    subcampos: rawSubcampos,
+    ultimoEditorId: _cUeId,
+    ultimoEditorAt: _cUeAt,
+    ratificadoPorId: _cRatId,
+    ratificadoAt: _cRatAt,
+    deletedAt: _cDel,
+    ...campoRest
+  } = campo;
+  const campoVisuals = projectTaxonomiaVisuals(campoTaxMedios);
+
   return {
-    ...campo,
-    medios: (campo.medios ?? []).map(mapearMedioPublico),
-    sentidos: (campo.sentidosUbicacion ?? []).map(mapearSentidoUbicacion),
-    subcampos: campo.subcampos.map((subcampo) => ({
-      ...subcampo,
-      medios: (subcampo.medios ?? []).map(mapearMedioPublico),
-      sentidos: (subcampo.sentidosUbicacion ?? []).map(mapearSentidoUbicacion),
-      microcampos: arbolarMicrocampos(
-        subcampo.microcampos.map((m) => ({
-          ...m,
-          medios: (m.medios ?? []).map(mapearMedioPublico),
-          sentidos: (m.sentidosUbicacion ?? []).map(mapearSentidoUbicacion),
-        })),
-      ),
-    })),
+    ...campoRest,
+    medios: (campoMedios ?? []).map(mapearMedioPublico),
+    portada: campoVisuals.portada,
+    galeria: campoVisuals.galeria,
+    sentidos: (campoSentidosUbicacion ?? []).map(mapearSentidoUbicacion),
+    subcampos: rawSubcampos.map((subcampo) => {
+      const {
+        sentidosUbicacion: subSentidosUbicacion,
+        medios: subMedios,
+        taxonomiaMedios: subTaxMedios,
+        microcampos: rawMicros,
+        ultimoEditorId: _sUeId,
+        ultimoEditorAt: _sUeAt,
+        ratificadoPorId: _sRatId,
+        ratificadoAt: _sRatAt,
+        deletedAt: _sDel,
+        ...subRest
+      } = subcampo;
+      const subVisuals = projectTaxonomiaVisuals(subTaxMedios);
+
+      return {
+        ...subRest,
+        medios: (subMedios ?? []).map(mapearMedioPublico),
+        portada: subVisuals.portada,
+        galeria: subVisuals.galeria,
+        sentidos: (subSentidosUbicacion ?? []).map(mapearSentidoUbicacion),
+        microcampos: arbolarMicrocampos(
+          rawMicros.map((m) => {
+            const {
+              sentidosUbicacion: microSentidosUbicacion,
+              medios: microMedios,
+              taxonomiaMedios: microTaxMedios,
+              ultimoEditorId: _mUeId,
+              ultimoEditorAt: _mUeAt,
+              ratificadoPorId: _mRatId,
+              ratificadoAt: _mRatAt,
+              deletedAt: _mDel,
+              ...microRest
+            } = m;
+            const microVisuals = projectTaxonomiaVisuals(microTaxMedios);
+            return {
+              ...microRest,
+              medios: (microMedios ?? []).map(mapearMedioPublico),
+              portada: microVisuals.portada,
+              galeria: microVisuals.galeria,
+              sentidos: (microSentidosUbicacion ?? []).map(mapearSentidoUbicacion),
+            };
+          }),
+        ),
+      };
+    }),
   };
 }
 
@@ -291,6 +421,73 @@ export class CampoSemanticoRepository {
     return this.prisma.campoSemantico.findMany({
       where: { deletedAt: null },
       orderBy: { posicion: 'asc' },
+    });
+  }
+
+  /**
+   * Spec 017 (T-024): Vista ligera (?view=summary) para el catálogo de campos (/campos),
+   * con portada ratificada desde `taxonomia_medios` y sin cargar el árbol de sentidos.
+   */
+  async findSummary() {
+    const onlyRatified = await this.settingsService.getPublicOnlyRatified();
+    const campos = await this.prisma.campoSemantico.findMany({
+      where: {
+        deletedAt: null,
+        ...(onlyRatified ? { estado: 'ratificado' } : {}),
+      },
+      orderBy: { posicion: 'asc' },
+      select: {
+        id: true,
+        codigo: true,
+        slug: true,
+        namtrikTermino: true,
+        espanolTermino: true,
+        namtrikDescripcion: true,
+        espanolDescripcion: true,
+        imagen: true,
+        posicion: true,
+        estado: true,
+        _count: {
+          select: {
+            subcampos: {
+              where: {
+                deletedAt: null,
+                ...(onlyRatified ? { estado: 'ratificado' } : {}),
+              },
+            },
+          },
+        },
+        taxonomiaMedios: {
+          where: {
+            deletedAt: null,
+            rol: 'portada',
+            medio: {
+              deletedAt: null,
+              estado: 'ratificado',
+              tipo: 'imagen',
+            },
+          },
+          orderBy: [{ orden: 'asc' }, { id: 'asc' }],
+          take: 1,
+          include: {
+            medio: {
+              include: {
+                variantes: { orderBy: { anchoPx: 'asc' } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return campos.map(({ taxonomiaMedios, ...rest }) => {
+      const cover = taxonomiaMedios[0];
+      return {
+        ...rest,
+        portada: cover
+          ? buildPublicVisualMedia(cover.medio, cover.focalX, cover.focalY, cover.caption)
+          : null,
+      };
     });
   }
 

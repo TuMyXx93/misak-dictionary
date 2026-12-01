@@ -20,6 +20,7 @@ describe('DictionaryController Integration Tests', () => {
   let mockGetWordByIdExecuteModelo1: ReturnType<typeof vi.fn>;
   let mockGetWordByIdExecuteModelo2: ReturnType<typeof vi.fn>;
   let mockGetSemanticFieldsExecute: ReturnType<typeof vi.fn>;
+  let mockGetSemanticFieldsSummaryExecute: ReturnType<typeof vi.fn>;
   let mockGetSemanticFieldsExecuteById: ReturnType<typeof vi.fn>;
   let mockGetHomeSlotsExecute: ReturnType<typeof vi.fn>;
   let mockGetHomeHeroExecute: ReturnType<typeof vi.fn>;
@@ -157,6 +158,7 @@ describe('DictionaryController Integration Tests', () => {
     mockGetWordByIdExecuteModelo1 = vi.fn();
     mockGetWordByIdExecuteModelo2 = vi.fn();
     mockGetSemanticFieldsExecute = vi.fn();
+    mockGetSemanticFieldsSummaryExecute = vi.fn();
     mockGetSemanticFieldsExecuteById = vi.fn();
     mockGetHomeSlotsExecute = vi.fn();
     mockGetHomeHeroExecute = vi.fn();
@@ -171,6 +173,7 @@ describe('DictionaryController Integration Tests', () => {
     } as unknown as GetWordByIdUseCase;
     const mockGetSemanticFieldsUseCase = {
       execute: mockGetSemanticFieldsExecute,
+      executeSummary: mockGetSemanticFieldsSummaryExecute,
       executeById: mockGetSemanticFieldsExecuteById,
     } as unknown as GetSemanticFieldsUseCase;
     const mockGetHomeSlotsUseCase = {
@@ -302,6 +305,32 @@ describe('DictionaryController Integration Tests', () => {
       const body = JSON.parse(response.body);
       expect(body.error).toBe('Error interno del servidor');
     });
+
+    it('GET /semantic-fields?view=summary invoca executeSummary() sin devolver sentidos', async () => {
+      mockGetSemanticFieldsSummaryExecute.mockResolvedValue([
+        {
+          id: BigInt(1),
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          portada: null,
+          _count: { subcampos: 2 },
+        },
+      ]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockGetSemanticFieldsSummaryExecute).toHaveBeenCalledTimes(1);
+      expect(mockGetSemanticFieldsExecute).not.toHaveBeenCalled();
+      const body = JSON.parse(response.body);
+      expect(body[0].id).toBe('1');
+      expect(body[0].portada).toBeNull();
+    });
   });
 
   // ========== GET /words/modelo1/:id ==========
@@ -360,6 +389,32 @@ describe('DictionaryController Integration Tests', () => {
       expect(response.statusCode).toBe(500);
       const body = JSON.parse(response.body);
       expect(body.error).toBe('Error interno del servidor');
+    });
+
+    it('GET /semantic-fields?view=summary invoca executeSummary() sin devolver sentidos', async () => {
+      mockGetSemanticFieldsSummaryExecute.mockResolvedValue([
+        {
+          id: BigInt(1),
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          portada: null,
+          _count: { subcampos: 2 },
+        },
+      ]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockGetSemanticFieldsSummaryExecute).toHaveBeenCalledTimes(1);
+      expect(mockGetSemanticFieldsExecute).not.toHaveBeenCalled();
+      const body = JSON.parse(response.body);
+      expect(body[0].id).toBe('1');
+      expect(body[0].portada).toBeNull();
     });
   });
 
@@ -423,6 +478,32 @@ describe('DictionaryController Integration Tests', () => {
       expect(response.statusCode).toBe(500);
       const body = JSON.parse(response.body);
       expect(body.error).toBe('Error interno del servidor');
+    });
+
+    it('GET /semantic-fields?view=summary invoca executeSummary() sin devolver sentidos', async () => {
+      mockGetSemanticFieldsSummaryExecute.mockResolvedValue([
+        {
+          id: BigInt(1),
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          portada: null,
+          _count: { subcampos: 2 },
+        },
+      ]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockGetSemanticFieldsSummaryExecute).toHaveBeenCalledTimes(1);
+      expect(mockGetSemanticFieldsExecute).not.toHaveBeenCalled();
+      const body = JSON.parse(response.body);
+      expect(body[0].id).toBe('1');
+      expect(body[0].portada).toBeNull();
     });
   });
 
@@ -529,6 +610,32 @@ describe('DictionaryController Integration Tests', () => {
       expect(response.statusCode).toBe(500);
       const body = JSON.parse(response.body);
       expect(body.error).toBe('Error interno del servidor');
+    });
+
+    it('GET /semantic-fields?view=summary invoca executeSummary() sin devolver sentidos', async () => {
+      mockGetSemanticFieldsSummaryExecute.mockResolvedValue([
+        {
+          id: BigInt(1),
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          portada: null,
+          _count: { subcampos: 2 },
+        },
+      ]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockGetSemanticFieldsSummaryExecute).toHaveBeenCalledTimes(1);
+      expect(mockGetSemanticFieldsExecute).not.toHaveBeenCalled();
+      const body = JSON.parse(response.body);
+      expect(body[0].id).toBe('1');
+      expect(body[0].portada).toBeNull();
     });
   });
 

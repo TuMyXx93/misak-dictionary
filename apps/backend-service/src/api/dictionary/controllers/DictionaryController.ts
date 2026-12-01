@@ -161,7 +161,11 @@ export class DictionaryController {
    */
   async getSemanticFields(request: FastifyRequest, reply: FastifyReply) {
     try {
-      const fields = await this.getSemanticFieldsUseCase.execute();
+      const query = request.query as { view?: string } | undefined;
+      const fields =
+        query?.view === 'summary'
+          ? await this.getSemanticFieldsUseCase.executeSummary()
+          : await this.getSemanticFieldsUseCase.execute();
       const serialized = this.serializeBigInt(fields);
       return reply.status(200).send(this.enrichWithSlugs(serialized));
     } catch (error) {

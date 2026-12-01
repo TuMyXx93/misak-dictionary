@@ -51,6 +51,7 @@ export const UpdateCampoSchema = z.object({
   espanolAudio: z.string().optional().nullable(),
   imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().optional(),
+  version: z.number().int().min(1).optional(),
 });
 
 export const CreateSubcampoSchema = z.object({
@@ -76,6 +77,7 @@ export const UpdateSubcampoSchema = z.object({
   espanolAudio: z.string().optional().nullable(),
   imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().optional(),
+  version: z.number().int().min(1).optional(),
 });
 
 export const CreateMicrocampoSchema = z.object({
@@ -102,11 +104,59 @@ export const UpdateMicrocampoSchema = z.object({
   espanolAudio: z.string().optional().nullable(),
   imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().optional(),
+  version: z.number().int().min(1).optional(),
 });
 
 export const TaxonomyIdParamSchema = z.object({
   id: z.string().regex(/^\d+$/, 'ID numérico requerido'),
 });
+
+export const TaxonomyMediaNodeParamSchema = z.object({
+  nivel: z.enum(['campo', 'subcampo', 'microcampo', 'subnivel']),
+  id: z.string().regex(/^\d+$/, 'ID numérico de nodo requerido'),
+});
+
+export const TaxonomyMediaLinkParamSchema = TaxonomyMediaNodeParamSchema.extend({
+  vinculoId: z.string().regex(/^\d+$/, 'ID numérico de vínculo requerido'),
+});
+
+export const AssignTaxonomyMediaSchema = z.object({
+  medioId: z.string().regex(/^\d+$/, 'medioId numérico requerido'),
+  rol: z.enum(['portada', 'galeria']),
+  focalX: z.number().int().min(0).max(100).default(50),
+  focalY: z.number().int().min(0).max(100).default(50),
+  caption: z.string().trim().max(240).nullable().optional(),
+  orden: z.number().int().min(0).optional(),
+  nodeVersion: z.number().int().min(1).optional(),
+});
+
+export const UpdateTaxonomyMediaSchema = z.object({
+  rol: z.enum(['portada', 'galeria']).optional(),
+  focalX: z.number().int().min(0).max(100).optional(),
+  focalY: z.number().int().min(0).max(100).optional(),
+  caption: z.string().trim().max(240).nullable().optional(),
+  version: z.number().int().min(1),
+});
+
+export const ReorderTaxonomyMediaSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string().regex(/^\d+$/),
+        orden: z.number().int().min(0),
+        version: z.number().int().min(1),
+      }),
+    )
+    .min(1),
+});
+
+export const OptionalTaxonomyMediaVersionSchema = z.object({
+  version: z.coerce.number().int().min(1).optional(),
+});
+
+export type AssignTaxonomyMediaDTO = z.infer<typeof AssignTaxonomyMediaSchema>;
+export type UpdateTaxonomyMediaDTO = z.infer<typeof UpdateTaxonomyMediaSchema>;
+export type ReorderTaxonomyMediaDTO = z.infer<typeof ReorderTaxonomyMediaSchema>;
 
 export type CreateCampoDTO = z.infer<typeof CreateCampoSchema>;
 export type UpdateCampoDTO = z.infer<typeof UpdateCampoSchema>;

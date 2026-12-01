@@ -54,6 +54,27 @@ const SENTIDOS_UBICACIONES_ESPERADOS = {
   },
 };
 
+const TAXONOMIA_MEDIOS_ESPERADO = {
+  where: {
+    deletedAt: null,
+    medio: {
+      deletedAt: null,
+      estado: 'ratificado',
+      tipo: 'imagen',
+    },
+  },
+  orderBy: [{ orden: 'asc' }, { id: 'asc' }],
+  include: {
+    medio: {
+      include: {
+        variantes: {
+          orderBy: { anchoPx: 'asc' },
+        },
+      },
+    },
+  },
+};
+
 const MICROCAMPOS_ESPERADOS = {
   where: { deletedAt: null },
   orderBy: [{ posicion: 'asc' }, { codigo: 'asc' }],
@@ -64,17 +85,20 @@ const MICROCAMPOS_ESPERADOS = {
     },
     sentidosUbicacion: SENTIDOS_UBICACIONES_ESPERADOS,
     medios: MEDIOS_INCLUDE_ESPERADO,
+    taxonomiaMedios: TAXONOMIA_MEDIOS_ESPERADO,
   },
 };
 
 const INCLUDE_ESPERADO = {
   medios: MEDIOS_INCLUDE_ESPERADO,
+  taxonomiaMedios: TAXONOMIA_MEDIOS_ESPERADO,
   sentidosUbicacion: SENTIDOS_UBICACIONES_ESPERADOS,
   subcampos: {
     where: { deletedAt: null },
     orderBy: { posicion: 'asc' },
     include: {
       medios: MEDIOS_INCLUDE_ESPERADO,
+      taxonomiaMedios: TAXONOMIA_MEDIOS_ESPERADO,
       sentidosUbicacion: SENTIDOS_UBICACIONES_ESPERADOS,
       microcampos: MICROCAMPOS_ESPERADOS,
     },
@@ -791,6 +815,141 @@ describe('CampoSemanticoRepository', () => {
       const slots = await repository.findHomeSlots();
       expect(slots[0]?.campo?.codigo).toBe('C1');
       expect(slots[1]?.campo).toBeNull();
+    });
+
+    it('findSummary() consulta vista ligera sin sentidos y proyecta portada desde taxonomia_medios (Spec 017 T-024)', async () => {
+      vi.mocked(prisma.systemSetting.findUnique).mockResolvedValue(null);
+      vi.mocked(prisma.campoSemantico.findMany).mockResolvedValue([
+        {
+          id: 1n,
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          namtrikDescripcion: null,
+          espanolDescripcion: 'Hogar Misak',
+          imagen: null,
+          posicion: 1,
+          estado: 'ratificado',
+          _count: { subcampos: 3 },
+          taxonomiaMedios: [
+            {
+              rol: 'portada',
+              orden: 0,
+              focalX: 40,
+              focalY: 60,
+              caption: 'Portada Ya',
+              medio: {
+                id: 50n,
+                uuid: '11111111-1111-4111-8111-111111111111',
+                altText: 'Alt original',
+                anchoPx: 1600,
+                altoPx: 900,
+                hablanteAutor: 'Colectivo',
+                varianteDialectal: 'Guambía',
+                licenciaComunitaria: 'CC-BY-NC-SA',
+                descripcionNamtrik: null,
+                descripcionEspanol: null,
+                variantes: [
+                  {
+                    perfil: 'card_640',
+                    formato: 'webp',
+                    anchoPx: 640,
+                    hashSha256: 'hash123456',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ] as never);
+
+      const summary = await repository.findSummary();
+      expect(summary).toHaveLength(1);
+      expect(summary[0]?.portada?.altText).toBe('Portada Ya');
+      expect(summary[0]?.portada?.focalX).toBe(40);
+      expect(summary[0]?._count.subcampos).toBe(3);
+      expect((summary[0] as Record<string, unknown>).sentidos).toBeUndefined();
+      expect((summary[0] as Record<string, unknown>).taxonomiaMedios).toBeUndefined();
+    });
+
+    it('conArbol() elimina sentidosUbicacion y campos internos y separa portada/galeria por nivel sin contagiar ancestros', async () => {
+      vi.mocked(prisma.systemSetting.findUnique).mockResolvedValue(null);
+      vi.mocked(prisma.campoSemantico.findMany).mockResolvedValue([
+        {
+          id: 1n,
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          posicion: 1,
+          estado: 'ratificado',
+          deletedAt: null,
+          ultimoEditorId: 99n,
+          sentidosUbicacion: [],
+          medios: [],
+          taxonomiaMedios: [],
+          subcampos: [
+            {
+              id: 10n,
+              codigo: 'C1.S1',
+              slug: 'interior',
+              namtrikTermino: 'Ya kɵtɵp',
+              espanolTermino: 'Interior',
+              posicion: 1,
+              deletedAt: null,
+              sentidosUbicacion: [],
+              medios: [],
+              taxonomiaMedios: [],
+              microcampos: [
+                {
+                  id: 100n,
+                  padreId: null,
+                  posicion: 1,
+                  codigo: 'C1.S1.M1',
+                  slug: 'fogon',
+                  namtrikTermino: 'Nak',
+                  espanolTermino: 'Fogón',
+                  deletedAt: null,
+                  sentidosUbicacion: [],
+                  medios: [],
+                  taxonomiaMedios: [
+                    {
+                      rol: 'portada',
+                      orden: 0,
+                      focalX: 50,
+                      focalY: 50,
+                      caption: 'Portada solo microcampo',
+                      medio: {
+                        id: 88n,
+                        uuid: '22222222-2222-4222-8222-222222222222',
+                        altText: 'Fogón Misak',
+                        anchoPx: 1024,
+                        altoPx: 768,
+                        hablanteAutor: null,
+                        varianteDialectal: null,
+                        licenciaComunitaria: 'CC-BY-NC-SA',
+                        variantes: [],
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ] as never);
+
+      const res = await repository.findAllWithHierarchy();
+      const campo = res[0] as Record<string, unknown>;
+      expect(campo.sentidosUbicacion).toBeUndefined();
+      expect(campo.taxonomiaMedios).toBeUndefined();
+      expect(campo.ultimoEditorId).toBeUndefined();
+      expect(campo.portada).toBeNull();
+      expect(res[0]?.subcampos[0]?.portada).toBeNull();
+      expect(res[0]?.subcampos[0]?.microcampos[0]?.portada?.altText).toBe(
+        'Portada solo microcampo',
+      );
     });
   });
 });
