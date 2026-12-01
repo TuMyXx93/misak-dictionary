@@ -60,6 +60,17 @@ const envSchema = z.object({
   // Logging
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
+  // Almacenamiento de medios (DAM)
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  MEDIA_STORAGE_DIR: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().min(1).optional(),
+  ),
+  MEDIA_PUBLIC_BASE_URL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().url().optional(),
+  ),
+
   // Seed admin (opcional para prisma/seed.ts; mínimo 15 caracteres)
   SEED_ADMIN_PASSWORD: z.preprocess(
     (v) => (v === '' ? undefined : v),

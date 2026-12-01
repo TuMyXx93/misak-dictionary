@@ -13,8 +13,8 @@ WORKDIR /app
 
 # ─── deps: manifiestos primero (caché de capas) + Prisma Client ───
 # --ignore-scripts: evita el script "prepare" (husky) del root, que
-# requiere .git (excluido por .dockerignore). @node-rs/argon2 instala
-# binarios N-API precompilados vía optionalDependencies sin postinstall,
+# requiere .git (excluido por .dockerignore). @node-rs/argon2 y sharp
+# instalan binarios N-API/libvips precompilados vía optionalDependencies sin postinstall,
 # y Prisma Client se genera explícitamente a continuación.
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .node-version ./
