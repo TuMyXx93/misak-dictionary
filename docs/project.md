@@ -1,7 +1,7 @@
 # Documento Maestro de Arquitectura y Dominio — Diccionario Misak
 
 **Proyecto**: `Wamtɵrmarɵpik — Diccionario Misak`  
-**Última Actualización**: 2026-11-13  
+**Última Actualización**: 2026-11-30  
 **Versión Vigente**: `v0.5.0-alpha.0`
 
 ---
@@ -34,7 +34,7 @@ flowchart LR
 
 1. **Separación estricta de responsabilidades**: `web-client` consume únicamente contratos HTTP JSON/binarios y nunca accede a PostgreSQL; `backend-service` expone lógica de dominio, seguridad y streaming sin acoplarse al renderizado UI.
 2. **Clean Architecture en el servidor**: Las reglas de negocio residen en `src/domain/` y `src/application/`, independientes de Fastify (`src/presentation/`, `src/api/`) y de Prisma/almacenamiento (`src/infrastructure/`).
-3. **Aislamiento de carga pública vs. administrativa**: Todo el código de `/admin/*` se compila en un chunk independiente (`admin`) excluido del precache del Service Worker público.
+3. **Aislamiento de carga pública vs. administrativa**: Todo el código de `/admin/*` se compila en chunks independientes (`admin`, `admin-editorial` y `admin-media-governance`) excluidos del precache del Service Worker público.
 
 ---
 
@@ -64,9 +64,9 @@ El corpus activo (`data/lexicon/v1/`: **1.351 sentidos léxicos** y **1.451 form
 
 > **Gestión de Esquema Heredado (`ADR-0007`, Estrategia Opción B)**: Las tablas iniciales `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` permanecen declaradas sin filas activas en `prisma/schema.prisma` exclusivamente para garantizar la reproducibilidad lineal del historial de migraciones `0001`–`0015` hasta su retiro físico mediante migración dedicada.
 
-### 3.3 Búsqueda Híbrida Multinivel Semaforizada con Ranking Cultural y Deep Linking (`Spec 009`, `Spec 012`, `ADR-0008`)
+### 3.3 Búsqueda Híbrida Multinivel Semaforizada con Ranking Cultural y Deep Linking (`Spec 009`, `Spec 012`, `Spec 016`, `ADR-0008`)
 
-El endpoint `GET /api/dictionary/words/search` indexa desde `>= 1` carácter tanto los **nodos taxonómicos** (`Campo`, `Subcampo`, `Microcampo` y `Subnivel` recursivo) como los **sentidos léxicos** (`FormaNamtrik`, `espanolGlosa`, `EquivalenciaBilingue`, `nombreCientifico`, contexto y explicación), combinando normalización fonética armónica (`public.immutable_normalize_namtrik_es`), similitud por trigramas (`pg_trgm`), FTS, puerto vectorial `ISemanticEmbeddingProvider` (`pgvector` HNSW bajo principios CARE) y **Reciprocal Rank Fusion (`RRF`, $k = 60$)**. En el cliente, el buscador global `<dialog>` (`Ctrl+K` / `⌘K` / `/` y `DraggableSearchTrigger` con persistencia `FabAnchor`) presenta insignias semaforizadas por nivel jerárquico (`1..5`) y navega mediante anclajes deterministas (`#term-{id}` y `#subnivel-{slug}`) estabilizados sin CLS (`useDeepLinkAnchor`).
+El endpoint `GET /api/dictionary/words/search` indexa desde `>= 1` carácter tanto los **nodos taxonómicos** (`Campo`, `Subcampo`, `Microcampo` y `Subnivel` recursivo, acotados a `page = 1`) como los **sentidos léxicos** (`FormaNamtrik`, `espanolGlosa`, `EquivalenciaBilingue`, `nombreCientifico`, contexto y explicación), emitiendo una clave compuesta determinista `resultKey` (`${tipoResultado}:${id}`) y combinando normalización fonética armónica (`public.immutable_normalize_namtrik_es`), similitud por trigramas (`pg_trgm`), FTS, puerto vectorial `ISemanticEmbeddingProvider` (`pgvector` HNSW bajo principios CARE) y **Reciprocal Rank Fusion (`RRF`, $k = 60$)**. En el cliente, el buscador global `<dialog>` (`Ctrl+K` / `⌘K` / `/` y `DraggableSearchTrigger` con persistencia `FabAnchor`) opera optimizado para GPU (sin `backdrop-filter` apilados ni `animate-pulse`, pausando animaciones de fondo mientras está abierto), adaptado a móvil *landscape* (`safe-area-inset-*`, hints por `pointer: fine`, tarjetas verticales anti-aplastamiento y tap targets `>= 44px`/`48px`), presenta insignias semaforizadas por nivel jerárquico (`1..5`) y navega mediante anclajes deterministas (`#term-{id}` y `#subnivel-{slug}`) estabilizados sin CLS (`useDeepLinkAnchor`).
 
 ---
 
@@ -128,3 +128,4 @@ Para evitar discrepancias visuales al renderizar la vocal central Namtrik `ɵ` (
 | [ADR-0008](../specs/adr/0008-matriz-equivalencias-y-busqueda-hibrida-pgvector-rrf.md) | Matriz relacional de equivalencias bilingües, búsqueda híbrida multinivel RRF (`pgvector`), deep linking anti-CLS y catálogo dinámico de abreviaturas |
 | [ADR-0009](../specs/adr/0009-endurecimiento-rbac-y-maquina-estados-editorial.md) | Endurecimiento de RBAC, fuente única de rutas administrativas (`ADMIN_ROUTE_POLICIES`) y máquina de estados editorial con control optimista de versión |
 | [ADR-0010](../specs/adr/0010-ecosistema-dam-streaming-rfc9110-y-aislamiento-cuotas.md) | Endurecimiento del ecosistema DAM (CAS, rollback de huérfanos, sanitización SVG), streaming HTTP RFC 9110, aislamiento de cuotas y accesibilidad WCAG 2.2 AA |
+| [ADR-0011](../specs/adr/0011-scroll-documento-raiz-y-restauracion-determinista.md) | Scroll en documento raíz sin scroll-snap, shell público persistente, header GPU con píldora FLIP y restauración determinista (`<ScrollRestoration />`) |

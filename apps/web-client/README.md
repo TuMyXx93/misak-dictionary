@@ -1,6 +1,6 @@
 # Web Client — Diccionario Misak
 
-**Última Actualización**: 2026-11-13  
+**Última Actualización**: 2026-11-30  
 **Versión**: `0.5.0-alpha.0`  
 **Paquete**: `web-client`
 
@@ -14,11 +14,11 @@ Aplicación web progresiva (**PWA**) del **Diccionario Misak** (`Wamtɵrmarɵpik
 | --- | --- | --- |
 | **UI & Compilación** | React `19.2` · Vite `8.3` (`Rolldown` + `Oxc`) · TypeScript `5.9` | `@vitejs/plugin-react` v6 (Oxc Fast Refresh), code splitting por rutas y `rolldownOptions.output.codeSplitting.groups` (`vendor`, `animations`, `admin`, `admin-editorial`, `admin-media-governance`) |
 | **Estilos & CSS Engine** | TailwindCSS `4.2` · `@tailwindcss/vite` · Lightning CSS | Configuración CSS-first en `src/index.css` (`@theme`); compilación y minificación CSS unificadas sobre `BROWSER_BASELINE` (Safari/iOS 16.4, Chrome/Edge 111, Firefox 128) |
-| **Animación & Interacción** | Framer Motion `12.35` | Transiciones scrollytelling, constelación semántica 2D interactiva y micro-interacciones accesibles (`prefers-reduced-motion`) |
-| **Enrutamiento & Estado** | React Router `7.13` · TanStack Query `5.90` · Zustand `5.0` | `createBrowserRouter` con protección RBAC; caché declarativa de servidor y store de sesión JWT exclusivamente en memoria |
+| **Animación & Interacción** | Framer Motion `12.35` | Píldora activa FLIP en `PublicHeader`, constelación semántica 2D interactiva y micro-interacciones accesibles (`prefers-reduced-motion`) sobre desplazamiento nativo en documento raíz |
+| **Enrutamiento & Estado** | React Router `7.13` · TanStack Query `5.90` · Zustand `5.0` | `createBrowserRouter` con `route.lazy`, `<ScrollRestoration />`, `HydrateFallback` y protección RBAC; caché declarativa de servidor y store de sesión JWT exclusivamente en memoria |
 | **Formularios & Esquemas** | React Hook Form `7.71` · `@hookform/resolvers` · Zod `4.3` | Validación tipada en formularios editoriales de sentidos, formas Namtrik, medios y usuarios |
 | **PWA & Offline** | `vite-plugin-pwa` `1.2` · Workbox `7.4` | Manifiesto instalable en español, Service Worker con `CacheFirst` para tipografías y streaming multimedia (`/api/media/*/stream`, estado `200`), y exclusión estricta de los chunks `admin*` y `stats.html` |
-| **Testing** | Vitest `4.1` · Testing Library · `jsdom` `28.1` | `659` pruebas automatizadas distribuidas en `88` suites (componentes, hooks, stores, rutas y accesibilidad) |
+| **Testing** | Vitest `4.1` · Testing Library · `jsdom` `28.1` | `672` pruebas automatizadas distribuidas en `91` suites (componentes, hooks, stores, rutas y accesibilidad) |
 
 ---
 
@@ -54,14 +54,14 @@ apps/web-client/
 └── src/
     ├── components/
     │   ├── ui/                 # Átomos reutilizables (MisakWordmark, MisakBandStripe, SearchModal, etc.)
-    │   ├── layouts/            # MainLayout, PublicHeader condicional y navegación móvil accesible
-    │   ├── sections/           # Secciones scrollytelling de portada (Hero, Video, Info, Gallery, Credits)
+    │   ├── layouts/            # MainLayout, PublicLayout, FieldLayout y PublicHeader condicional en GPU
+    │   ├── sections/           # Secciones de portada en flujo documental (Hero, Video, Info, Gallery, Credits)
     │   ├── features/           # Tarjetas semánticas, GlobalSearchModal, DraggableSearchTrigger, AbbreviationBadge, TermList/TermRow
     │   ├── media/              # AudioPronunciationButton y CulturalImageLightbox (WAI-ARIA)
     │   ├── admin/              # AdminLayout, RequireAuth, RequirePermission, modales de abreviaturas/taxonomía y tablas editoriales
     │   └── errors/             # ErrorBoundary y pantallas de contingencia
-    ├── contexts/               # AudioPlayerContext, GlobalSearchContext y AdminThemeContext
-    ├── hooks/                  # Hooks de búsqueda, useDeepLinkAnchor, navegación de portada, media queries y debounce
+    ├── contexts/               # AudioPlayerContext, GlobalSearchContext, AdminThemeContext y PublicShellContext
+    ├── hooks/                  # Hooks de búsqueda, useDeepLinkAnchor, useRouteFocus, navegación de portada, media queries y debounce
     ├── pages/                  # Vistas públicas (Home, CamposIndex, Campo/Subfield/Microfield) y /admin/*
     ├── router/                 # Enrutador declarativo RR7 con lazy loading por ruta
     ├── services/               # Clientes HTTP tipados con interceptor single-flight de refresh token
@@ -77,10 +77,10 @@ apps/web-client/
 
 ## Arquitectura de Rutas y Aislamiento de Bundle
 
-Definida en `src/router/index.tsx` mediante `createBrowserRouter` y `React.lazy`:
+Definida en `src/router/index.tsx` mediante `createBrowserRouter`, `route.lazy` y `<ScrollRestoration />`:
 
 - **Espacio Público**:
-  - `/` (`Home`): Portada scrollytelling con `HeroSection` de 3 zonas, constelación semántica 2D libre de colisiones, buscador bilingüe vectorizado (`Namtrik ↔ Castellano`) y `PublicHeader` condicional.
+  - `/` (`Home`): Portada en flujo documental sobre documento raíz (`min-h-svh`), constelación semántica 2D libre de colisiones, `PublicHeader` condicional en GPU con scroll-spy multi-observador y buscador global `<dialog>` optimizado para GPU y móvil *landscape*.
   - `/campos`: Índice general de los 4 campos semánticos activos de la taxonomía v1 (*Ya*, *Ya tul*, *Tra tul* y *Kau ushamera*), conectado desde los 7 slots de la portada (`4` habilitados + `3` en preparación).
   - `/campos/:fieldSlug`, `/campos/:fieldSlug/:subfieldSlug`, `/campos/:fieldSlug/:subfieldSlug/:microfieldSlug`: Exploración multinivel de subcampos, microcampos recursivos, sentidos léxicos, variantes ortográficas, pronunciaciones en audio e ilustraciones culturales.
 - **Espacio Administrativo (`/admin/*` — Chunk `admin` aislado)**:
