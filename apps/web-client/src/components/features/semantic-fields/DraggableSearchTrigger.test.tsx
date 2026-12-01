@@ -6,7 +6,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GlobalSearchProvider } from '@/contexts/GlobalSearchContext';
 import { DraggableSearchTrigger } from './DraggableSearchTrigger';
 import { GlobalSearchModal } from './GlobalSearchModal';
@@ -444,5 +444,34 @@ describe('DraggableSearchTrigger', () => {
 
     const fallbackBtn = screen.getByRole('button', { name: /Abrir buscador del diccionario/i });
     expect(fallbackBtn).toHaveStyle({ left: '952px', top: '676px' });
+  });
+
+  it('omite backdrop-blur-md y evita escrituras síncronas en localStorage durante pointerMove persistiendo al soltar (Spec 016 R-002, R-005)', () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/']}>
+          <GlobalSearchProvider>
+            <DraggableSearchTrigger />
+          </GlobalSearchProvider>
+        </MemoryRouter>,
+      );
+
+      const btn = screen.getByRole('button', { name: /Abrir buscador del diccionario/i });
+      expect(btn.className).not.toContain('backdrop-blur-md');
+
+      setItemSpy.mockClear();
+      fireEvent.pointerDown(btn, { clientX: 952, clientY: 676, pointerId: 77 });
+      fireEvent.pointerMove(btn, { clientX: 800, clientY: 500, pointerId: 77 });
+      fireEvent.pointerMove(btn, { clientX: 600, clientY: 400, pointerId: 77 });
+
+      expect(setItemSpy).not.toHaveBeenCalled();
+
+      fireEvent.pointerUp(btn, { clientX: 600, clientY: 400, pointerId: 77 });
+      expect(setItemSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      setItemSpy.mockRestore();
+    }
   });
 });

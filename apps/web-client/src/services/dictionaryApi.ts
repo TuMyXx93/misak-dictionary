@@ -153,6 +153,7 @@ export interface SearchResultLocation {
 
 export interface SearchResultWord {
   id: string;
+  resultKey?: string;
   codigo?: string;
   namtrikTermino: string;
   espanolTermino: string;
@@ -280,6 +281,15 @@ export function fetchSemanticFieldBySlug(
   );
 }
 
+export function getSearchResultKey(
+  word: Pick<SearchResultWord, 'id' | 'resultKey' | 'tipoResultado' | 'codigo' | 'ubicacion'>,
+): string {
+  if (word.resultKey) return word.resultKey;
+  const entityType = word.tipoResultado ?? 'termino';
+  const discriminator = word.codigo || word.ubicacion?.ruta || '';
+  return discriminator ? `${entityType}:${word.id}:${discriminator}` : `${entityType}:${word.id}`;
+}
+
 export async function fetchSearch(query: string, signal?: AbortSignal): Promise<SearchResponse> {
   // biome-ignore lint/suspicious/noExplicitAny: respuesta cruda normalizada defensivamente
   const raw = await getJson<{ data: any[]; pagination: SearchResponse['pagination'] }>(
@@ -328,8 +338,20 @@ export async function fetchSearch(query: string, signal?: AbortSignal): Promise<
       }
     }
 
+    const rawResultKey = item.resultKey ?? item.result_key;
+    const resultKey =
+      typeof rawResultKey === 'string' && rawResultKey.trim()
+        ? rawResultKey
+        : getSearchResultKey({
+            id,
+            tipoResultado,
+            codigo: item.codigo,
+            ubicacion,
+          });
+
     return {
       id,
+      resultKey,
       codigo: item.codigo,
       namtrikTermino,
       espanolTermino,

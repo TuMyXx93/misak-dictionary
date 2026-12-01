@@ -34,6 +34,9 @@ flowchart TD
 | `apps/web-client/src/router/index.tsx` | `RootLayout` con `<ScrollRestoration />`, `HydrateFallback`, `PublicLayout`, migración a `route.lazy` | R-002, R-003 |
 | `apps/web-client/src/main.tsx` | `<MotionConfig reducedMotion="user">` y retiro de `<Suspense>` global | R-002, R-005 |
 | `apps/web-client/src/hooks/useRouteFocus.ts` | Recuperación de foco `<h1>` tras carga async vía `MutationObserver` e inhibición ante cualquier hash | R-007 |
+| `apps/web-client/src/components/features/semantic-fields/FieldHero.tsx` | Supresión de contorno blanco UA en `<h1>[tabIndex=-1]` (`focus:outline-none focus-visible:outline-none`) (Enmienda v0.1.1) | R-007 |
+| `apps/web-client/src/pages/{CampoPage,SubfieldPage,MicrofieldPage,NotFound}.tsx` | `tabIndex={-1}` + `focus:outline-none focus-visible:outline-none` en `<h1>` de estados no encontrado (Enmienda v0.1.1) | R-007 |
+| `apps/web-client/src/components/features/semantic-fields/{SubfieldCard,MicrofieldCard}.tsx` | Anillo `:focus-visible` magenta `#E52D6D` con `outline` nativo (Enmienda v0.1.1) | R-007 |
 | `apps/web-client/src/pages/CamposIndex.tsx` | `tabIndex={-1}` en `<h1>` y respeto a `useReducedMotion` | R-007 |
 | `apps/web-client/src/components/layouts/FieldLayout.tsx` | Delegación al shell persistente, retiro de fade `150ms` y fallback `StandaloneFieldLayout` | R-003 |
 | `apps/web-client/src/components/layouts/MainLayout.tsx` | Retiro de scroller interno `h-dvh overflow-y-scroll` y `snap-*` (Opción 2) | R-001, R-003 |

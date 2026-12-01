@@ -154,6 +154,8 @@ export interface PaginatedResult<T> {
 
 export interface RawWordResult {
   id: bigint;
+  resultKey?: string;
+  result_key?: string;
   namtrik_termino: string;
   espanol_termino: string;
   namtrik_descripcion: string | null;
@@ -574,7 +576,7 @@ export class PalabraRepository {
         }
 
         let taxonomyRows: TaxonomyMatchRow[] = [];
-        if (!params.microcampoId) {
+        if (!params.microcampoId && page === 1) {
           try {
             const taxRes = await this.prisma.$queryRaw<TaxonomyMatchRow[]>`
               WITH RECURSIVE micro_roots AS (
@@ -756,6 +758,8 @@ export class PalabraRepository {
 
         const taxWords: RawWordResult[] = (taxonomyRows ?? []).map((t) => ({
           id: t.id,
+          resultKey: `${t.tipo_resultado}:${t.id.toString()}`,
+          result_key: `${t.tipo_resultado}:${t.id.toString()}`,
           codigo: t.codigo,
           estado: 'ratificado',
           tipoResultado: t.tipo_resultado,
@@ -953,6 +957,8 @@ export class PalabraRepository {
 
             return {
               id: s.id,
+              resultKey: `termino:${s.id.toString()}`,
+              result_key: `termino:${s.id.toString()}`,
               codigo: s.codigo,
               estado: s.estado,
               tipoResultado: 'termino' as SearchResultType,
@@ -1206,6 +1212,8 @@ export class PalabraRepository {
 
             return {
               id: s.id,
+              resultKey: `termino:${s.id.toString()}`,
+              result_key: `termino:${s.id.toString()}`,
               codigo: s.codigo,
               estado: s.estado,
               tipoResultado: 'termino' as SearchResultType,

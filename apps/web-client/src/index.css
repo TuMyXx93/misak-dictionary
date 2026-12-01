@@ -200,6 +200,10 @@
   p {
     @apply font-body;
   }
+
+  #main-content h1[tabindex='-1']:focus {
+    outline: none;
+  }
 }
 
 /* ============================================================================
@@ -820,13 +824,137 @@ dialog::backdrop {
 
 dialog.misak-search-dialog {
   overscroll-behavior: contain;
+  padding: max(0.75rem, env(safe-area-inset-top, 0px)) max(0.75rem, env(safe-area-inset-right, 0px))
+    max(0.75rem, env(safe-area-inset-bottom, 0px)) max(0.75rem, env(safe-area-inset-left, 0px));
 }
 
 dialog.misak-search-dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(10px);
+  background: rgba(0, 0, 0, 0.84);
+}
+
+/* Pausar animaciones de fondo (constelación, cue, SVGs) mientras el modal de búsqueda está abierto */
+body:has(dialog.misak-search-dialog[open]) .misak-field-node-drift,
+body:has(dialog.misak-search-dialog[open]) .misak-scroll-cue,
+body:has(dialog.misak-search-dialog[open]) .misak-field-icon * {
+  animation-play-state: paused;
+}
+
+.misak-search-panel {
+  padding: 1rem;
+  border-radius: 1.5rem;
+}
+
+.misak-search-header {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.misak-search-label-row {
+  margin-bottom: 0.5rem;
+}
+
+.misak-search-listbox-modal {
+  flex: 1 1 0%;
+  min-height: 0;
+  margin-top: 0.75rem;
+}
+
+.misak-search-footer {
+  margin-top: 0.75rem;
+  padding-top: 0.625rem;
+}
+
+.misak-search-hint-desktop {
+  display: none;
+}
+
+.misak-search-hint-touch {
+  display: inline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .misak-search-hint-desktop {
+    display: inline;
+  }
+
+  .misak-search-hint-touch {
+    display: none;
+  }
+}
+
+@media (min-width: 640px) and (min-height: 501px) {
+  dialog.misak-search-dialog {
+    padding: max(3rem, env(safe-area-inset-top, 0px)) max(1.5rem, env(safe-area-inset-right, 0px))
+      max(1.5rem, env(safe-area-inset-bottom, 0px)) max(1.5rem, env(safe-area-inset-left, 0px));
+  }
+
+  .misak-search-panel {
+    padding: 1.25rem 1.5rem;
+  }
+}
+
+@media (min-width: 768px) and (min-height: 620px) {
+  dialog.misak-search-dialog {
+    padding-top: max(4.5rem, env(safe-area-inset-top, 0px));
+  }
+}
+
+@media (min-height: 620px) {
+  .misak-search-listbox-modal {
+    max-height: 26rem;
+  }
+}
+
+/* Compactación en orientación landscape móvil (ej. 800x360) y teclado virtual activo */
+@media (max-height: 500px) {
+  dialog.misak-search-dialog {
+    padding: max(0.375rem, env(safe-area-inset-top, 0px))
+      max(0.5rem, env(safe-area-inset-right, 0px)) max(0.375rem, env(safe-area-inset-bottom, 0px))
+      max(0.5rem, env(safe-area-inset-left, 0px));
+  }
+
+  .misak-search-panel {
+    padding: 0.5rem 0.75rem;
+    border-radius: 1rem;
+  }
+
+  .misak-search-header {
+    margin-bottom: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .misak-search-label-row {
+    margin-bottom: 0.25rem;
+  }
+
+  .misak-search-theta-btn {
+    min-height: 2.25rem;
+    min-width: 2.5rem;
+  }
+
+  .misak-search-listbox-modal {
+    margin-top: 0.375rem;
+  }
+
+  .misak-search-footer {
+    display: none;
+  }
+}
+
+@media (max-height: 300px) {
+  dialog.misak-search-dialog .misak-search-label-row {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
 }
 
 @keyframes misakDeepLinkPulse {

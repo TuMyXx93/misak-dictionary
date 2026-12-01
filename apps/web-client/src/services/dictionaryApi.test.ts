@@ -334,6 +334,67 @@ describe('dictionaryApi adapters (R-026)', () => {
         globalThis.fetch = originalFetch;
       }
     });
+
+    it('preserva resultKey/result_key del backend y genera claves compuestas únicas para IDs compartidos (Spec 016 R-001)', async () => {
+      const { getSearchResultKey } = await import('./dictionaryApi');
+      const mockRawResponse = {
+        data: [
+          {
+            id: '8',
+            result_key: 'campo:8',
+            tipo_resultado: 'campo',
+            codigo: 'C1',
+            namtrikTermino: 'Ya',
+            espanolTermino: 'La casa',
+          },
+          {
+            id: '8',
+            tipo_resultado: 'subcampo',
+            codigo: 'C1.S8',
+            namtrikTermino: 'Ya sub',
+            espanolTermino: 'Subcampo',
+            ubicacion: { campoSlug: 'ya', campoNombre: 'Ya', ruta: '/campos/ya/ya-sub' },
+          },
+          {
+            id: '9',
+            resultKey: 'microcampo:9',
+            tipo_resultado: 'microcampo',
+            codigo: 'C1.S1.M9',
+            namtrikTermino: 'Ya micro',
+            espanolTermino: 'Microcampo',
+          },
+          {
+            id: '9',
+            tipo_resultado: 'termino',
+            codigo: 'C2.S1.E009',
+            namtrikTermino: 'Yalɵmɵ',
+            espanolTermino: 'Yacuma',
+          },
+        ],
+        pagination: { page: 1, limit: 10, total: 4, totalPages: 1 },
+      };
+
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async () =>
+        ({
+          ok: true,
+          json: async () => mockRawResponse,
+        }) as unknown as Response;
+
+      try {
+        const { fetchSearch } = await import('./dictionaryApi');
+        const res = await fetchSearch('ya');
+        const keys = res.data.map((w) => getSearchResultKey(w));
+
+        expect(res.data[0]?.resultKey).toBe('campo:8');
+        expect(res.data[1]?.resultKey).toBe('subcampo:8:C1.S8');
+        expect(res.data[2]?.resultKey).toBe('microcampo:9');
+        expect(res.data[3]?.resultKey).toBe('termino:9:C2.S1.E009');
+        expect(new Set(keys).size).toBe(4);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
   });
 
   describe('DictionaryApiError en getJson', () => {

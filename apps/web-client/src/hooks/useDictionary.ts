@@ -4,7 +4,7 @@
  * Capa react-query sobre el cliente de API. Los tests mockean el cliente.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { SearchResponse, SemanticFieldContent } from '@/services/dictionaryApi';
 import {
   fetchHomeSlots,
@@ -51,10 +51,12 @@ export function useSemanticField(slug: string | undefined) {
 
 /** Búsqueda de términos (habilitada desde 1 carácter para soportar monografemas Namtrik como "ú") */
 export function useSearchTerms(query: string) {
+  const normalizedQuery = query.trim();
   return useQuery<SearchResponse>({
-    queryKey: dictionaryKeys.search(query),
-    queryFn: ({ signal }) => fetchSearch(query, signal),
-    enabled: query.trim().length >= 1,
+    queryKey: dictionaryKeys.search(normalizedQuery),
+    queryFn: ({ signal }) => fetchSearch(normalizedQuery, signal),
+    enabled: normalizedQuery.length >= 1,
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -1,0 +1,68 @@
+/**
+ * FieldHero.test.tsx
+ * Spec 015 (Enmienda v0.1.1 R-007) — Pruebas de foco programático limpio en h1 y tarjetas accesibles
+ */
+
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it } from 'vitest';
+import { FieldHero } from './FieldHero';
+import { MicrofieldCard } from './MicrofieldCard';
+import { SubfieldCard } from './SubfieldCard';
+
+describe('FieldHero y tarjetas de taxonomía (Spec 015 R-007 v0.1.1)', () => {
+  it('mantiene tabIndex=-1 en <h1> y suprime el contorno blanco del navegador en foco programático', () => {
+    render(
+      <MemoryRouter>
+        <FieldHero title="Illimera" subtitle="Las aves" description="Descripción del subcampo" />
+      </MemoryRouter>,
+    );
+
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Illimera' });
+    expect(h1).toHaveAttribute('tabindex', '-1');
+    expect(h1).toHaveClass('focus:outline-none', 'focus-visible:outline-none');
+
+    h1.focus();
+    expect(document.activeElement).toBe(h1);
+  });
+
+  it('aplica indicador :focus-visible magenta Misak en SubfieldCard y MicrofieldCard', () => {
+    render(
+      <MemoryRouter>
+        <SubfieldCard
+          fieldId="kau-ushamera"
+          subfield={{
+            id: 'illimera',
+            name: 'Illimera',
+            nameSpanish: 'Las aves',
+            description: 'Aves del territorio',
+            microfields: [],
+          }}
+        />
+        <MicrofieldCard
+          fieldId="kau-ushamera"
+          subfieldId="illimera"
+          microfield={{
+            id: 'aves-paramo',
+            name: 'Aves del páramo',
+            description: 'Listado de aves',
+            terms: [],
+            subniveles: [],
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    const subLink = screen.getByRole('link', { name: /Illimera/i });
+    const microLink = screen.getByRole('link', { name: /Aves del páramo/i });
+
+    for (const link of [subLink, microLink]) {
+      expect(link).toHaveClass(
+        'focus:outline-none',
+        'focus-visible:outline-2',
+        'focus-visible:outline-[#E52D6D]',
+        'focus-visible:outline-offset-2',
+      );
+    }
+  });
+});

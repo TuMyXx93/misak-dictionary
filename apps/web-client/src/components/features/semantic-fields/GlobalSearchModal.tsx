@@ -51,7 +51,7 @@ const GlobalSearchModalContent = () => {
       const vv = window.visualViewport;
       const height = vv ? vv.height : window.innerHeight;
       const offsetTop = vv ? vv.offsetTop : 0;
-      dialog.style.setProperty('--vvh', `${Math.max(240, Math.round(height))}px`);
+      dialog.style.setProperty('--vvh', `${Math.max(160, Math.round(height))}px`);
       dialog.style.setProperty('--vv-top', `${Math.max(0, Math.round(offsetTop))}px`);
     };
 
@@ -148,6 +148,7 @@ const GlobalSearchModalContent = () => {
   if (!isOpen) return null;
 
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: <dialog> cierra por teclado mediante onCancel nativo y el atajo Escape de GlobalSearchContext; onClick atiende únicamente light-dismiss de backdrop
     <dialog
       ref={dialogElRef}
       aria-label="Buscador global del diccionario"
@@ -155,11 +156,6 @@ const GlobalSearchModalContent = () => {
       onCancel={(e) => {
         e.preventDefault();
         closeSearch();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          closeSearch();
-        }
       }}
       onPointerDown={handleDialogPointerDown}
       onMouseDown={(e) => {
@@ -172,16 +168,16 @@ const GlobalSearchModalContent = () => {
         }
       }}
       onClick={handleBackdropClick}
-      className="misak-search-dialog fixed inset-0 z-50 m-0 h-[var(--vvh,100dvh)] max-h-none w-full max-w-none translate-y-[var(--vv-top,0px)] border-0 bg-black/80 backdrop-blur-md p-3 pt-4 sm:p-6 sm:pt-14 md:pt-20 text-white"
+      className="misak-search-dialog fixed inset-0 z-50 m-0 h-[var(--vvh,100dvh)] max-h-none w-full max-w-none translate-y-[var(--vv-top,0px)] border-0 bg-black/35 text-white"
     >
       <div className="flex h-full w-full items-start justify-center">
         <div
           ref={panelRef}
-          className="relative flex w-full max-w-2xl max-h-full flex-col overflow-hidden bg-[#080b11] border border-[#0055AA]/70 rounded-3xl p-4 sm:p-6 shadow-2xl"
+          className="misak-search-panel relative flex w-full max-w-2xl max-h-full flex-col overflow-hidden bg-[#080b11] border border-[#0055AA]/70 shadow-2xl"
         >
-          <div className="flex shrink-0 items-center justify-between mb-3 border-b border-white/10 pb-3">
+          <div className="misak-search-header flex shrink-0 items-center justify-between border-b border-white/10">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2.5 h-2.5 shrink-0 rounded-full bg-[#E52D6D] animate-pulse" />
+              <span aria-hidden="true" className="w-2.5 h-2.5 shrink-0 rounded-full bg-[#E52D6D]" />
               <h2 className="text-sm font-display font-semibold text-white tracking-wide truncate">
                 Búsqueda Global en Wamtɵrmarɵpik
               </h2>
@@ -201,7 +197,7 @@ const GlobalSearchModalContent = () => {
                 closeSearch();
               }}
               aria-label="Cerrar buscador"
-              className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="w-12 h-12 min-w-12 min-h-12 -my-2 -mr-2 shrink-0 rounded-full flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 focus:outline-none focus-visible:outline-2 focus-visible:outline-[#E52D6D] focus-visible:outline-offset-2 transition-colors cursor-pointer"
             >
               <svg
                 aria-hidden="true"
@@ -227,12 +223,12 @@ const GlobalSearchModalContent = () => {
             onNavigate={closeSearch}
           />
 
-          <div className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-white/10 text-[11px] text-gray-400">
-            <span className="hidden sm:inline">
+          <div className="misak-search-footer flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 text-[11px] text-gray-400">
+            <span className="misak-search-hint-desktop">
               ↑↓ / Ctrl+N·P navegar · ↵ ir · Ctrl/⌘+↵ nueva pestaña · Alt+O ɵ
             </span>
-            <span className="sm:hidden">Toca un resultado o presiona Buscar</span>
-            <kbd className="px-2 py-0.5 rounded bg-white/10 text-gray-300 font-mono text-[10px]">
+            <span className="misak-search-hint-touch">Toca un resultado o presiona Buscar</span>
+            <kbd className="misak-search-hint-desktop px-2 py-0.5 rounded bg-white/10 text-gray-300 font-mono text-[10px]">
               ESC para cerrar
             </kbd>
           </div>

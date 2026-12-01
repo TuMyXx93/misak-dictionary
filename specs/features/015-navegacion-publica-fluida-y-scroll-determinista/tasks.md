@@ -1,6 +1,6 @@
 ---
 id: 015-navegacion-publica-fluida-y-scroll-determinista
-version: 0.1.0
+version: 0.1.1
 status: done
 ---
 
@@ -40,3 +40,4 @@ status: done
 | T-010 | Crear prueba de integración `apps/web-client/src/router/PublicRouterScroll.test.tsx` verificando reset forward, restauración back, deep link y recuperación de foco async | R-002, R-003, R-007, R-010 | done |
 | T-011 | Ejecutar `pnpm run ci`, `pnpm --filter web-client exec vitest run` y `pnpm build:web` verificando chunks separados y cero errores/warnings | R-010 | done |
 | T-012 | Completar trazabilidad y cierre SDD en `spec.md`, `tasks.md`, `docs/CURRENT-STATE.md` y guardar en Engram | R-010 | done |
+| T-013 | Enmienda v0.1.1: suprimir contorno blanco UA en `<h1>[tabIndex=-1]` (`FieldHero`, páginas not-found, `NotFound`, `index.css`) y añadir `:focus-visible` magenta en `SubfieldCard`/`MicrofieldCard` con `FieldHero.test.tsx` y `PublicRouterScroll.test.tsx` | R-007 | done |

@@ -231,6 +231,24 @@ describe('Integración PublicRouter + ScrollRestoration (Spec 015)', () => {
       const h1 = screen.getByRole('heading', { level: 1, name: 'Ya' });
       expect(h1).toBeInTheDocument();
       expect(document.activeElement).toBe(h1);
+      expect(h1).toHaveClass('focus:outline-none', 'focus-visible:outline-none');
+    });
+  });
+
+  it('mantiene focus:outline-none y focus-visible:outline-none en <h1> tras navegar hacia un subcampo (R-007 v0.1.1)', async () => {
+    renderWithRealRouter(['/campos/ya']);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Ya' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('link', { name: /Namui/i }));
+
+    await waitFor(() => {
+      const subH1 = screen.getByRole('heading', { level: 1, name: 'Namui' });
+      expect(subH1).toHaveAttribute('tabindex', '-1');
+      expect(subH1).toHaveClass('focus:outline-none', 'focus-visible:outline-none');
+      expect(document.activeElement).toBe(subH1);
     });
   });
 });

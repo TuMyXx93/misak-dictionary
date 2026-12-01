@@ -46,7 +46,12 @@ export const CampoPage = () => {
       <FieldLayout pageTitle="Campo no encontrado">
         <div className="min-h-[60dvh] bg-background text-white flex items-center justify-center px-4">
           <div className="text-center">
-            <h1 className="text-3xl font-bold font-display mb-4">Campo no encontrado</h1>
+            <h1
+              tabIndex={-1}
+              className="text-3xl font-bold font-display mb-4 focus:outline-none focus-visible:outline-none"
+            >
+              Campo no encontrado
+            </h1>
             <Link to="/campos" className="text-primary-light hover:underline">
               Volver a Campos
             </Link>

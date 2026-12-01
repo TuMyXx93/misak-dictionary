@@ -100,7 +100,6 @@ export const CamposIndex = () => {
                   <motion.div
                     key={field.id}
                     variants={prefersReducedMotion ? {} : cardVariants}
-                    layout
                     className="h-full"
                   >
                     <Link
@@ -108,10 +107,10 @@ export const CamposIndex = () => {
                       onClick={(e) => {
                         if (!isAvailable) e.preventDefault();
                       }}
-                      className={`group relative h-full flex flex-col justify-between overflow-hidden rounded-2xl border backdrop-blur-md transition-all duration-250 ${
+                      className={`group relative h-full flex flex-col justify-between overflow-hidden rounded-2xl border transition-colors duration-250 focus:outline-none focus-visible:outline-2 focus-visible:outline-[#E52D6D] focus-visible:outline-offset-2 ${
                         isAvailable
-                          ? 'bg-background-dark/70 border-[#0055AA]/40 hover:border-[#E52D6D]/80 hover:bg-background-dark/95 shadow-lg cursor-pointer'
-                          : 'bg-background-dark/35 border-white/10 cursor-not-allowed opacity-65'
+                          ? 'bg-[#090d14]/92 border-[#0055AA]/40 hover:border-[#E52D6D]/80 hover:bg-[#07090d] shadow-lg cursor-pointer'
+                          : 'bg-[#090d14]/60 border-white/10 cursor-not-allowed opacity-65'
                       }`}
                       aria-disabled={!isAvailable}
                     >
@@ -120,7 +119,7 @@ export const CamposIndex = () => {
                       <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-4">
                         <div className="flex items-start gap-4">
                           <div
-                            className={`w-14 h-14 sm:w-15 sm:h-15 aspect-square rounded-2xl flex items-center justify-center shrink-0 border transition-all duration-200 ${
+                            className={`w-14 h-14 sm:w-15 sm:h-15 aspect-square rounded-2xl flex items-center justify-center shrink-0 border transition-colors duration-200 ${
                               isBlueAccent
                                 ? 'bg-gradient-to-br from-[#0055AA]/35 via-[#0055AA]/15 to-black/50 border-[#0055AA]/60 text-secondary-light group-hover:bg-[#0055AA]/40 group-hover:border-[#3b9eff]/80'
                                 : 'bg-gradient-to-br from-[#E52D6D]/35 via-[#E52D6D]/15 to-black/50 border-[#E52D6D]/60 text-primary-light group-hover:bg-[#E52D6D]/40 group-hover:border-[#E52D6D]'
@@ -128,6 +127,7 @@ export const CamposIndex = () => {
                           >
                             <SemanticFieldIcon
                               iconKey={config?.iconKey ?? 'house'}
+                              animated={false}
                               className="w-[68%] h-[68%]"
                             />
                           </div>
