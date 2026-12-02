@@ -6,20 +6,34 @@ import { AdminApiError } from '@/services/adminHttp';
 import { useAuthStore } from '@/stores/authStore';
 import { TaxonomiaAdminPage } from './TaxonomiaAdminPage';
 
-vi.mock('@/hooks/useAdmin', () => ({
-  useAdminTaxonomiaArbol: vi.fn(),
-  useCreateCampo: vi.fn(),
-  useUpdateCampo: vi.fn(),
-  useDeleteCampo: vi.fn(),
-  useCreateSubcampo: vi.fn(),
-  useUpdateSubcampo: vi.fn(),
-  useDeleteSubcampo: vi.fn(),
-  useCreateMicrocampo: vi.fn(),
-  useUpdateMicrocampo: vi.fn(),
-  useDeleteMicrocampo: vi.fn(),
-}));
+vi.mock('@/hooks/useAdmin', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/useAdmin')>();
+  return {
+    ...actual,
+    useAdminTaxonomiaArbol: vi.fn(),
+    useCreateCampo: vi.fn(),
+    useUpdateCampo: vi.fn(),
+    useDeleteCampo: vi.fn(),
+    useCreateSubcampo: vi.fn(),
+    useUpdateSubcampo: vi.fn(),
+    useDeleteSubcampo: vi.fn(),
+    useCreateMicrocampo: vi.fn(),
+    useUpdateMicrocampo: vi.fn(),
+    useDeleteMicrocampo: vi.fn(),
+    useRatificarNodo: vi.fn(),
+    useTaxonomiaMedios: vi.fn(),
+    useAssignTaxonomiaMedio: vi.fn(),
+    useUpdateTaxonomiaMedio: vi.fn(),
+    useReorderTaxonomiaGaleria: vi.fn(),
+    useUnlinkTaxonomiaMedio: vi.fn(),
+    useAdminMediaList: vi.fn(),
+    useUploadAdminMedia: vi.fn(),
+    useAdminMediaTaxonomyCatalog: vi.fn(),
+    useAdminMediaSentidoSearch: vi.fn(),
+  };
+});
 
-describe('TaxonomiaAdminPage (Spec 012 v0.2.0 - Gestión Taxonómica y 409 Conflict)', () => {
+describe('TaxonomiaAdminPage (Spec 012 v0.2.0 + Spec 017 T-029)', () => {
   const mockTreeData: useAdminModule.AdminTaxonomyNode[] = [
     {
       id: 'c-1',
@@ -29,6 +43,18 @@ describe('TaxonomiaAdminPage (Spec 012 v0.2.0 - Gestión Taxonómica y 409 Confl
       espanolTermino: 'Naturaleza y Cosmos',
       posicion: 1,
       nivel: 'campo',
+      estado: 'borrador',
+      version: 2,
+      portada: {
+        vinculoId: 'v-c1',
+        medioId: 'med-c1',
+        uuid: 'uuid-c1',
+        altText: 'Portada naturaleza',
+        estado: 'ratificado',
+        focalX: 50,
+        focalY: 50,
+        thumbUrl: '/api/admin/medios/med-c1/stream?v=thumb_320',
+      },
       totalTerminos: 31,
       totalHijos: 1,
       hijos: [
@@ -61,6 +87,8 @@ describe('TaxonomiaAdminPage (Spec 012 v0.2.0 - Gestión Taxonómica y 409 Confl
   ];
 
   const mockDeleteCampo = vi.fn();
+  const mockUpdateCampo = vi.fn();
+  const mockRatificarNodo = vi.fn();
   const mockRefetch = vi.fn();
 
   beforeEach(() => {
@@ -71,7 +99,12 @@ describe('TaxonomiaAdminPage (Spec 012 v0.2.0 - Gestión Taxonómica y 409 Confl
         userId: 'u1',
         email: 'admin@namtrik.org',
         roles: ['super_admin'],
-        permissions: ['dictionary:read', 'dictionary:write', 'dictionary:delete'],
+        permissions: [
+          'dictionary:read',
+          'dictionary:write',
+          'dictionary:delete',
+          'taxonomy:ratify',
+        ],
       },
       'token-xyz',
     );
@@ -87,6 +120,49 @@ describe('TaxonomiaAdminPage (Spec 012 v0.2.0 - Gestión Taxonómica y 409 Confl
       mutateAsync: mockDeleteCampo,
       isPending: false,
     } as unknown as ReturnType<typeof useAdminModule.useDeleteCampo>);
+
+    vi.mocked(useAdminModule.useUpdateCampo).mockReturnValue({
+      mutateAsync: mockUpdateCampo,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useUpdateCampo>);
+
+    vi.mocked(useAdminModule.useRatificarNodo).mockReturnValue({
+      mutateAsync: mockRatificarNodo,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useRatificarNodo>);
+
+    vi.mocked(useAdminModule.useTaxonomiaMedios).mockReturnValue({
+      data: { portada: null, galeria: [] },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useAdminModule.useTaxonomiaMedios>);
+
+    vi.mocked(useAdminModule.useAssignTaxonomiaMedio).mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useAssignTaxonomiaMedio>);
+
+    vi.mocked(useAdminModule.useUpdateTaxonomiaMedio).mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useUpdateTaxonomiaMedio>);
+
+    vi.mocked(useAdminModule.useReorderTaxonomiaGaleria).mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useReorderTaxonomiaGaleria>);
+
+    vi.mocked(useAdminModule.useUnlinkTaxonomiaMedio).mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useUnlinkTaxonomiaMedio>);
+
+    vi.mocked(useAdminModule.useAdminMediaList).mockReturnValue({
+      data: { items: [], total: 0, limit: 24, offset: 0 },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useAdminModule.useAdminMediaList>);
   });
 
   afterEach(() => {
@@ -184,6 +260,51 @@ describe('TaxonomiaAdminPage (Spec 012 v0.2.0 - Gestión Taxonómica y 409 Confl
           espanolTermino: 'Cultura Misak',
         }),
       );
+    });
+  });
+
+  it('oculta el campo libre de URL de imagen, integra TaxonomyMediaSection al editar, ratifica nodo y gestiona 409 OCC', async () => {
+    mockRatificarNodo.mockResolvedValueOnce({ success: true });
+    mockUpdateCampo.mockRejectedValueOnce(
+      new AdminApiError(409, 'Conflicto de versión', 'VERSION_CONFLICT', {
+        serverVersion: 7,
+      }),
+    );
+
+    render(<TaxonomiaAdminPage />);
+
+    // Miniatura de portada DAM + insignia de estado borrador en árbol
+    expect(screen.getByAltText('Portada naturaleza')).toBeInTheDocument();
+    expect(screen.getByText('borrador')).toBeInTheDocument();
+
+    // Ratificar nodo desde el árbol
+    const ratifyBtn = screen.getByRole('button', { name: /ratificar c1/i });
+    await userEvent.click(ratifyBtn);
+
+    await waitFor(() => {
+      expect(mockRatificarNodo).toHaveBeenCalledWith({
+        nivel: 'campo',
+        id: 'c-1',
+        version: 2,
+      });
+    });
+
+    // Editar nodo: sin input URL de Imagen, con TaxonomyMediaSection y OCC 409
+    await userEvent.click(screen.getByRole('button', { name: /editar c1/i }));
+
+    expect(screen.queryByLabelText(/url de imagen/i)).toBeNull();
+    expect(screen.getByText(/Portada y Galería Cultural del Nodo/i)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /guardar nodo/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateCampo).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'c-1',
+          version: 2,
+        }),
+      );
+      expect(screen.getByText(/Conflicto de Edición Concurrente/i)).toBeInTheDocument();
     });
   });
 });

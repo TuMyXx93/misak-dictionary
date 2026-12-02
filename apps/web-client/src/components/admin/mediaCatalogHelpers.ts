@@ -221,7 +221,7 @@ export function toAdminLightboxMediaItem(
 ): AdminLightboxMediaItem {
   return {
     src: buildAdminMediaStreamUrl(item.id),
-    alt: item.descripcionEspanol ?? item.filename,
+    alt: item.altText ?? item.descripcionEspanol ?? item.filename,
     tipo,
     descripcionEspanol: item.descripcionEspanol,
     descripcionNamtrik: item.descripcionNamtrik,
@@ -237,4 +237,48 @@ export function toAdminLightboxMediaItem(
         }
       : {}),
   };
+}
+
+/**
+ * Normaliza la selección jerárquica de cascada UI para persistir únicamente
+ * la clave foránea del nodo taxonómico más específico elegido.
+ */
+export function resolveSingleTaxonomyFk({
+  campoSemanticoId,
+  subcampoSemanticoId,
+  microcampoId,
+}: {
+  campoSemanticoId?: string | null;
+  subcampoSemanticoId?: string | null;
+  microcampoId?: string | null;
+}): {
+  campoSemanticoId: string | null;
+  subcampoSemanticoId: string | null;
+  microcampoId: string | null;
+} {
+  const cleanMicro = microcampoId?.trim() || null;
+  if (cleanMicro) {
+    return { campoSemanticoId: null, subcampoSemanticoId: null, microcampoId: cleanMicro };
+  }
+  const cleanSubcampo = subcampoSemanticoId?.trim() || null;
+  if (cleanSubcampo) {
+    return { campoSemanticoId: null, subcampoSemanticoId: cleanSubcampo, microcampoId: null };
+  }
+  const cleanCampo = campoSemanticoId?.trim() || null;
+  return { campoSemanticoId: cleanCampo, subcampoSemanticoId: null, microcampoId: null };
+}
+
+export function getMediaUsageBadges(usos?: AdminMediaItem['usos']): string[] {
+  if (!usos) return [];
+  const badges: string[] = [];
+  if (usos.heroSlides > 0) {
+    badges.push(`Hero (${usos.heroSlides})`);
+  }
+  if (usos.taxonomiaPortadas > 0) {
+    badges.push(`Portada (${usos.taxonomiaPortadas})`);
+  }
+  if (usos.taxonomiaGalerias > 0) {
+    badges.push(`Galería (${usos.taxonomiaGalerias})`);
+  }
+  return badges;
 }

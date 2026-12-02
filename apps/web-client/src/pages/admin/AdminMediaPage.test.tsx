@@ -63,6 +63,11 @@ const mockMediaItems: AdminMediaItem[] = [
     licenciaComunitaria: 'Propiedad Colectiva Misak',
     anchoPx: 800,
     altoPx: 600,
+    usos: {
+      heroSlides: 1,
+      taxonomiaPortadas: 0,
+      taxonomiaGalerias: 3,
+    },
     createdAt: '2026-10-17T13:00:00Z',
     updatedAt: '2026-10-17T13:00:00Z',
     sentido: {
@@ -240,8 +245,10 @@ describe('AdminMediaPage', () => {
     const btnsEliminar = screen.getAllByRole('button', { name: 'Eliminar' });
     fireEvent.click(btnsEliminar[0]);
 
-    // Debe abrirse el diálogo de confirmación
+    // Debe abrirse el diálogo de confirmación indicando envío a Papelera del Sistema
     expect(screen.getByText('¿Eliminar recurso multimedia?')).toBeDefined();
+    expect(screen.getByText(/Papelera del Sistema/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Esta acción no se puede deshacer/i)).toBeNull();
     expect(screen.getAllByText('shoka_pronunciacion.mp3').length).toBeGreaterThanOrEqual(1);
 
     const btnConfirmar = screen.getByRole('button', { name: 'Sí, eliminar' });
@@ -414,5 +421,14 @@ describe('AdminMediaPage', () => {
         /no puede ratificar un medio subido o modificado por sí mismo/i,
       );
     });
+  });
+
+  it('muestra miniatura thumb_320 y badges de uso DAM (Hero/Portada/Galería)', () => {
+    render(<AdminMediaPage />);
+
+    const imgPreview = screen.getByAltText('Ilustración del traje tradicional Misak');
+    expect(imgPreview).toHaveAttribute('src', expect.stringContaining('v=thumb_320'));
+    expect(screen.getByText('Hero (1)')).toBeInTheDocument();
+    expect(screen.getByText('Galería (3)')).toBeInTheDocument();
   });
 });

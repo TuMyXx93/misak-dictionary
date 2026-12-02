@@ -404,6 +404,17 @@ export function useDeleteAbreviatura() {
 
 // ========== 1c. Gestión de Taxonomía y Jerarquías (Spec 012 / R-012, R-014) ==========
 
+export interface AdminTaxonomyPortada {
+  vinculoId: string;
+  medioId: string;
+  uuid: string;
+  altText: string;
+  estado: string;
+  focalX: number;
+  focalY: number;
+  thumbUrl: string;
+}
+
 export interface AdminTaxonomyNode {
   id: string;
   codigo: string;
@@ -417,6 +428,9 @@ export interface AdminTaxonomyNode {
   espanolAudio?: string | null;
   posicion: number;
   nivel: 'campo' | 'subcampo' | 'microcampo' | 'subnivel';
+  estado?: 'borrador' | 'ratificado' | string;
+  version?: number;
+  portada?: AdminTaxonomyPortada | null;
   totalTerminos: number;
   totalHijos: number;
   hijos?: AdminTaxonomyNode[];
@@ -458,6 +472,8 @@ export function useUpdateCampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -502,6 +518,8 @@ export function useUpdateSubcampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -546,6 +564,38 @@ export function useUpdateMicrocampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useRatificarNodo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      nivel,
+      id,
+      version,
+    }: {
+      nivel: 'campo' | 'subcampo' | 'microcampo' | 'subnivel';
+      id: string;
+      version: number;
+    }) => {
+      const apiNivel = nivel === 'subnivel' ? 'microcampo' : nivel;
+      return adminHttp<{ success: boolean; data: unknown }>(
+        `/api/admin/governance/nodos/${apiNivel}/${id}/ratificar`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ version }),
+        },
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'governance'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -1124,6 +1174,11 @@ export interface AdminMediaItem {
   consentimientoComunitario?: boolean | null;
   consentimientoVerificado?: boolean;
   version?: number;
+  usos?: {
+    heroSlides: number;
+    taxonomiaPortadas: number;
+    taxonomiaGalerias: number;
+  };
   variantes?: Array<{
     proposito: string;
     mime: string;
@@ -1691,6 +1746,223 @@ export function useUpdateAdminHomeSlot() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-slots'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+// =============================================================================
+// Spec 017 (T-029) — Gestión de Medios Culturales por Nodo Taxonómico
+// =============================================================================
+
+export interface TaxonomyMediaLinkItem {
+  id: string;
+  uuid: string;
+  medioId: string;
+  rol: 'portada' | 'galeria';
+  orden: number;
+  focalX: number;
+  focalY: number;
+  caption: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  medio: {
+    id: string;
+    uuid: string;
+    tipo: AdminMediaTipo;
+    estado: 'borrador' | 'ratificado' | string;
+    altText: string | null;
+    descripcionEspanol: string | null;
+    descripcionNamtrik: string | null;
+    hablanteAutor: string | null;
+    licenciaComunitaria: string;
+    anchoPx: number | null;
+    altoPx: number | null;
+    adminStreamUrl: string;
+    thumbUrl: string;
+  };
+}
+
+export interface TaxonomyMediaCollection {
+  portada: TaxonomyMediaLinkItem | null;
+  galeria: TaxonomyMediaLinkItem[];
+}
+
+export type TaxonomyApiNivel = 'campo' | 'subcampo' | 'microcampo';
+
+export function normalizeTaxonomyApiNivel(nivel: AdminTaxonomyNode['nivel']): TaxonomyApiNivel {
+  return nivel === 'subnivel' ? 'microcampo' : nivel;
+}
+
+export function useTaxonomiaMedios(
+  nivel: AdminTaxonomyNode['nivel'] | undefined,
+  id: string | undefined,
+  enabled = true,
+) {
+  const apiNivel = nivel ? normalizeTaxonomyApiNivel(nivel) : undefined;
+  return useQuery({
+    queryKey: ['admin', 'taxonomia', 'medios', apiNivel, id],
+    enabled: enabled && Boolean(apiNivel && id),
+    queryFn: async () => {
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios`,
+      );
+      return res.data;
+    },
+  });
+}
+
+export function useAssignTaxonomiaMedio() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      nivel,
+      id,
+      medioId,
+      rol,
+      focalX,
+      focalY,
+      caption,
+      orden,
+      nodeVersion,
+    }: {
+      nivel: AdminTaxonomyNode['nivel'];
+      id: string;
+      medioId: string;
+      rol: 'portada' | 'galeria';
+      focalX?: number;
+      focalY?: number;
+      caption?: string | null;
+      orden?: number;
+      nodeVersion?: number;
+    }) => {
+      const apiNivel = normalizeTaxonomyApiNivel(nivel);
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            medioId,
+            rol,
+            focalX,
+            focalY,
+            caption,
+            orden,
+            nodeVersion,
+          }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useUpdateTaxonomiaMedio() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      nivel,
+      id,
+      vinculoId,
+      rol,
+      focalX,
+      focalY,
+      caption,
+      version,
+    }: {
+      nivel: AdminTaxonomyNode['nivel'];
+      id: string;
+      vinculoId: string;
+      rol?: 'portada' | 'galeria';
+      focalX?: number;
+      focalY?: number;
+      caption?: string | null;
+      version: number;
+    }) => {
+      const apiNivel = normalizeTaxonomyApiNivel(nivel);
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios/${vinculoId}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ rol, focalX, focalY, caption, version }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useReorderTaxonomiaGaleria() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      nivel,
+      id,
+      items,
+    }: {
+      nivel: AdminTaxonomyNode['nivel'];
+      id: string;
+      items: Array<{ id: string; orden: number; version: number }>;
+    }) => {
+      const apiNivel = normalizeTaxonomyApiNivel(nivel);
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios/reordenar`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ items }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useUnlinkTaxonomiaMedio() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      nivel,
+      id,
+      vinculoId,
+      version,
+    }: {
+      nivel: AdminTaxonomyNode['nivel'];
+      id: string;
+      vinculoId: string;
+      version?: number;
+    }) => {
+      const apiNivel = normalizeTaxonomyApiNivel(nivel);
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios/${vinculoId}`,
+        {
+          method: 'DELETE',
+          body: JSON.stringify(version !== undefined ? { version } : {}),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });

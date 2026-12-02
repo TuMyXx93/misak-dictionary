@@ -17,6 +17,7 @@ import {
   formatMediaBytes,
   formatMediaDuration,
   formatMediaVinculacionSummary,
+  getMediaUsageBadges,
   getPropositoLabel,
   toAdminLightboxMediaItem,
 } from '@/components/admin/mediaCatalogHelpers';
@@ -47,6 +48,17 @@ import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/util
 
 function renderMediaVinculacion(item: AdminMediaItem) {
   const summary = formatMediaVinculacionSummary(item);
+  const usageBadges = getMediaUsageBadges(item.usos);
+  const usageList = usageBadges.length > 0 && (
+    <div className="flex flex-wrap gap-1 mt-1">
+      {usageBadges.map((badge) => (
+        <AdminBadge key={badge} tone="primary">
+          {badge}
+        </AdminBadge>
+      ))}
+    </div>
+  );
+
   if (summary.primary !== 'Sin vincular') {
     return (
       <div>
@@ -63,23 +75,52 @@ function renderMediaVinculacion(item: AdminMediaItem) {
             {summary.taxonomyPath}
           </p>
         )}
+        {usageList}
       </div>
     );
   }
   if (item.microcampoId) {
-    return <AdminBadge tone="neutral">Microcampo #{item.microcampoId}</AdminBadge>;
+    return (
+      <div>
+        <AdminBadge tone="neutral">Microcampo #{item.microcampoId}</AdminBadge>
+        {usageList}
+      </div>
+    );
   }
   if (item.subcampoSemanticoId) {
-    return <AdminBadge tone="neutral">Subcampo #{item.subcampoSemanticoId}</AdminBadge>;
+    return (
+      <div>
+        <AdminBadge tone="neutral">Subcampo #{item.subcampoSemanticoId}</AdminBadge>
+        {usageList}
+      </div>
+    );
   }
   if (item.campoSemanticoId) {
-    return <AdminBadge tone="neutral">Campo #{item.campoSemanticoId}</AdminBadge>;
+    return (
+      <div>
+        <AdminBadge tone="neutral">Campo #{item.campoSemanticoId}</AdminBadge>
+        {usageList}
+      </div>
+    );
   }
   if (item.sentidoId) {
-    return <AdminBadge tone="neutral">Sentido #{item.sentidoId}</AdminBadge>;
+    return (
+      <div>
+        <AdminBadge tone="neutral">Sentido #{item.sentidoId}</AdminBadge>
+        {usageList}
+      </div>
+    );
   }
   if (item.formaId) {
-    return <AdminBadge tone="neutral">Forma #{item.formaId}</AdminBadge>;
+    return (
+      <div>
+        <AdminBadge tone="neutral">Forma #{item.formaId}</AdminBadge>
+        {usageList}
+      </div>
+    );
+  }
+  if (usageList) {
+    return <div>{usageList}</div>;
   }
   return <span className="text-xs text-[var(--admin-text-muted)] italic">Sin vincular</span>;
 }
@@ -391,8 +432,9 @@ export function AdminMediaPage() {
                             className="w-14 h-14 rounded-xl overflow-hidden border border-[var(--admin-control-border)] shrink-0 hover:scale-105 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0055AA] cursor-pointer"
                           >
                             <LazyImage
-                              src={buildAdminMediaStreamUrl(item.id)}
-                              alt={item.descripcionEspanol ?? item.filename}
+                              src={buildAdminMediaStreamUrl(item.id, { variant: 'thumb_320' })}
+                              alt={item.altText ?? item.descripcionEspanol ?? item.filename}
+                              priority
                               className="w-full h-full object-cover"
                             />
                           </button>
@@ -591,11 +633,11 @@ export function AdminMediaPage() {
         }
       >
         <p className="text-sm text-[var(--admin-text-secondary)]">
-          Se eliminará el recurso{' '}
+          Se enviará el recurso{' '}
           <span className="font-mono font-semibold text-[var(--admin-text)]">
             {confirmDeleteMedia?.filename}
-          </span>
-          . Esta acción no se puede deshacer.
+          </span>{' '}
+          a la Papelera del Sistema, donde podrá restaurarse o purgarse posteriormente.
         </p>
       </AdminDialog>
     </div>

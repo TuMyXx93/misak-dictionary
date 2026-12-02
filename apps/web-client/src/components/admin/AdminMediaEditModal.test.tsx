@@ -3,13 +3,18 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminMediaItem } from '@/hooks/useAdmin';
 import * as useAdminModule from '@/hooks/useAdmin';
+import { AdminApiError } from '@/services/adminHttp';
 import { AdminMediaEditModal } from './AdminMediaEditModal';
 
-vi.mock('@/hooks/useAdmin', () => ({
-  useUpdateAdminMediaMetadata: vi.fn(),
-  useAdminMediaTaxonomyCatalog: vi.fn(),
-  useAdminMediaSentidoSearch: vi.fn(),
-}));
+vi.mock('@/hooks/useAdmin', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/useAdmin')>();
+  return {
+    ...actual,
+    useUpdateAdminMediaMetadata: vi.fn(),
+    useAdminMediaTaxonomyCatalog: vi.fn(),
+    useAdminMediaSentidoSearch: vi.fn(),
+  };
+});
 
 describe('AdminMediaEditModal (Spec 014 R-004, R-010)', () => {
   const mockUpdateMutateAsync = vi.fn();
@@ -140,6 +145,52 @@ describe('AdminMediaEditModal (Spec 014 R-004, R-010)', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('No se pudo actualizar metadatos');
+    });
+  });
+
+  it('envía altText, consentimiento y abre ConflictoVersionDialog cuando recibe 409 OCC', async () => {
+    mockUpdateMutateAsync.mockRejectedValueOnce(
+      new AdminApiError(409, 'Version conflict', 'VERSION_CONFLICT', {
+        serverVersion: 4,
+      }),
+    );
+
+    render(
+      <AdminMediaEditModal
+        isOpen
+        onClose={mockOnClose}
+        media={{
+          ...ratifiedAudioMedia,
+          tipo: 'imagen',
+          estado: 'borrador',
+          altText: 'Foto ancestral',
+          consentimientoComunitario: true,
+          version: 2,
+          sentidoId: 's-1',
+        }}
+      />,
+    );
+
+    const altInput = screen.getByLabelText(/Texto alternativo descriptivo/i);
+    expect((altInput as HTMLInputElement).value).toBe('Foto ancestral');
+
+    const consentCheckbox = screen.getByLabelText(/Consentimiento comunitario/i);
+    expect(consentCheckbox).toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', { name: /guardar cambios/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'med-edit-1',
+          data: expect.objectContaining({
+            altText: 'Foto ancestral',
+            consentimientoComunitario: true,
+            version: 2,
+          }),
+        }),
+      );
+      expect(screen.getByText(/Conflicto de Edición Concurrente/i)).toBeInTheDocument();
     });
   });
 });

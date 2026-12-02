@@ -16,6 +16,7 @@ import {
   AdminSelect,
 } from '@/components/admin/ui';
 import { AudioPlayButton } from '@/components/ui/AudioPlayButton';
+import { LazyImage } from '@/components/ui/LazyImage';
 import {
   type AdminMediaItem,
   type AdminMediaTipo,
@@ -23,8 +24,12 @@ import {
   useUpdateAdminMediaMetadata,
 } from '@/hooks/useAdmin';
 import { useDebounce } from '@/hooks/useDebounce';
-import { buildAdminMediaStreamUrl } from '@/utils/mediaUrl';
-import { formatMediaVinculacionSummary, getPropositoLabel } from './mediaCatalogHelpers';
+import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
+import {
+  formatMediaVinculacionSummary,
+  getMediaUsageBadges,
+  getPropositoLabel,
+} from './mediaCatalogHelpers';
 
 export interface AdminMediaLinkExistingModalProps {
   isOpen: boolean;
@@ -190,7 +195,9 @@ export const AdminMediaLinkExistingModal = ({
             items.map((item) => {
               const alreadyLinked =
                 existingMediaIds.includes(item.id) || item.sentidoId === sentidoId;
+              const willReassignSentido = Boolean(item.sentidoId && item.sentidoId !== sentidoId);
               const vinculacion = formatMediaVinculacionSummary(item);
+              const usageBadges = getMediaUsageBadges(item.usos);
 
               return (
                 <div
@@ -204,9 +211,36 @@ export const AdminMediaLinkExistingModal = ({
                         audioUrl={buildAdminMediaStreamUrl(item.id)}
                         lema={item.originalName ?? item.filename}
                       />
+                    ) : item.tipo === 'imagen' ? (
+                      <div className="w-12 h-12 rounded-lg overflow-hidden border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] shrink-0">
+                        <LazyImage
+                          src={buildAdminMediaStreamUrl(item.id, { variant: 'thumb_320' })}
+                          alt={
+                            item.altText ??
+                            item.descripcionEspanol ??
+                            item.originalName ??
+                            item.filename
+                          }
+                          priority
+                          className="w-full h-full"
+                          imgClassName="w-full h-full object-cover"
+                          fit="cover"
+                        />
+                      </div>
                     ) : (
-                      <div className="w-10 h-10 rounded-lg border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] flex items-center justify-center shrink-0 text-[10px] font-bold uppercase text-[var(--admin-text-secondary)]">
-                        {item.tipo}
+                      <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-[var(--admin-border)] bg-black/80 flex items-center justify-center shrink-0 text-[10px] font-bold uppercase text-white">
+                        {item.posterUuid && (
+                          <LazyImage
+                            src={buildAdminMediaStreamUrlByUuid(item.posterUuid, {
+                              variant: 'thumb_320',
+                            })}
+                            alt=""
+                            aria-hidden="true"
+                            className="absolute inset-0 w-full h-full"
+                            imgClassName="w-full h-full object-cover opacity-70"
+                          />
+                        )}
+                        <span className="relative z-10">{item.tipo}</span>
                       </div>
                     )}
 
@@ -224,7 +258,17 @@ export const AdminMediaLinkExistingModal = ({
                         <span className="text-xs text-[var(--admin-text-muted)]">
                           · {vinculacion.primary}
                         </span>
+                        {usageBadges.map((badge) => (
+                          <AdminBadge key={badge} tone="primary">
+                            {badge}
+                          </AdminBadge>
+                        ))}
                       </div>
+                      {willReassignSentido && (
+                        <p className="mt-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                          ⚠️ Reasignará desde {item.sentido?.codigo ?? `Sentido #${item.sentidoId}`}
+                        </p>
+                      )}
                     </div>
                   </div>
 

@@ -26,6 +26,23 @@ vi.mock('@/services/dictionaryApi', async () => {
   return {
     ...actual,
     fetchSemanticFields: vi.fn(mockOk.fetchSemanticFields),
+    fetchSemanticFieldsSummary: vi.fn(async () => {
+      const fields = await mockOk.fetchSemanticFields();
+      return fields.map((f, index) => ({
+        id: f.id,
+        codigo: f.codigo,
+        slug: f.slug,
+        namtrikTermino: f.namtrikTermino,
+        espanolTermino: f.espanolTermino,
+        namtrikDescripcion: f.namtrikDescripcion,
+        espanolDescripcion: f.espanolDescripcion,
+        imagen: f.imagen ?? null,
+        posicion: index + 1,
+        estado: 'ratificado',
+        _count: { subcampos: f.subcampos?.length ?? 0 },
+        portada: null,
+      }));
+    }),
     fetchSemanticFieldBySlug: vi.fn(mockOk.fetchSemanticFieldBySlug),
     fetchHomeSlots: vi.fn(mockOk.fetchHomeSlots),
     fetchSearch: vi.fn(mockOk.fetchSearch),

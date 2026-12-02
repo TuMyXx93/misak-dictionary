@@ -8,6 +8,8 @@
 
 import { useState } from 'react';
 import { CampoNamtrik } from '@/components/admin/CampoNamtrik';
+import { ConflictoVersionDialog } from '@/components/admin/ConflictoVersionDialog';
+import { TaxonomyMediaSection } from '@/components/admin/TaxonomyMediaSection';
 import {
   AdminButton,
   AdminDialog,
@@ -17,8 +19,10 @@ import {
   AdminSurface,
   AdminTextarea,
 } from '@/components/admin/ui';
+import { LazyImage } from '@/components/ui/LazyImage';
 import {
   type AdminTaxonomyNode,
+  extractVersionConflict,
   useAdminTaxonomiaArbol,
   useCreateCampo,
   useCreateMicrocampo,
@@ -26,18 +30,22 @@ import {
   useDeleteCampo,
   useDeleteMicrocampo,
   useDeleteSubcampo,
+  useRatificarNodo,
   useUpdateCampo,
   useUpdateMicrocampo,
   useUpdateSubcampo,
+  type VersionConflictDetails,
 } from '@/hooks/useAdmin';
 import { AdminApiError } from '@/services/adminHttp';
 import { PERMISSIONS } from '@/shared/permissions';
 import { useAuthStore } from '@/stores/authStore';
+import { resolveApiAssetUrl } from '@/utils/mediaUrl';
 
 export function TaxonomiaAdminPage() {
   const { hasPermission } = useAuthStore();
   const canWrite = hasPermission(PERMISSIONS.DICCIONARIO_ESCRIBIR);
   const canDelete = hasPermission(PERMISSIONS.DICCIONARIO_BORRAR);
+  const canRatify = hasPermission(PERMISSIONS.TAXONOMIA_RATIFICAR);
 
   const { data: tree, isLoading, isError, error, refetch } = useAdminTaxonomiaArbol();
 
@@ -52,8 +60,18 @@ export function TaxonomiaAdminPage() {
   const createMicrocampoMutation = useCreateMicrocampo();
   const updateMicrocampoMutation = useUpdateMicrocampo();
   const deleteMicrocampoMutation = useDeleteMicrocampo();
+  const ratificarNodoMutation = useRatificarNodo();
 
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
+  const [feedbackMessage, setFeedbackMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [conflictState, setConflictState] = useState<{
+    entityLabel: string;
+    details: VersionConflictDetails;
+    retryWithVersion: (nextVersion: number) => Promise<void>;
+  } | null>(null);
 
   const toggleNode = (nodeId: string) => {
     setExpandedNodes((prev) => {
@@ -85,7 +103,6 @@ export function TaxonomiaAdminPage() {
   const [formEspanolTermino, setFormEspanolTermino] = useState('');
   const [formNamtrikDescripcion, setFormNamtrikDescripcion] = useState('');
   const [formEspanolDescripcion, setFormEspanolDescripcion] = useState('');
-  const [formImagen, setFormImagen] = useState('');
   const [formNamtrikAudio, setFormNamtrikAudio] = useState('');
   const [formEspanolAudio, setFormEspanolAudio] = useState('');
   const [formPosicion, setFormPosicion] = useState(0);
@@ -109,7 +126,6 @@ export function TaxonomiaAdminPage() {
     setFormEspanolTermino('');
     setFormNamtrikDescripcion('');
     setFormEspanolDescripcion('');
-    setFormImagen('');
     setFormNamtrikAudio('');
     setFormEspanolAudio('');
     setFormPosicion(0);
@@ -127,7 +143,6 @@ export function TaxonomiaAdminPage() {
     setFormEspanolTermino(node.espanolTermino);
     setFormNamtrikDescripcion(node.namtrikDescripcion ?? '');
     setFormEspanolDescripcion(node.espanolDescripcion ?? '');
-    setFormImagen(node.imagen ?? '');
     setFormNamtrikAudio(node.namtrikAudio ?? '');
     setFormEspanolAudio(node.espanolAudio ?? '');
     setFormPosicion(node.posicion);
@@ -140,8 +155,24 @@ export function TaxonomiaAdminPage() {
     setFormError(null);
   };
 
+  const buildUpdateMutationCall = (
+    node: AdminTaxonomyNode,
+    payload: Record<string, unknown>,
+    versionOverride?: number,
+  ) => {
+    const version = versionOverride ?? node.version ?? 1;
+    if (node.nivel === 'campo') {
+      return updateCampoMutation.mutateAsync({ id: node.id, ...payload, version });
+    }
+    if (node.nivel === 'subcampo') {
+      return updateSubcampoMutation.mutateAsync({ id: node.id, ...payload, version });
+    }
+    return updateMicrocampoMutation.mutateAsync({ id: node.id, ...payload, version });
+  };
+
   const handleSaveNode = async () => {
     setFormError(null);
+    setFeedbackMessage(null);
     if (!formEspanolTermino.trim()) {
       setFormError('El término en castellano es obligatorio.');
       return;
@@ -151,21 +182,20 @@ export function TaxonomiaAdminPage() {
       return;
     }
 
+    const payload: Record<string, unknown> = {
+      codigo: formCodigo.trim(),
+      slug: formSlug.trim(),
+      namtrikTermino: formNamtrikTermino.trim() || null,
+      espanolTermino: formEspanolTermino.trim(),
+      namtrikDescripcion: formNamtrikDescripcion.trim() || null,
+      espanolDescripcion: formEspanolDescripcion.trim() || null,
+      namtrikAudio: formNamtrikAudio.trim() || null,
+      espanolAudio: formEspanolAudio.trim() || null,
+      posicion: Number(formPosicion) || 0,
+    };
+
     setIsSubmitting(true);
     try {
-      const payload: Record<string, unknown> = {
-        codigo: formCodigo.trim(),
-        slug: formSlug.trim(),
-        namtrikTermino: formNamtrikTermino.trim() || null,
-        espanolTermino: formEspanolTermino.trim(),
-        namtrikDescripcion: formNamtrikDescripcion.trim() || null,
-        espanolDescripcion: formEspanolDescripcion.trim() || null,
-        imagen: formImagen.trim() || null,
-        namtrikAudio: formNamtrikAudio.trim() || null,
-        espanolAudio: formEspanolAudio.trim() || null,
-        posicion: Number(formPosicion) || 0,
-      };
-
       if (modalMode === 'create') {
         if (modalLevel === 'campo') {
           await createCampoMutation.mutateAsync(payload);
@@ -187,21 +217,67 @@ export function TaxonomiaAdminPage() {
           });
         }
       } else if (modalMode === 'edit' && editingNode) {
-        if (editingNode.nivel === 'campo') {
-          await updateCampoMutation.mutateAsync({ id: editingNode.id, ...payload });
-        } else if (editingNode.nivel === 'subcampo') {
-          await updateSubcampoMutation.mutateAsync({ id: editingNode.id, ...payload });
-        } else {
-          await updateMicrocampoMutation.mutateAsync({ id: editingNode.id, ...payload });
-        }
+        await buildUpdateMutationCall(editingNode, payload);
       }
 
       closeModal();
-      refetch();
+      void refetch();
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Error al guardar el nodo.');
+      const conflict = modalMode === 'edit' ? extractVersionConflict(err) : null;
+      if (conflict && editingNode) {
+        const currentNode = editingNode;
+        setConflictState({
+          entityLabel: 'este nodo taxonómico',
+          details: conflict,
+          retryWithVersion: async (nextVersion) => {
+            await buildUpdateMutationCall(currentNode, payload, nextVersion);
+            closeModal();
+            void refetch();
+            setFeedbackMessage({
+              type: 'success',
+              text: `Nodo ${currentNode.codigo} actualizado tras resolver conflicto.`,
+            });
+          },
+        });
+      } else {
+        setFormError(err instanceof Error ? err.message : 'Error al guardar el nodo.');
+      }
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleRatifyNode = async (node: AdminTaxonomyNode) => {
+    setFeedbackMessage(null);
+    const executeRatify = async (versionToSend: number) => {
+      await ratificarNodoMutation.mutateAsync({
+        nivel: node.nivel,
+        id: node.id,
+        version: versionToSend,
+      });
+      setFeedbackMessage({
+        type: 'success',
+        text: `Nodo ${node.codigo} ratificado exitosamente.`,
+      });
+      void refetch();
+    };
+
+    try {
+      await executeRatify(node.version ?? 1);
+    } catch (err: unknown) {
+      const conflict = extractVersionConflict(err);
+      if (conflict) {
+        setConflictState({
+          entityLabel: `el nodo ${node.codigo}`,
+          details: conflict,
+          retryWithVersion: executeRatify,
+        });
+        return;
+      }
+      setFeedbackMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Error al ratificar el nodo taxonómico.',
+      });
     }
   };
 
@@ -303,32 +379,58 @@ export function TaxonomiaAdminPage() {
               <span className="w-6 shrink-0" />
             )}
 
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                {renderBadgeForLevel(node.nivel)}
-                <span className="text-xs font-mono font-bold text-[var(--admin-text-muted)]">
-                  {node.codigo}
-                </span>
-                <span className="text-sm font-bold text-[var(--admin-text)]" lang="gum">
-                  {node.namtrikTermino}
-                </span>
-                <span className="text-xs text-[var(--admin-text-secondary)]">
-                  — {node.espanolTermino}
-                </span>
-              </div>
+            <div className="flex items-start gap-3 min-w-0">
+              {node.portada?.thumbUrl && (
+                <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-[var(--admin-border)] bg-[var(--admin-surface-muted)]">
+                  <LazyImage
+                    src={resolveApiAssetUrl(node.portada.thumbUrl)}
+                    alt={node.portada.altText || `Portada de ${node.espanolTermino}`}
+                    className="w-full h-full"
+                    imgClassName="w-full h-full object-cover"
+                    objectPosition={`${node.portada.focalX}% ${node.portada.focalY}%`}
+                    fit="cover"
+                  />
+                </div>
+              )}
 
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--admin-text-muted)]">
-                <span className="inline-flex items-center gap-1 font-medium text-emerald-800 dark:text-emerald-300">
-                  📖 {node.totalTerminos} términos
-                </span>
-                {node.totalHijos > 0 && (
-                  <span>
-                    • 🗂️ {node.totalHijos} {node.nivel === 'campo' ? 'subcampos' : 'microcampos'}
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {renderBadgeForLevel(node.nivel)}
+                  {node.estado && (
+                    <span
+                      className={`px-2 py-0.5 text-[10px] font-bold rounded-md uppercase border ${
+                        node.estado === 'ratificado'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                          : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30'
+                      }`}
+                    >
+                      {node.estado}
+                    </span>
+                  )}
+                  <span className="text-xs font-mono font-bold text-[var(--admin-text-muted)]">
+                    {node.codigo}
                   </span>
-                )}
-                {node.slug && <span>• slug: /{node.slug}</span>}
-                {node.imagen && <span>• 🖼️ imagen</span>}
-                {node.namtrikAudio && <span>• 🔊 audio</span>}
+                  <span className="text-sm font-bold text-[var(--admin-text)]" lang="gum">
+                    {node.namtrikTermino}
+                  </span>
+                  <span className="text-xs text-[var(--admin-text-secondary)]">
+                    — {node.espanolTermino}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--admin-text-muted)]">
+                  <span className="inline-flex items-center gap-1 font-medium text-emerald-800 dark:text-emerald-300">
+                    📖 {node.totalTerminos} términos
+                  </span>
+                  {node.totalHijos > 0 && (
+                    <span>
+                      • 🗂️ {node.totalHijos} {node.nivel === 'campo' ? 'subcampos' : 'microcampos'}
+                    </span>
+                  )}
+                  {node.slug && <span>• slug: /{node.slug}</span>}
+                  {node.portada && <span>• 🖼️ portada DAM</span>}
+                  {node.namtrikAudio && <span>• 🔊 audio</span>}
+                </div>
               </div>
             </div>
           </div>
@@ -375,6 +477,18 @@ export function TaxonomiaAdminPage() {
                   Editar
                 </AdminButton>
               </>
+            )}
+
+            {canRatify && node.estado && node.estado !== 'ratificado' && (
+              <AdminButton
+                variant="primary"
+                size="sm"
+                disabled={ratificarNodoMutation.isPending}
+                onClick={() => handleRatifyNode(node)}
+                aria-label={`Ratificar ${node.codigo}`}
+              >
+                Ratificar
+              </AdminButton>
             )}
 
             {canDelete && (
@@ -429,6 +543,19 @@ export function TaxonomiaAdminPage() {
           elementos hijos y términos subordinados.
         </p>
       </AdminSurface>
+
+      {feedbackMessage && (
+        <div
+          role="alert"
+          className={`p-4 rounded-2xl text-sm font-medium border ${
+            feedbackMessage.type === 'success'
+              ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-600/35'
+              : 'bg-red-500/15 text-red-800 dark:text-red-300 border-red-600/35'
+          }`}
+        >
+          {feedbackMessage.text}
+        </div>
+      )}
 
       {/* Estado de carga / error */}
       {isLoading && (
@@ -598,18 +725,7 @@ export function TaxonomiaAdminPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <AdminFieldLabel htmlFor="form-nodo-imagen">URL de Imagen</AdminFieldLabel>
-              <AdminInput
-                id="form-nodo-imagen"
-                type="text"
-                value={formImagen}
-                onChange={(e) => setFormImagen(e.target.value)}
-                placeholder="https://... o /media/..."
-              />
-            </div>
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <AdminFieldLabel htmlFor="form-nodo-audio-namtrik">Audio Namtrik</AdminFieldLabel>
               <AdminInput
@@ -631,6 +747,16 @@ export function TaxonomiaAdminPage() {
               />
             </div>
           </div>
+
+          {modalMode === 'edit' && editingNode && (
+            <TaxonomyMediaSection
+              nivel={editingNode.nivel}
+              nodoId={editingNode.id}
+              nodoLabel={`${editingNode.codigo} — ${editingNode.espanolTermino}`}
+              nodeVersion={editingNode.version}
+              canWrite={canWrite}
+            />
+          )}
         </div>
       </AdminDialog>
 
@@ -679,6 +805,32 @@ export function TaxonomiaAdminPage() {
           )}
         </div>
       </AdminDialog>
+
+      <ConflictoVersionDialog
+        isOpen={Boolean(conflictState)}
+        entityLabel={conflictState?.entityLabel ?? 'este nodo taxonómico'}
+        serverVersion={conflictState?.details.serverVersion}
+        serverData={conflictState?.details.serverData}
+        onCancel={() => setConflictState(null)}
+        onReloadServer={() => {
+          setConflictState(null);
+          closeModal();
+          void refetch();
+        }}
+        onOverwrite={async () => {
+          if (!conflictState) return;
+          const nextVer = conflictState.details.serverVersion;
+          const retry = conflictState.retryWithVersion;
+          setConflictState(null);
+          try {
+            await retry(nextVer);
+          } catch (err: unknown) {
+            setFormError(
+              err instanceof Error ? err.message : 'Error al sobrescribir el nodo taxonómico.',
+            );
+          }
+        }}
+      />
     </div>
   );
 }
