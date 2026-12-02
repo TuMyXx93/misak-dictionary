@@ -18,7 +18,7 @@ Aplicación web progresiva (**PWA**) del **Diccionario Misak** (`Wamtɵrmarɵpik
 | **Enrutamiento & Estado** | React Router `7.13` · TanStack Query `5.90` · Zustand `5.0` | `createBrowserRouter` con `route.lazy`, `<ScrollRestoration />`, `HydrateFallback` y protección RBAC; caché declarativa de servidor y store de sesión JWT exclusivamente en memoria |
 | **Formularios & Esquemas** | React Hook Form `7.71` · `@hookform/resolvers` · Zod `4.3` | Validación tipada en formularios editoriales de sentidos, formas Namtrik, medios y usuarios |
 | **PWA & Offline** | `vite-plugin-pwa` `1.2` · Workbox `7.4` | Manifiesto instalable en español, precache con `webp`, Service Worker `CacheFirst` para tipografías y streaming público `/api/media/*/stream` (bloqueando `no-store`/`private` vía `cacheWillUpdate` y excluyendo `/api/admin/*`, chunks `admin*` y `stats.html`) |
-| **Testing** | Vitest `4.1` · Testing Library · `jsdom` `28.1` | `703` pruebas automatizadas distribuidas en `97` suites (componentes, hooks, stores, rutas y accesibilidad) |
+| **Testing** | Vitest `4.1` · Testing Library · `jsdom` `28.1` | `710` pruebas automatizadas distribuidas en `100` suites (componentes, hooks, stores, rutas y accesibilidad) |
 
 ---
 

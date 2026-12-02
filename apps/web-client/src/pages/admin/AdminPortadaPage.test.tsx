@@ -118,6 +118,8 @@ const mockSlotsResponse = {
 };
 
 const mockReorderMutate = vi.fn();
+const mockRatifySlideMutate = vi.fn();
+const mockDeleteSlideMutate = vi.fn();
 const mockUpdateConfigMutate = vi.fn();
 const mockUpdateSlotMutate = vi.fn();
 const mockUseAdminMediaList = vi.fn();
@@ -141,8 +143,8 @@ vi.mock('@/hooks/useAdmin', async (importOriginal) => {
     useAdminMediaList: (...args: unknown[]) => mockUseAdminMediaList(...args),
     useCreateHeroSlide: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useUpdateHeroSlide: () => ({ mutateAsync: vi.fn(), isPending: false }),
-    useRatifyHeroSlide: () => ({ mutateAsync: vi.fn(), isPending: false }),
-    useDeleteHeroSlide: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useRatifyHeroSlide: () => ({ mutateAsync: mockRatifySlideMutate, isPending: false }),
+    useDeleteHeroSlide: () => ({ mutateAsync: mockDeleteSlideMutate, isPending: false }),
     useReorderHeroSlides: () => ({
       mutateAsync: mockReorderMutate,
       isPending: false,
@@ -178,6 +180,8 @@ describe('AdminPortadaPage', () => {
       isLoading: false,
     });
     mockReorderMutate.mockResolvedValue(mockSlides);
+    mockRatifySlideMutate.mockResolvedValue({ ...mockSlides[0], estado: 'ratificado', version: 2 });
+    mockDeleteSlideMutate.mockResolvedValue(undefined);
     mockUpdateConfigMutate.mockResolvedValue({ ...mockConfigResponse, version: 3 });
     mockUpdateSlotMutate.mockResolvedValue({ ...mockSlotsResponse.slots[0], version: 2 });
   });
@@ -413,5 +417,43 @@ describe('AdminPortadaPage', () => {
       expect.objectContaining({ enabled: true }),
     );
     expect(screen.getByRole('button', { name: 'Ya en el Hero' })).toBeDisabled();
+  });
+
+  it('permite ratificar y eliminar slides desde AdminPortadaPage y editar todos los toggles de HeroConfigForm', async () => {
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ratificar' }));
+    await waitFor(() => {
+      expect(mockRatifySlideMutate).toHaveBeenCalledWith({ id: '10', version: 1 });
+    });
+
+    const deleteButtons = screen.getAllByRole('button', { name: 'Eliminar' });
+    fireEvent.click(deleteButtons[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
+    await waitFor(() => {
+      expect(mockDeleteSlideMutate).toHaveBeenCalledWith({ id: '10', version: 1 });
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Presentación y ritmo' }));
+    fireEvent.change(screen.getByLabelText(/Duración de transición/i), {
+      target: { value: '900' },
+    });
+    fireEvent.change(screen.getByLabelText(/Estilo de transición/i), {
+      target: { value: 'subtle-zoom' },
+    });
+    fireEvent.click(screen.getByLabelText(/Activar rotación automática/i));
+    fireEvent.click(screen.getByLabelText(/Mostrar etiqueta discreta/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+
+    await waitFor(() => {
+      expect(mockUpdateConfigMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          transitionDurationMs: 900,
+          transitionStyle: 'subtle-zoom',
+          autoRotateEnabled: false,
+          showCreditsChip: true,
+        }),
+      );
+    });
   });
 });

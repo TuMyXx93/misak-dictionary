@@ -120,5 +120,39 @@ describe('useHeroRuntimeState', () => {
     expect(result.current.canPreloadNext).toBe(false);
     expect(result.current.isImageRotationPaused).toBe(true);
     expect(result.current.isHeadingRotationPaused).toBe(true);
+    expect(result.current.pauseReason).toBe('reduced-motion');
+  });
+
+  it('en saveData inicia pausado pero permite reanudar manualmente y expone auto-disabled si autoRotateEnabled=false', () => {
+    Object.defineProperty(navigator, 'connection', {
+      configurable: true,
+      value: { saveData: true },
+    });
+
+    const ref = { current: document.createElement('section') };
+    const { result, rerender } = renderHook(
+      ({ autoRotateEnabled }: { autoRotateEnabled: boolean }) =>
+        useHeroRuntimeState({
+          sectionRef: ref,
+          slideCount: 3,
+          autoRotateEnabled,
+          pauseOnHoverOrFocus: false,
+        }),
+      { initialProps: { autoRotateEnabled: true } },
+    );
+
+    expect(result.current.pauseReason).toBe('save-data');
+    expect(result.current.isPausedForControl).toBe(true);
+    expect(result.current.isImageRotationPaused).toBe(true);
+
+    act(() => {
+      result.current.toggleUserPaused();
+    });
+    expect(result.current.pauseReason).toBeNull();
+    expect(result.current.isImageRotationPaused).toBe(false);
+
+    rerender({ autoRotateEnabled: false });
+    expect(result.current.pauseReason).toBe('auto-disabled');
+    expect(result.current.isImageRotationPaused).toBe(true);
   });
 });
