@@ -77,22 +77,33 @@ describe('SymbolFlipCard — Tarjeta Interactiva con Volteo 3D (Spec 009 Enmiend
     expect(screen.getByText(/El Escudo es el Nuisuik/i)).toBeInTheDocument();
   });
 
-  it('cierra la tarjeta y regresa a la imagen al presionar Escape o el botón de cierre', () => {
-    render(<SymbolFlipCard item={MOCK_BANDERA_ITEM} index={0} />);
+  it('cierra la tarjeta con Escape o botón de cierre y restaura foco al botón frontal sin anidar interactivos', () => {
+    const { container } = render(<SymbolFlipCard item={MOCK_BANDERA_ITEM} index={0} />);
+
+    // Sin anidamiento inválido: ningún <article role="button"> ni <button> dentro de <button>
+    expect(container.querySelector('article[role="button"]')).toBeNull();
+    expect(container.querySelector('button button')).toBeNull();
 
     const card = screen.getByRole('button', { name: /Bandera del pueblo Misak/i });
+    card.focus();
     fireEvent.click(card);
     expect(card).toHaveAttribute('aria-expanded', 'true');
 
-    // Cerrar con Escape
-    fireEvent.keyDown(card, { key: 'Escape' });
-    expect(card).toHaveAttribute('aria-expanded', 'false');
-
-    // Volver a abrir y cerrar con el botón de la X
-    fireEvent.click(card);
     const closeBtn = screen.getByLabelText('Volver al emblema');
+    expect(closeBtn).toHaveFocus();
+    expect(closeBtn.className).toContain('min-h-[48px]');
+
+    // Cerrar con Escape restaura foco al botón frontal
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(card).toHaveAttribute('aria-expanded', 'false');
+    expect(card).toHaveFocus();
+
+    // Volver a abrir y cerrar con el botón de la X restaura foco al botón frontal
+    fireEvent.click(card);
+    expect(closeBtn).toHaveFocus();
     fireEvent.click(closeBtn);
     expect(card).toHaveAttribute('aria-expanded', 'false');
+    expect(card).toHaveFocus();
   });
 
   it('la tarjeta del Logo sin details permanece estática y no tiene botón de volteo (R-020)', () => {

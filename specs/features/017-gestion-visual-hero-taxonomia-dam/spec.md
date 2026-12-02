@@ -1,7 +1,7 @@
 ---
 id: 017-gestion-visual-hero-taxonomia-dam
 version: 0.1.0
-status: approved
+status: implemented
 cultural-gate: true
 supersedes:
   - specs/archive/007-medios-escalonados (R-005 política SVG, R-012 CacheFirst sobre borradores)
@@ -223,23 +223,23 @@ Escenario: Gestión completa de portada y taxonomía desde el panel administrati
 
 | Requisito | Archivos | Tests |
 | --------- | -------- | ----- |
-| R-001 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-002 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-003 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-004 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-005 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-006 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-007 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-008 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-009 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-010 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-011 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-012 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-013 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-014 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-015 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-016 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-017 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-018 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-019 | _(pendiente de implementación)_ | _(pendiente)_ |
-| R-020 | _(pendiente de implementación)_ | _(pendiente)_ |
+| R-001 | `UpdateSentidoUseCase.ts`, `CampoSemanticoRepository.ts`, `DictionaryController.ts`, `PapeleraUseCase.ts`, `adminPapeleraRoutes.ts`, `AppError.ts`, `app.ts` | `UpdateSentidoUseCase.test.ts`, `CampoSemanticoRepository.test.ts`, `DictionaryController.test.ts`, `PapeleraUseCase.test.ts`, `adminPapeleraRoutes.test.ts` |
+| R-002 | `GetMediaStreamUseCase.ts`, `mediaRoutes.ts`, `adminMediaRoutes.ts`, `authMiddleware.ts`, `AuthController.ts`, `AdminMediaPage.tsx`, `SentidoEditorPage.tsx`, `RevisionPage.tsx` | `GetMediaStreamUseCase.test.ts`, `mediaRoutes.test.ts`, `adminMediaRoutes.test.ts`, `authMiddleware.test.ts`, `AuthController.test.ts` |
+| R-003 | `MedioCultural.ts`, `magic-byte-validator.ts`, `AdminTaxonomiaDto.ts`, `TaxonomiaAdminPage.tsx`, `mediaCatalogHelpers.ts` | `magic-byte-validator.test.ts`, `AdminTaxonomiaDto.test.ts`, `TaxonomiaAdminPage.test.tsx` |
+| R-004 | `apps/web-client/src/utils/mediaUrl.ts`, `useLazyImage.ts`, `LazyImage.tsx`, `apps/web-client/vite.config.ts` | `mediaUrl.test.ts`, `LazyImage.test.tsx`, `LazyImageLifecycle.test.tsx`, `serviceWorkerConfig.test.ts` |
+| R-005 | `adminPapeleraRoutes.ts`, `PapeleraUseCase.ts`, `adminRoutes.ts`, `router/index.tsx`, `AdminLayout.tsx`, `PapeleraPage.tsx` | `adminPapeleraRoutes.test.ts`, `PapeleraUseCase.test.ts`, `adminRoutes.test.tsx`, `serviceWorkerConfig.test.ts` |
+| R-006 | `apps/backend-service/package.json`, `ImageProcessingService.ts`, `UploadMediaUseCase.ts`, `apps/backend-service/scripts/media-backfill-variants.ts`, `Dockerfile` | `ImageProcessingService.test.ts`, `UploadMediaUseCase.test.ts`, `mediaPipelineAndSchema.integration.test.ts` |
+| R-007 | `storage.service.ts`, `local-storage.service.ts`, `storage.factory.ts`, `GetMediaStreamUseCase.ts`, `sendMediaStream.ts`, `env.ts` | `local-storage.service.test.ts`, `storage.factory.test.ts`, `GetMediaStreamUseCase.test.ts`, `mediaRoutes.test.ts` |
+| R-008 | `prisma/schema.prisma`, `0016_gestion_visual_hero_taxonomia_dam/migration.sql`, `HeroSlideRepository.ts`, `ManageTaxonomiaMediosUseCase.ts`, `MedioCulturalRepository.ts` | `MedioCulturalRepository.test.ts`, `ManageTaxonomiaMediosUseCase.test.ts`, `mediaPipelineAndSchema.integration.test.ts` |
+| R-009 | `AppError.ts`, `UpdateMediaMetadataUseCase.ts`, `RatifyMediaUseCase.ts`, `ManageHeroSlidesUseCase.ts`, `ManageHomeSlotsUseCase.ts`, `ManageTaxonomiaUseCase.ts`, `SystemSettingsService.ts`, `ConflictoVersionDialog.tsx` | `UpdateMediaMetadataUseCase.test.ts`, `RatifyMediaUseCase.test.ts`, `ManageHeroSlidesUseCase.test.ts`, `ManageTaxonomiaUseCase.test.ts`, `SystemSettingsService.test.ts` |
+| R-010 | `HeroSection.tsx`, `assets.ts`, `index.html`, `public/brand/equipo-linguistico-misak.svg`, `GetHomeHeroUseCase.ts`, `DictionaryController.ts` | `HeroSection.test.tsx`, `GetHomeHeroUseCase.test.ts`, `DictionaryController.test.ts` |
+| R-011 | `HeroSection.tsx`, `HeroSlideRepository.ts`, `publicVisualMedia.ts` | `HeroSection.test.tsx`, `CulturalMediaLightbox.test.tsx` |
+| R-012 | `useHeroRuntimeState.ts`, `useRotatingText.ts`, `HeroSection.tsx`, `index.css` | `HeroSection.test.tsx` |
+| R-013 | `useRotatingText.ts`, `HeroSection.tsx`, `useHeroRuntimeState.ts` | `HeroSection.test.tsx` |
+| R-014 | `CampoSemanticoRepository.ts`, `GetSemanticFieldsUseCase.ts`, `dictionaryApi.ts`, `semanticField.ts`, `useDictionary.ts`, `TaxonomyCoverImage.tsx`, `CamposIndex.tsx`, `FieldHero.tsx` | `CampoSemanticoRepository.test.ts`, `GetSemanticFieldsUseCase.test.ts`, `CamposIndex.test.tsx`, `FieldHero.test.tsx`, `PublicRouterScroll.test.tsx` |
+| R-015 | `SubfieldCard.tsx`, `MicrofieldCard.tsx`, `MicrofieldSubnivel.tsx`, `TermRow.tsx`, `CulturalResourceRegistry.tsx`, `CulturalMediaLightbox.tsx` | `SubfieldCard.test.tsx`, `MicrofieldCard.test.tsx`, `CulturalMediaLightbox.test.tsx`, `CulturalResourceRegistry.test.tsx` |
+| R-016 | `adminHomeRoutes.ts`, `adminSettingsRoutes.ts`, `AdminPortadaPage.tsx`, `HeroSlidesManager.tsx`, `HeroSlideEditorDialog.tsx`, `HeroConfigForm.tsx`, `HeroLivePreview.tsx`, `HomeSlotsManager.tsx` | `adminHomeRoutes.test.ts`, `adminSettingsRoutes.test.ts`, `ManageHomeSlotsUseCase.test.ts`, `AdminPortadaPage.test.tsx` |
+| R-017 | `adminTaxonomyRoutes.ts`, `ManageTaxonomiaMediosUseCase.ts`, `TaxonomiaAdminPage.tsx`, `TaxonomyMediaSection.tsx`, `useAdmin.ts` | `adminTaxonomyRoutes.test.ts`, `ManageTaxonomiaMediosUseCase.test.ts`, `TaxonomyMediaSection.test.tsx`, `TaxonomiaAdminPage.test.tsx` |
+| R-018 | `AdminMediaUploadModal.tsx`, `AdminMediaEditModal.tsx`, `AdminMediaLinkExistingModal.tsx`, `MediaTaxonomyAndSentidoFields.tsx`, `AdminMediaPage.tsx`, `RevisionPage.tsx` | `AdminMediaUploadModal.test.tsx`, `AdminMediaEditModal.test.tsx`, `AdminMediaLinkExistingModal.test.tsx`, `AdminMediaPage.test.tsx`, `RevisionPage.test.tsx` |
+| R-019 | `apps/web-client/nginx.conf`, `SymbolFlipCard.tsx`, `vite.config.ts` | `SymbolFlipCard.test.tsx`, `GallerySection.test.tsx`, `serviceWorkerConfig.test.ts` |
+| R-020 | Monorepo completo (`biome ci .`, `tsc`, `vitest`, `vite build`, auditoría `/check-arch` + `/review`, `docs/CURRENT-STATE.md`, `tasks.md`) | `75` backend unit/API + `97` frontend suites (`100% PASS`), build chunks `admin*.js` aislados sin URLs externas |

@@ -1,7 +1,7 @@
 ---
 id: 017-gestion-visual-hero-taxonomia-dam
 version: 0.1.0
-status: in-progress
+status: done
 ---
 
 # Tareas: 017 — Gestión Visual Administrable: Hero Multi-Imagen, Taxonomía y Evolución del DAM
@@ -68,7 +68,7 @@ status: in-progress
 
 | ID | Tarea | Requisito | Estado |
 | --- | --- | --- | --- |
-| T-032 | **[@devops]** Endurecer `apps/web-client/nginx.conf` añadiendo `Content-Security-Policy` restrictiva (sin `lh3.googleusercontent.com` ni `api.iconify.design`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin` y `Cache-Control` para `/brand/*` | R-019 | pending |
-| T-033 | **[@frontend]** Corregir anidamiento interactivo de `<button>` dentro de `<article role="button">` en `SymbolFlipCard.tsx` y validar accesibilidad de teclado/foco en `SymbolFlipCard.test.tsx` | R-019 | pending |
-| T-034 | **[@tester]** Ejecutar validación integral (`CI=true pnpm run ci`, Vitest backend + integración PG, Vitest frontend + cobertura, `pnpm build:backend` y `pnpm build:web` verificando chunks aislados `admin*.js`) | R-020 | pending |
-| T-035 | **[@reviewer]** Ejecutar auditoría `/review` y `/check-arch` sobre los cambios de Spec `017`, completar la tabla `## Trazabilidad` de `spec.md`, actualizar `docs/CURRENT-STATE.md` y registrar cierre en Engram | R-020 | pending |
+| T-032 | **[@devops]** Endurecer `apps/web-client/nginx.conf` añadiendo `Content-Security-Policy` restrictiva (sin `lh3.googleusercontent.com` ni `api.iconify.design`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin` y `Cache-Control` para `/brand/*` | R-019 | done |
+| T-033 | **[@frontend]** Corregir anidamiento interactivo de `<button>` dentro de `<article role="button">` en `SymbolFlipCard.tsx` y validar accesibilidad de teclado/foco en `SymbolFlipCard.test.tsx` | R-019 | done |
+| T-034 | **[@tester]** Ejecutar validación integral (`CI=true pnpm run ci`, Vitest backend + integración PG, Vitest frontend + cobertura, `pnpm build:backend` y `pnpm build:web` verificando chunks aislados `admin*.js`) | R-020 | done |
+| T-035 | **[@reviewer]** Ejecutar auditoría `/review` y `/check-arch` sobre los cambios de Spec `017`, completar la tabla `## Trazabilidad` de `spec.md`, actualizar `docs/CURRENT-STATE.md` y registrar cierre en Engram | R-020 | done |
