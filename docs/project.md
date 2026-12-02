@@ -1,7 +1,7 @@
 # Documento Maestro de Arquitectura y Dominio — Diccionario Misak
 
 **Proyecto**: `Wamtɵrmarɵpik — Diccionario Misak`  
-**Última Actualización**: 2026-11-30  
+**Última Actualización**: 2026-12-02  
 **Versión Vigente**: `v0.5.0-alpha.0`
 
 ---
@@ -34,7 +34,7 @@ flowchart LR
 
 1. **Separación estricta de responsabilidades**: `web-client` consume únicamente contratos HTTP JSON/binarios y nunca accede a PostgreSQL; `backend-service` expone lógica de dominio, seguridad y streaming sin acoplarse al renderizado UI.
 2. **Clean Architecture en el servidor**: Las reglas de negocio residen en `src/domain/` y `src/application/`, independientes de Fastify (`src/presentation/`, `src/api/`) y de Prisma/almacenamiento (`src/infrastructure/`).
-3. **Aislamiento de carga pública vs. administrativa**: Todo el código de `/admin/*` se compila en chunks independientes (`admin`, `admin-editorial` y `admin-media-governance`) excluidos del precache del Service Worker público.
+3. **Aislamiento de carga pública vs. administrativa**: Todo el código de `/admin/*` se compila en chunks independientes (`admin`, `admin-editorial`, `admin-home` y `admin-media-governance`) excluidos del precache del Service Worker público.
 
 ---
 
@@ -62,7 +62,7 @@ El corpus activo (`data/lexicon/v1/`: **1.351 sentidos léxicos** y **1.451 form
 - **`EquivalenciaBilingue` (`Spec 012`, migración `0014`)**: Matriz relacional determinista (`1.633` equivalencias indexadas: `glosa_directa`, `sub_acepcion`, `nucleo_nominal`, `raiz_morfologica`) que conecta sub-acepciones y familias léxicas entre Namtrik y Castellano.
 - **`AbreviaturaGramatical` (`Spec 012`, migración `0015`)**: Catálogo dinámico gobernado de `41` abreviaturas lingüísticas oficiales (`data/lexicon/v1/abreviaturas.yaml`) con protección `HTTP 409 Conflict` ante eliminación de abreviaturas en uso.
 
-> **Gestión de Esquema Heredado (`ADR-0007`, Estrategia Opción B)**: Las tablas iniciales `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` permanecen declaradas sin filas activas en `prisma/schema.prisma` exclusivamente para garantizar la reproducibilidad lineal del historial de migraciones `0001`–`0015` hasta su retiro físico mediante migración dedicada.
+> **Gestión de Esquema Heredado (`ADR-0007`, Estrategia Opción B)**: Las tablas iniciales `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` permanecen declaradas sin filas activas en `prisma/schema.prisma` exclusivamente para garantizar la reproducibilidad lineal del historial de migraciones `0001`–`0017` hasta su retiro físico mediante migración dedicada.
 
 ### 3.3 Búsqueda Híbrida Multinivel Semaforizada con Ranking Cultural y Deep Linking (`Spec 009`, `Spec 012`, `Spec 016`, `ADR-0008`)
 
@@ -70,14 +70,15 @@ El endpoint `GET /api/dictionary/words/search` indexa desde `>= 1` carácter tan
 
 ---
 
-## 4. Sistema Multimedia Escalonado (`ADR-0005`)
+## 4. Sistema Multimedia Escalonado, WebP y Portada Visual (`ADR-0005`, `ADR-0010`, `ADR-0012`)
 
-Los recursos audiovisuales (`MedioCultural`) enriquecen cada sentido léxico con grabaciones de pronunciación y fotografía/ilustración cultural bajo cuatro garantías técnicas:
+Los recursos audiovisuales (`MedioCultural`), sus variantes WebP (`MedioVariante`), las diapositivas administrables del Hero (`HeroSlide`, con unicidad activa por `medio_id` vía `uq_hero_slides_medio_active`) y las portadas/galerías taxonómicas (`TaxonomiaMedio`) operan bajo cinco garantías técnicas:
 
-1. **Validación Binaria Estricta (`MagicByteValidator`)**: Inspección de cabeceras binarias reales (*magic bytes*) en servidor antes de persistir cualquier archivo cargado vía `@fastify/multipart` (límite de `100 MB`), rechazando extensiones o tipos MIME falsificados.
-2. **Almacenamiento Local Opaco**: Escritura fuera del árbol web público en subdirectorios particionados por `UUIDv4` (`uploads/media/`), respaldados en Docker por el volumen persistente `media_data`.
-3. **Streaming HTTP 206**: El endpoint `GET /api/media/:uuid/stream` sirve rangos de bytes parciales (`206 Partial Content`), permitiendo reproducción inmediata y búsqueda temporal en audios extensos sin *buffering* en Nginx.
-4. **Experiencia Accesible y Offline**: En el cliente, `AudioPlayerContext` garantiza reproducción *single-instance* (al iniciar un audio se detiene cualquier otro activo), `CulturalImageLightbox` implementa diálogo modal accesible WAI-ARIA, y Workbox almacena en caché local hasta 150 medios consultados (`misak-cultural-media-cache`).
+1. **Validación Binaria Estricta y Procesamiento `sharp` (`MagicByteValidator` + `ImageProcessingService`)**: Inspección de cabeceras binarias reales (*magic bytes*) en servidor vía `@fastify/multipart` (límite de `100 MB`), bloqueo estricto de `image/svg+xml` y tipos sin allowlist, auto-rotación `.rotate()`, stripping completo de metadatos EXIF/GPS/IPTC y generación automática de 4 variantes responsivas WebP (`thumb_320`, `card_640`, `medium_1024`, `hero_1600`).
+2. **Almacenamiento Agnóstico por Claves POSIX (`IStorageService`)**: Escritura fuera del árbol web público en subdirectorios particionados por `UUIDv4` (`storage/media/` en desarrollo local con `STORAGE_DRIVER=local` o `MEDIA_STORAGE_DIR`), respaldados en Docker por el volumen persistente `media_data` y preparados para migración futura a S3/Cloudflare R2.
+3. **Streaming HTTP RFC 9110 y Aislamiento de Borradores**: `GET /api/media/:uuid/stream` sirve únicamente medios `ratificado` (`404` homogéneo ante borradores) con variantes `?v=`/`?h=`, `ETag`, `Last-Modified` y rangos `HTTP 206 Partial Content`; las previsualizaciones administrativas usan exclusivamente `/api/admin/medios/:id/stream` (`Cache-Control: private, no-store`, cookie `HttpOnly` acotada y bloqueado en Workbox).
+4. **Curación Bidireccional Taxonomía ↔ Hero sin Duplicación**: Un mismo `MedioCultural` puede vincularse simultáneamente a nodos taxonómicos (`taxonomia_medios`) y al carrusel Hero (`hero_slides` sin duplicar binarios), ocultándose automáticamente del Hero público si el medio o el slide deja de estar `ratificado`.
+5. **Experiencia Accesible y Offline**: En el cliente, `AudioPlayerContext` garantiza reproducción *single-instance*, `CulturalMediaLightbox` implementa diálogo modal multi-ítem WAI-ARIA con créditos culturales y licencia Misak, y Workbox almacena en caché local únicamente respuestas públicas `200` no privadas ni `no-store`.
 
 ---
 
@@ -129,3 +130,4 @@ Para evitar discrepancias visuales al renderizar la vocal central Namtrik `ɵ` (
 | [ADR-0009](../specs/adr/0009-endurecimiento-rbac-y-maquina-estados-editorial.md) | Endurecimiento de RBAC, fuente única de rutas administrativas (`ADMIN_ROUTE_POLICIES`) y máquina de estados editorial con control optimista de versión |
 | [ADR-0010](../specs/adr/0010-ecosistema-dam-streaming-rfc9110-y-aislamiento-cuotas.md) | Endurecimiento del ecosistema DAM (CAS, rollback de huérfanos, sanitización SVG), streaming HTTP RFC 9110, aislamiento de cuotas y accesibilidad WCAG 2.2 AA |
 | [ADR-0011](../specs/adr/0011-scroll-documento-raiz-y-restauracion-determinista.md) | Scroll en documento raíz sin scroll-snap, shell público persistente, header GPU con píldora FLIP y restauración determinista (`<ScrollRestoration />`) |
+| [ADR-0012](../specs/adr/0012-pipeline-imagenes-portadas-taxonomia-hero-y-storage-cloud.md) | Pipeline de imágenes `sharp` WebP, almacenamiento agnóstico `IStorageService`, Hero multi-imagen administrable (`/admin/portada`) y portadas/galerías taxonómicas (`taxonomia_medios`) |

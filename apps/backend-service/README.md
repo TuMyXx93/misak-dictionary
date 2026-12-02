@@ -1,6 +1,6 @@
 # Backend Service — Diccionario Misak
 
-**Última Actualización**: 2026-11-30  
+**Última Actualización**: 2026-12-02  
 **Versión**: `0.5.0-alpha.0`  
 **Paquete**: `@misak/backend-service`
 
@@ -17,7 +17,8 @@ Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado so
 | **ORM & Base de Datos** | Prisma `7.4` + `@prisma/adapter-pg` · PostgreSQL `18.1` | Driver `pg 8.20`; cliente generado en `src/generated/prisma/`. Extensiones: `citext`, `pg_trgm`, `unaccent`, `btree_gin`, `btree_gist`, `uuid-ossp`, `pgvector`, `pg_stat_statements` |
 | **Seguridad & Auth** | `@node-rs/argon2` · `jsonwebtoken` · `bcryptjs` | Hashing primario **Argon2id** (parámetros OWASP); `bcryptjs` reservado exclusivamente para verificación y rehash transparente de hashes heredados en login; access token JWT HS256 (15 min) + refresh token opaco en cookie `HttpOnly` (7 días) con rotación *single-flight* |
 | **Validación & Config** | Zod `4.3` · `yaml` `2.9` | Validación tipada de variables de entorno al arranque (`src/shared/config/env.ts`), DTOs HTTP y manifiestos de taxonomía/léxico |
-| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `501` pruebas unitarias aisladas en `64` suites con cobertura V8 y suite de integración contra contenedores PostgreSQL reales |
+| **Medios & Imágenes** | `sharp` | Auto-rotación `.rotate()`, stripping EXIF/GPS/IPTC, bloqueo SVG y generación de 4 perfiles WebP (`thumb_320`, `card_640`, `medium_1024`, `hero_1600`) |
+| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `570` pruebas unitarias/API aisladas en `75` suites con cobertura V8 y suite de integración contra contenedores PostgreSQL reales |
 
 ---
 
@@ -29,13 +30,14 @@ Las dependencias fluyen exclusivamente hacia adentro (`presentation` / `api` →
 apps/backend-service/
 ├── prisma/
 │   ├── schema.prisma           # Esquema relacional PostgreSQL 18
-│   ├── migrations/             # Historial inmutable de migraciones (0001..0015)
-│   └── seed.ts                 # Semilla idempotente de roles, permisos, super_admin opcional y PUBLIC_ONLY_RATIFIED
+│   ├── migrations/             # Historial inmutable de migraciones (0001..0017)
+│   └── seed.ts                 # Semilla idempotente de roles, permisos, ajustes base y super_admin opcional
 ├── scripts/
 │   ├── taxonomy-import.ts      # Importador declarativo de taxonomía v1 (65 nodos + 7 HomeSlots)
 │   ├── lexicon-extract.ts      # Extractor determinista del corpus fuente
 │   ├── lexicon-import.ts       # Ingesta idempotente de sentidos (1.351) y formas Namtrik (1.451)
-│   └── equivalencias-sync.ts   # Sincronizador determinista de matriz bilingüe (1.633 equivalencias) y abreviaturas (41)
+│   ├── equivalencias-sync.ts   # Sincronizador determinista de matriz bilingüe (1.633 equivalencias) y abreviaturas (41)
+│   └── media-backfill-variants.ts # Script CLI idempotente para generar variantes WebP de medios existentes
 └── src/
     ├── domain/                 # Entidades de negocio e interfaces de puerto (I*Repository, I*Service)
     ├── application/            # Casos de uso puros y DTOs/esquemas Zod de aplicación
@@ -54,12 +56,12 @@ apps/backend-service/
 
 ### Entidades Canónicas Activas
 
-- **Identidad, Sesiones y Gobernanza**: `User` (con bloqueo temporal tras intentos fallidos y cambio obligatorio de clave temporal), `Role`, `Permission`, `UserRole`, `RolePermission`, `Session` (refresh tokens rotativos con revocación en cascada), `AuditLog` (bitácora inmutable de acciones editoriales y administrativas), `SystemSetting` (ej. `PUBLIC_ONLY_RATIFIED`).
+- **Identidad, Sesiones y Gobernanza**: `User` (con bloqueo temporal tras intentos fallidos y cambio obligatorio de clave temporal), `Role`, `Permission`, `UserRole`, `RolePermission`, `Session` (refresh tokens rotativos con revocación en cascada), `AuditLog` (bitácora inmutable de acciones editoriales y administrativas), `SystemSetting` (con soporte `version` OCC para `PUBLIC_ONLY_RATIFIED` y `HOME_HERO_CONFIG`).
 - **Taxonomía Semántica (`v1`)**: `CampoSemantico` (4 campos raíz: *Ya*, *Ya tul*, *Tra tul*, *Kau ushamera*), `SubcampoSemantico` (18 subcampos), `Microcampo` (43 microcampos con jerarquía recursiva `padreId` y `profundidad`), `HomeSlot` (7 slots de portada: 4 vinculados a `C1..C4` y 3 proyectados).
 - **Léxico Canónico (`Sentido + Formas` + Equivalencias + Abreviaturas)**: `SentidoLexico` (acepción semántica con glosa castellana, categoría gramatical, `nombreCientifico`, diálogo/ejemplo contextual, vector `embedding`, estado editorial `borrador` | `ratificado` y borrado lógico `deletedAt`), `FormaNamtrik` (variantes ortográficas/fonéticas asociadas al sentido con `orden`), `SentidoUbicacion` (asignación multinivel a campo, subcampo o microcampo), `EquivalenciaBilingue` (`1.633` relaciones léxicas indexadas en migración `0014`) y `AbreviaturaGramatical` (`41` abreviaturas lingüísticas oficiales en migración `0015`).
-- **Medios Culturales**: `MedioCultural` (audios de pronunciación de lema/ejemplo/diálogo e ilustraciones etnográficas almacenados en subdirectorios locales opacos UUIDv4 bajo `uploads/media/`, validados por firma binaria real y servidos con soporte `HTTP 206 Partial Content`).
+- **Medios Culturales, WebP, Hero y Taxonomía Visual (`Spec 017`)**: `MedioCultural` (audios, videos e imágenes culturales saneadas con `sharp` sin EXIF/GPS ni SVG; almacenadas mediante `IStorageService` por claves POSIX en `storage/media/` o `MEDIA_STORAGE_DIR`), `MedioVariante` (perfiles WebP `thumb_320`, `card_640`, `medium_1024`, `hero_1600`), `HeroSlide` (diapositivas administrables del Hero con índice único parcial `uq_hero_slides_medio_active` en migración `0017` y OCC `version`) y `TaxonomiaMedio` (portada única y galería ordenada por nodo taxonómico en migración `0016`, con proyección cruzada hacia el Hero).
 
-> **Nota sobre tablas heredadas (Estrategia Opción B — ADR-0007):** El archivo `prisma/schema.prisma` conserva temporalmente las definiciones inactivas `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` (`0` filas activas) para preservar la reproducibilidad íntegra de las migraciones históricas `0001`–`0015` antes del retiro físico programado mediante migración dedicada. Toda operación de lectura/escritura nueva debe operar sobre `SentidoLexico` + `FormaNamtrik`.
+> **Nota sobre tablas heredadas (Estrategia Opción B — ADR-0007):** El archivo `prisma/schema.prisma` conserva temporalmente las definiciones inactivas `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` (`0` filas activas) para preservar la reproducibilidad íntegra de las migraciones históricas `0001`–`0017` antes del retiro físico programado mediante migración dedicada. Toda operación de lectura/escritura nueva debe operar sobre `SentidoLexico` + `FormaNamtrik`.
 
 ---
 
@@ -101,30 +103,32 @@ apps/backend-service/
 
 | Método | Ruta | Acceso | Descripción |
 | --- | --- | --- | --- |
+| `GET` | `/api/dictionary/home-hero` | Público | Configuración `HOME_HERO_CONFIG` y slides activos/ratificados del carrusel Hero con variantes WebP y `ETag` |
 | `GET` | `/api/dictionary/home-slots` | Público | 7 slots semánticos de portada (`4` activos vinculados a `C1..C4` + `3` proyectados) |
-| `GET` | `/api/dictionary/semantic-fields` | Público | Árbol completo de campos semánticos, subcampos y microcampos |
-| `GET` | `/api/dictionary/semantic-fields/slug/:slug` | Público | Detalle jerárquico y sentidos publicados de un campo por `slug` |
-| `GET` | `/api/dictionary/semantic-fields/:id` | Público | Detalle jerárquico de un campo semántico por `id` |
+| `GET` | `/api/dictionary/semantic-fields` | Público | Árbol completo de campos semánticos (`?view=summary` retorna resumen ligero con portadas ratificadas) |
+| `GET` | `/api/dictionary/semantic-fields/slug/:slug` | Público | Detalle jerárquico, portadas/galerías y sentidos publicados de un campo por `slug` |
+| `GET` | `/api/dictionary/semantic-fields/:id` | Público | Detalle jerárquico y portadas/galerías de un campo semántico por `id` |
 | `GET` | `/api/dictionary/words/search` | Público | Buscador híbrido multinivel (`>= 1` car) sobre taxonomía (`nivel 1..4`, acotada a `page = 1`) y léxico (`nivel 5`) con RRF y clave compuesta `resultKey` (`Spec 016`) |
 | `GET` | `/api/dictionary/abbreviations` | Público | Catálogo dinámico de abreviaturas gramaticales activas |
 | `GET` | `/api/dictionary/words/modelo1/:id` | Público (legado Opción B) | Lectura residual de compatibilidad previa a `Spec 012` |
 | `GET` | `/api/dictionary/words/modelo2/:id` | Público (legado Opción B) | Lectura residual de compatibilidad previa a `Spec 012` |
 | `GET` | `/api/media/:uuid/meta` | Público | Metadatos públicos de un recurso multimedia validado |
-| `GET` | `/api/media/:uuid/stream` | Público | Streaming binario eficiente con soporte de rangos (`HTTP 206 Partial Content`) |
+| `GET` | `/api/media/:uuid/stream` | Público | Streaming RFC 9110 (`?v=<perfil>`, `?h=<hash>`, `ETag`, `Last-Modified`, `HTTP 206`) solo para medios `ratificado` (`404` homogéneo en borradores) |
 
 ### Administración y Gobierno Editorial (`/api/admin/*`)
 
 | Prefijo | Operaciones principales | Permiso / Guard requerido |
 | --- | --- | --- |
-| `/api/admin/dictionary/sentidos` | `GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `DELETE /:id` (papelera), `POST /:id/ratificar`, `POST /:id/revertir` | `dictionary:read`, `dictionary:write`, `taxonomy:ratify` |
+| `/api/admin/dictionary/sentidos` | `GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `DELETE /:id` (papelera), `POST /:id/ratificar`, `POST /:id/revertir` | `dictionary:read`, `dictionary:write`, `dictionary:delete`, `taxonomy:ratify`, `taxonomy:revert` |
 | `/api/admin/abbreviations` | `GET /`, `POST /`, `PATCH /:id`, `DELETE /:id` (bloqueo `409` si está en uso en sentidos activos) | `dictionary:read`, `dictionary:write` |
-| `/api/admin/taxonomy` | CRUD de campos, subcampos, microcampos y subniveles con bloqueo `409 Conflict` ante dependencias activas | `dictionary:read`, `dictionary:write`, `dictionary:delete` |
+| `/api/admin/dictionary/taxonomia` | CRUD de campos/subcampos/microcampos (OCC `version` + `409`) y `/api/admin/dictionary/taxonomia/:nivel/:id/medios*` (portada única y galería con estado `heroSlide`) | `dictionary:read`, `dictionary:write`, `dictionary:delete`, `media:write`, `taxonomy:ratify` |
+| `/api/admin/home` | `hero-slides` (`GET`, `POST`, `PATCH`, `PUT /reordenar`, `POST /:id/ratificar`, `DELETE`) con `origenTaxonomia` y unicidad `409`; `slots` (`GET`, `PATCH /:id`) | `media:read/write`, `taxonomy:ratify`, `settings:manage` |
 | `/api/admin/governance` | `GET /progreso`, `POST /nodos/:nivel/:id/ratificar`, `POST /nodos/:nivel/:id/ratificar-lote`, `POST /ratificar-lote/:nivel/:id` | `dictionary:read`, `taxonomy:ratify` |
-| `/api/admin/papelera` | `GET /`, `POST /:id/restaurar`, `POST /:nivel/:id/restaurar`, `DELETE /:nivel/:id` (purga definitiva con código) | `dictionary:write` (`super_admin` requerido en `DELETE /:nivel/:id`) |
-| `/api/admin/medios` | `POST /upload` (multipart + validación magic bytes), `GET /`, `GET /:id`, `PATCH /:id/metadatos`, `POST /:id/ratificar`, `DELETE /:id` | `media:read`, `media:write`, `media:delete`, `taxonomy:ratify` |
+| `/api/admin/papelera` | `GET /`, `POST /:nivel/:id/restaurar`, `DELETE /:nivel/:id` (`media_admin` acotado a `nivel === 'medio'`; purga definitiva con código) | `dictionary:delete` o `media:delete` (`super_admin` para purga) |
+| `/api/admin/medios` | `POST /upload`, `GET /` (filtro `?origen=taxonomia\|directo`, `usos`, `taxonomiaUsos`), `GET /:id/stream` (cookie/Bearer `private, no-store`), `PATCH /:id`, `POST /:id/ratificar`, `DELETE /:id` | `media:read`, `media:write`, `media:delete`, `taxonomy:ratify` |
 | `/api/admin/users` | `GET /`, `GET /suggest-username`, `POST /`, `GET /:id`, `PATCH /:id`, `PATCH /:id/status`, `POST /:id/reset-password`, `POST /:id/unlock`, `POST/PATCH/DELETE /:id/roles` | `users:manage` (`super_admin` para asignar/revocar `super_admin`) |
 | `/api/admin/audit` | `GET /` (filtros por entidad, acción, actor y paginación por cursor) | `audit:read` |
-| `/api/admin/settings` | `GET /public-only-ratified`, `PUT/PATCH /public-only-ratified` | `super_admin` (`requireSuperAdmin`) |
+| `/api/admin/settings` | `GET/PUT/PATCH /public-only-ratified`, `GET/PUT /home-hero` (OCC `version`) | `settings:manage` |
 
 ---
 
@@ -145,6 +149,7 @@ Variables principales validadas en `src/shared/config/env.ts`:
 - `JWT_SECRET`, `JWT_REFRESH_SECRET` (mínimo 32 caracteres), `JWT_EXPIRES_IN` (`15m`), `JWT_REFRESH_EXPIRES_IN` (`7d`)
 - `ARGON2_MEMORY_KIB` (`65536`), `ARGON2_TIME_COST` (`3`), `ARGON2_PARALLELISM` (`4`)
 - `CORS_ORIGIN`, `RATE_LIMIT_MAX`, `RATE_LIMIT_TIMEWINDOW`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW`
+- `STORAGE_DRIVER` (`local` por defecto), `MEDIA_STORAGE_DIR` (opcional; por defecto `storage/media/`), `MEDIA_PUBLIC_BASE_URL` (opcional)
 - `ROOT_BOOTSTRAP_EMAIL`, `ROOT_BOOTSTRAP_PASSWORD` (opcionales; crean el `super_admin` inicial al arranque si la tabla `users` está vacía)
 - `SEED_ADMIN_PASSWORD` (opcional para `prisma/seed.ts`, mínimo `15` caracteres)
 
