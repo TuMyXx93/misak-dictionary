@@ -72,3 +72,13 @@ status: done
 | T-033 | **[@frontend]** Corregir anidamiento interactivo de `<button>` dentro de `<article role="button">` en `SymbolFlipCard.tsx` y validar accesibilidad de teclado/foco en `SymbolFlipCard.test.tsx` | R-019 | done |
 | T-034 | **[@tester]** Ejecutar validación integral (`CI=true pnpm run ci`, Vitest backend + integración PG, Vitest frontend + cobertura, `pnpm build:backend` y `pnpm build:web` verificando chunks aislados `admin*.js`) | R-020 | done |
 | T-035 | **[@reviewer]** Ejecutar auditoría `/review` y `/check-arch` sobre los cambios de Spec `017`, completar la tabla `## Trazabilidad` de `spec.md`, actualizar `docs/CURRENT-STATE.md` y registrar cierre en Engram | R-020 | done |
+
+## Fase 5 — Refinamiento Autoplay Hero, Controles Minimalistas y Curación Taxonómica (`R-021`–`R-023`)
+
+| ID | Tarea | Requisito | Estado |
+| --- | --- | --- | --- |
+| T-036 | **[@frontend]** Corregir máquina de estados en `useHeroRuntimeState.ts` y listeners en `HeroSection.tsx`: eliminar trampa `focusin`/`mouseenter` en `<section>`, acotar pausa a `controlsRef` (solo `pointerType === 'mouse'` con `pointer: fine` e interacción real de controles), umbral `0.05` en `IntersectionObserver`, y sincronizar estado visual de pausa/reproducción con `prefers-reduced-motion` y `saveData` | R-021 | done |
+| T-037 | **[@frontend]** Rediseñar controles del Hero sin cápsula ni `backdrop-blur`, siempre visibles (`≥ 2` slides), iconos delgados `opacity-75`→`100%` con `drop-shadow` estático, targets `≥ 44×44 px`, indicadores visibles en móvil y escritorio, contraste superior de título en móvil, chip sin blur y `priority` LCP solo en slide 0 | R-022 | done |
+| T-038 | **[@backend]** Crear migración `0017_hero_slide_unique_medio` (`uq_hero_slides_medio_active`), validar unicidad `409 HERO_SLIDE_ALREADY_EXISTS` en `ManageHeroSlidesUseCase`, proyectar `origenTaxonomia` en `HeroSlideRepository`/serializer, `heroSlide` en `TaxonomiaMedioRepository` y filtro `origen=taxonomia` + resumen en `GET /api/admin/medios` | R-023 | done |
+| T-039 | **[@frontend]** Integrar curación bidireccional Hero ↔ Taxonomía en `TaxonomyMediaSection.tsx` (*"Mostrar en Hero"* / *"Quitar del Hero"* + badge de estado) y en `HeroSlidesManager.tsx` (badges de origen taxonómico, filtro *"Desde Taxonomía"* y prevención visual de duplicados) | R-023 | done |
+| T-040 | **[@tester]** Actualizar/añadir tests Vitest/RTL/backend para autoplay determinista (`h1.focus()`, táctil, mouse, viewport, visibilidad, `reduced-motion`), controles minimalistas `≥ 44px`, unicidad `409`, proyecciones `origenTaxonomia`/`heroSlide`, filtro `origen=taxonomia` y validar `ci`, `tsc`, tests y builds | R-020..R-023 | done |

@@ -12,6 +12,10 @@ import type {
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma as defaultPrisma } from '../../shared/config/prisma.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import {
+  extractTaxonomyOrigins,
+  type TaxonomyMediaOriginRaw,
+} from '../../shared/utils/taxonomyOrigin.js';
 
 type PrismaClientOrTx = typeof defaultPrisma | Prisma.TransactionClient;
 
@@ -72,7 +76,12 @@ const MEDIO_RELATION_INCLUDE = {
   },
   taxonomiaMedios: {
     where: { deletedAt: null },
-    select: { rol: true },
+    select: {
+      rol: true,
+      campoSemantico: { select: { id: true, namtrikTermino: true, espanolTermino: true } },
+      subcampoSemantico: { select: { id: true, namtrikTermino: true, espanolTermino: true } },
+      microcampo: { select: { id: true, namtrikTermino: true, espanolTermino: true } },
+    },
   },
 } as const;
 
@@ -110,19 +119,22 @@ function mapPrismaRecord(raw: unknown): MedioCultural {
     return rest as unknown as MedioCultural;
   }
 
+  const rawHeroSlides = Array.isArray(heroSlides) ? (heroSlides as Array<{ id: bigint }>) : [];
+  const rawTaxonomiaMedios = Array.isArray(taxonomiaMedios)
+    ? (taxonomiaMedios as TaxonomyMediaOriginRaw[])
+    : [];
+
   const usos: MedioUsosSummary = {
-    heroSlides: Array.isArray(heroSlides) ? heroSlides.length : 0,
-    taxonomiaPortadas: Array.isArray(taxonomiaMedios)
-      ? taxonomiaMedios.filter((item) => (item as { rol?: string }).rol === 'portada').length
-      : 0,
-    taxonomiaGalerias: Array.isArray(taxonomiaMedios)
-      ? taxonomiaMedios.filter((item) => (item as { rol?: string }).rol === 'galeria').length
-      : 0,
+    heroSlides: rawHeroSlides.length,
+    taxonomiaPortadas: rawTaxonomiaMedios.filter((item) => item.rol === 'portada').length,
+    taxonomiaGalerias: rawTaxonomiaMedios.filter((item) => item.rol === 'galeria').length,
   };
 
   return {
     ...rest,
     usos,
+    taxonomiaUsos: extractTaxonomyOrigins(rawTaxonomiaMedios),
+    heroSlideId: rawHeroSlides[0]?.id?.toString() ?? null,
   } as unknown as MedioCultural;
 }
 
@@ -470,6 +482,11 @@ export class PrismaMedioCulturalRepository implements IMedioCulturalRepository {
       deletedAt: null,
       ...(filter.tipo ? { tipo: filter.tipo } : {}),
       ...(filter.estado ? { estado: filter.estado } : {}),
+      ...(filter.origen === 'taxonomia'
+        ? { taxonomiaMedios: { some: { deletedAt: null } } }
+        : filter.origen === 'directo'
+          ? { taxonomiaMedios: { none: { deletedAt: null } } }
+          : {}),
       ...(filter.formaId ? { formaId: filter.formaId } : {}),
       ...(filter.campoSemanticoId ? { campoSemanticoId: filter.campoSemanticoId } : {}),
       ...(filter.subcampoSemanticoId ? { subcampoSemanticoId: filter.subcampoSemanticoId } : {}),

@@ -1143,6 +1143,14 @@ export function useUpdateSystemSettings() {
 
 export type AdminMediaTipo = 'audio' | 'imagen' | 'video';
 
+export interface AdminTaxonomyOriginSummary {
+  nivel: 'campo' | 'subcampo' | 'microcampo';
+  nodoId: string;
+  nombreNamtrik: string | null;
+  nombreEspanol: string;
+  rol: 'portada' | 'galeria';
+}
+
 export interface AdminMediaItem {
   id: string;
   uuid: string;
@@ -1179,6 +1187,8 @@ export interface AdminMediaItem {
     taxonomiaPortadas: number;
     taxonomiaGalerias: number;
   };
+  taxonomiaUsos?: AdminTaxonomyOriginSummary[];
+  heroSlideId?: string | null;
   variantes?: Array<{
     proposito: string;
     mime: string;
@@ -1257,6 +1267,7 @@ export interface AdminMediaItem {
 export interface AdminMediaListParams {
   tipo?: AdminMediaTipo;
   estado?: 'borrador' | 'ratificado';
+  origen?: 'taxonomia' | 'directo';
   sentidoId?: string;
   formaId?: string;
   campoSemanticoId?: string;
@@ -1285,6 +1296,7 @@ export function useAdminMediaList(
       const query = new URLSearchParams();
       if (params.tipo) query.set('tipo', params.tipo);
       if (params.estado) query.set('estado', params.estado);
+      if (params.origen) query.set('origen', params.origen);
       if (params.sentidoId) query.set('sentidoId', params.sentidoId);
       if (params.formaId) query.set('formaId', params.formaId);
       if (params.campoSemanticoId) query.set('campoSemanticoId', params.campoSemanticoId);
@@ -1498,6 +1510,7 @@ export interface AdminHeroSlideItem {
   createdAt: string;
   updatedAt: string;
   medio?: AdminMediaItem | null;
+  origenTaxonomia?: AdminTaxonomyOriginSummary[];
 }
 
 export interface CreateHeroSlideInput {
@@ -1561,6 +1574,8 @@ export function useCreateHeroSlide() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
     },
   });
@@ -1581,6 +1596,8 @@ export function useUpdateHeroSlide() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
     },
   });
@@ -1601,6 +1618,8 @@ export function useRatifyHeroSlide() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
     },
   });
@@ -1621,6 +1640,8 @@ export function useReorderHeroSlides() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
     },
   });
@@ -1637,6 +1658,8 @@ export function useDeleteHeroSlide() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
     },
   });
@@ -1767,6 +1790,13 @@ export interface TaxonomyMediaLinkItem {
   version: number;
   createdAt: string;
   updatedAt: string;
+  heroSlide?: {
+    id: string;
+    activo: boolean;
+    estado: 'borrador' | 'ratificado' | string;
+    orden: number;
+    version: number;
+  } | null;
   medio: {
     id: string;
     uuid: string;

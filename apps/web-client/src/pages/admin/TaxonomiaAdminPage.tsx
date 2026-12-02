@@ -44,6 +44,7 @@ import { resolveApiAssetUrl } from '@/utils/mediaUrl';
 export function TaxonomiaAdminPage() {
   const { hasPermission } = useAuthStore();
   const canWrite = hasPermission(PERMISSIONS.DICCIONARIO_ESCRIBIR);
+  const canManageHero = hasPermission(PERMISSIONS.MEDIOS_ESCRIBIR);
   const canDelete = hasPermission(PERMISSIONS.DICCIONARIO_BORRAR);
   const canRatify = hasPermission(PERMISSIONS.TAXONOMIA_RATIFICAR);
 
@@ -755,6 +756,7 @@ export function TaxonomiaAdminPage() {
               nodoLabel={`${editingNode.codigo} — ${editingNode.espanolTermino}`}
               nodeVersion={editingNode.version}
               canWrite={canWrite}
+              canManageHero={canManageHero}
             />
           )}
         </div>

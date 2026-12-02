@@ -1,6 +1,10 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma as defaultPrisma } from '../../shared/config/prisma.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import {
+  extractTaxonomyOrigins,
+  type TaxonomyOriginSummary,
+} from '../../shared/utils/taxonomyOrigin.js';
 
 export type PrismaClientOrTx = typeof defaultPrisma | Prisma.TransactionClient;
 
@@ -14,9 +18,43 @@ const HERO_SLIDE_INCLUDE = {
   },
 } as const;
 
+const HERO_SLIDE_ADMIN_INCLUDE = {
+  medio: {
+    include: {
+      variantes: {
+        orderBy: { anchoPx: 'asc' as const },
+      },
+      taxonomiaMedios: {
+        where: { deletedAt: null },
+        select: {
+          rol: true,
+          campoSemantico: { select: { id: true, namtrikTermino: true, espanolTermino: true } },
+          subcampoSemantico: { select: { id: true, namtrikTermino: true, espanolTermino: true } },
+          microcampo: { select: { id: true, namtrikTermino: true, espanolTermino: true } },
+        },
+      },
+    },
+  },
+} as const;
+
 export type HeroSlideWithMedia = Prisma.HeroSlideGetPayload<{
   include: typeof HERO_SLIDE_INCLUDE;
+}> & {
+  origenTaxonomia?: TaxonomyOriginSummary[] | undefined;
+};
+
+type RawAdminHeroSlideWithMedia = Prisma.HeroSlideGetPayload<{
+  include: typeof HERO_SLIDE_ADMIN_INCLUDE;
 }>;
+
+function attachOrigenTaxonomia(slide: RawAdminHeroSlideWithMedia): HeroSlideWithMedia {
+  const { taxonomiaMedios, ...medioRest } = slide.medio;
+  return {
+    ...slide,
+    medio: medioRest,
+    origenTaxonomia: extractTaxonomyOrigins(taxonomiaMedios),
+  };
+}
 
 export interface CreateHeroSlideRecordInput {
   medioId: bigint;
@@ -112,18 +150,28 @@ export class HeroSlideRepository {
   }
 
   async findAllAdmin(): Promise<HeroSlideWithMedia[]> {
-    return this.db.heroSlide.findMany({
+    const slides = await this.db.heroSlide.findMany({
       where: { deletedAt: null },
-      include: HERO_SLIDE_INCLUDE,
+      include: HERO_SLIDE_ADMIN_INCLUDE,
       orderBy: [{ orden: 'asc' }, { id: 'asc' }],
     });
+    return slides.map(attachOrigenTaxonomia);
   }
 
   async findById(id: bigint): Promise<HeroSlideWithMedia | null> {
-    return this.db.heroSlide.findFirst({
+    const slide = await this.db.heroSlide.findFirst({
       where: { id, deletedAt: null },
-      include: HERO_SLIDE_INCLUDE,
+      include: HERO_SLIDE_ADMIN_INCLUDE,
     });
+    return slide ? attachOrigenTaxonomia(slide) : null;
+  }
+
+  async findActiveByMedioId(medioId: bigint): Promise<HeroSlideWithMedia | null> {
+    const slide = await this.db.heroSlide.findFirst({
+      where: { medioId, deletedAt: null },
+      include: HERO_SLIDE_ADMIN_INCLUDE,
+    });
+    return slide ? attachOrigenTaxonomia(slide) : null;
   }
 
   async getNextOrden(): Promise<number> {
@@ -135,7 +183,7 @@ export class HeroSlideRepository {
   }
 
   async create(input: CreateHeroSlideRecordInput): Promise<HeroSlideWithMedia> {
-    return this.db.heroSlide.create({
+    const created = await this.db.heroSlide.create({
       data: {
         medioId: input.medioId,
         orden: input.orden,
@@ -156,8 +204,9 @@ export class HeroSlideRepository {
         ultimoEditorId: input.creadoPorId ?? null,
         ultimoEditorAt: input.creadoPorId ? new Date() : null,
       },
-      include: HERO_SLIDE_INCLUDE,
+      include: HERO_SLIDE_ADMIN_INCLUDE,
     });
+    return attachOrigenTaxonomia(created);
   }
 
   async updateWithVersion(

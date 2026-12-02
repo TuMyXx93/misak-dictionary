@@ -14,6 +14,8 @@ vi.mock('@/hooks/useAdmin', async (importOriginal) => {
     useUpdateTaxonomiaMedio: vi.fn(),
     useReorderTaxonomiaGaleria: vi.fn(),
     useUnlinkTaxonomiaMedio: vi.fn(),
+    useCreateHeroSlide: vi.fn(),
+    useDeleteHeroSlide: vi.fn(),
     useAdminMediaList: vi.fn(),
     useUploadAdminMedia: vi.fn(),
     useAdminMediaTaxonomyCatalog: vi.fn(),
@@ -27,6 +29,8 @@ describe('TaxonomyMediaSection (Spec 017 T-029)', () => {
   const mockUpdateMutate = vi.fn();
   const mockReorderMutate = vi.fn();
   const mockUnlinkMutate = vi.fn();
+  const mockCreateHeroMutate = vi.fn();
+  const mockDeleteHeroMutate = vi.fn();
 
   const mockCollection: useAdminModule.TaxonomyMediaCollection = {
     portada: {
@@ -147,6 +151,16 @@ describe('TaxonomyMediaSection (Spec 017 T-029)', () => {
       isPending: false,
     } as unknown as ReturnType<typeof useAdminModule.useUnlinkTaxonomiaMedio>);
 
+    vi.mocked(useAdminModule.useCreateHeroSlide).mockReturnValue({
+      mutateAsync: mockCreateHeroMutate,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useCreateHeroSlide>);
+
+    vi.mocked(useAdminModule.useDeleteHeroSlide).mockReturnValue({
+      mutateAsync: mockDeleteHeroMutate,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useDeleteHeroSlide>);
+
     vi.mocked(useAdminModule.useAdminMediaList).mockReturnValue({
       data: { items: [], total: 0, limit: 24, offset: 0 },
       isLoading: false,
@@ -262,5 +276,87 @@ describe('TaxonomyMediaSection (Spec 017 T-029)', () => {
     await waitFor(() => {
       expect(screen.getByText(/Conflicto de Edición Concurrente/i)).toBeInTheDocument();
     });
+  });
+
+  it('permite enviar una imagen taxonómica al Hero y quitarla conservando el vínculo taxonómico (R-023)', async () => {
+    mockCreateHeroMutate.mockResolvedValueOnce({ id: 'hero-1' });
+    mockDeleteHeroMutate.mockResolvedValueOnce(undefined);
+
+    const collectionWithHero: useAdminModule.TaxonomyMediaCollection = {
+      ...mockCollection,
+      galeria: [
+        {
+          ...mockCollection.galeria[0],
+          heroSlide: {
+            id: 'hero-88',
+            activo: true,
+            estado: 'ratificado',
+            orden: 0,
+            version: 2,
+          },
+        },
+        mockCollection.galeria[1],
+      ],
+    };
+
+    vi.mocked(useAdminModule.useTaxonomiaMedios).mockReturnValue({
+      data: collectionWithHero,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: mockRefetch,
+    } as unknown as ReturnType<typeof useAdminModule.useTaxonomiaMedios>);
+
+    render(
+      <TaxonomyMediaSection
+        nivel="campo"
+        nodoId="c-1"
+        nodoLabel="C1 — Naturaleza"
+        nodeVersion={2}
+        canWrite
+        canManageHero
+      />,
+    );
+
+    expect(screen.getByText('En Hero · Ratificada')).toBeInTheDocument();
+
+    const showPortadaBtn = screen.getByRole('button', {
+      name: /Mostrar "Portada territorio" en el carrusel Hero/i,
+    });
+    await userEvent.click(showPortadaBtn);
+    await waitFor(() => {
+      expect(mockCreateHeroMutate).toHaveBeenCalledWith({
+        medioId: 'm-1',
+        focalX: 50,
+        focalY: 40,
+      });
+    });
+
+    const removeGalBtn = screen.getByRole('button', {
+      name: /Quitar "Río Piendamó" del carrusel Hero/i,
+    });
+    await userEvent.click(removeGalBtn);
+    await waitFor(() => {
+      expect(mockDeleteHeroMutate).toHaveBeenCalledWith({
+        id: 'hero-88',
+        version: 2,
+      });
+    });
+  });
+
+  it('oculta acciones de curación Hero cuando canManageHero es false aunque canWrite sea true', () => {
+    render(
+      <TaxonomyMediaSection
+        nivel="campo"
+        nodoId="c-1"
+        nodoLabel="C1 — Naturaleza"
+        nodeVersion={2}
+        canWrite
+        canManageHero={false}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Mostrar .* en el carrusel Hero/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Quitar .* del carrusel Hero/i })).toBeNull();
   });
 });

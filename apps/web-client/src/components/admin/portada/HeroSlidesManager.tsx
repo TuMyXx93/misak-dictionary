@@ -34,6 +34,7 @@ import {
 } from '@/hooks/useAdmin';
 import type { HomeHeroConfig } from '@/types/semanticField';
 import { buildAdminMediaStreamUrl } from '@/utils/mediaUrl';
+import { formatTaxonomyOriginLabel } from '@/utils/taxonomyOriginLabel';
 import { HeroLivePreview } from './HeroLivePreview';
 import { HeroSlideEditorDialog } from './HeroSlideEditorDialog';
 
@@ -102,6 +103,7 @@ export function HeroSlidesManager({ canEdit, canRatify, config }: HeroSlidesMana
   const deleteSlide = useDeleteHeroSlide();
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [pickerOrigin, setPickerOrigin] = useState<'all' | 'taxonomia'>('all');
   const [pickerSearch, setPickerSearch] = useState('');
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [editingSlide, setEditingSlide] = useState<AdminHeroSlideItem | null>(null);
@@ -116,6 +118,7 @@ export function HeroSlidesManager({ canEdit, canRatify, config }: HeroSlidesMana
   const { data: mediaCatalog, isLoading: isLoadingCatalog } = useAdminMediaList(
     {
       tipo: 'imagen',
+      origen: pickerOrigin === 'taxonomia' ? 'taxonomia' : undefined,
       query: pickerSearch.trim() || undefined,
       limit: 40,
     },
@@ -373,6 +376,18 @@ export function HeroSlidesManager({ canEdit, canRatify, config }: HeroSlidesMana
                           {slide.activo ? 'Activa' : 'Oculta'}
                         </AdminBadge>
                         <AdminBadge tone={vigencia.tone}>{vigencia.label}</AdminBadge>
+                        {(slide.origenTaxonomia?.length ?? 0) > 0 ? (
+                          slide.origenTaxonomia?.map((origin) => (
+                            <AdminBadge
+                              key={`${origin.nivel}-${origin.nodoId}-${origin.rol}`}
+                              tone="primary"
+                            >
+                              {formatTaxonomyOriginLabel(origin)}
+                            </AdminBadge>
+                          ))
+                        ) : (
+                          <AdminBadge tone="neutral">Directa</AdminBadge>
+                        )}
                       </div>
 
                       <p className="text-xs text-[var(--admin-text-muted)]">
@@ -462,8 +477,33 @@ export function HeroSlidesManager({ canEdit, canRatify, config }: HeroSlidesMana
         }
       >
         <p id="hero-media-picker-desc" className="text-xs text-[var(--admin-text-muted)] mb-3">
-          Elige una imagen existente del repositorio cultural para vincularla al carrusel Hero.
+          Elige una imagen del repositorio cultural o vinculada desde Taxonomía para añadirla al
+          carrusel Hero sin duplicar archivos.
         </p>
+
+        <fieldset
+          className="mb-3 flex flex-wrap items-center gap-2 border-0 p-0 m-0"
+          aria-label="Filtrar origen de imágenes"
+        >
+          <AdminButton
+            type="button"
+            variant={pickerOrigin === 'all' ? 'primary' : 'secondary'}
+            size="sm"
+            aria-pressed={pickerOrigin === 'all'}
+            onClick={() => setPickerOrigin('all')}
+          >
+            Todas las imágenes
+          </AdminButton>
+          <AdminButton
+            type="button"
+            variant={pickerOrigin === 'taxonomia' ? 'primary' : 'secondary'}
+            size="sm"
+            aria-pressed={pickerOrigin === 'taxonomia'}
+            onClick={() => setPickerOrigin('taxonomia')}
+          >
+            Desde Taxonomía
+          </AdminButton>
+        </fieldset>
 
         <div className="mb-4">
           <AdminInput
@@ -483,42 +523,58 @@ export function HeroSlidesManager({ canEdit, canRatify, config }: HeroSlidesMana
           </p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[55vh] overflow-y-auto pr-1">
-            {catalogItems.map((media) => (
-              <div
-                key={media.id}
-                className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-3 flex flex-col gap-2.5"
-              >
-                <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
-                  <LazyImage
-                    src={buildAdminMediaStreamUrl(media.id, { variant: 'thumb_320' })}
-                    alt={media.altText || media.descripcionEspanol || media.filename}
-                    className="h-full w-full"
-                    imgClassName="h-full w-full object-cover"
-                  />
-                </div>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-xs font-semibold text-[var(--admin-text)] truncate">
-                    {media.descripcionEspanol || media.originalName || media.filename}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <AdminBadge tone={media.estado === 'ratificado' ? 'success' : 'warning'}>
-                      {media.estado}
-                    </AdminBadge>
-                    {media.consentimientoVerificado && (
-                      <AdminBadge tone="primary">Consentimiento OK</AdminBadge>
-                    )}
-                  </div>
-                </div>
-                <AdminButton
-                  variant="primary"
-                  size="lg"
-                  disabled={createSlide.isPending}
-                  onClick={() => void linkMediaToHero(media)}
+            {catalogItems.map((media) => {
+              const alreadyInHero =
+                Boolean(media.heroSlideId) ||
+                (media.usos?.heroSlides ?? 0) > 0 ||
+                slides.some((slide) => slide.medioId === media.id);
+
+              return (
+                <div
+                  key={media.id}
+                  className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-3 flex flex-col gap-2.5"
                 >
-                  Vincular al Hero
-                </AdminButton>
-              </div>
-            ))}
+                  <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
+                    <LazyImage
+                      src={buildAdminMediaStreamUrl(media.id, { variant: 'thumb_320' })}
+                      alt={media.altText || media.descripcionEspanol || media.filename}
+                      className="h-full w-full"
+                      imgClassName="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-xs font-semibold text-[var(--admin-text)] truncate">
+                      {media.descripcionEspanol || media.originalName || media.filename}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <AdminBadge tone={media.estado === 'ratificado' ? 'success' : 'warning'}>
+                        {media.estado}
+                      </AdminBadge>
+                      {media.consentimientoVerificado && (
+                        <AdminBadge tone="primary">Consentimiento OK</AdminBadge>
+                      )}
+                      {alreadyInHero && <AdminBadge tone="neutral">En el Hero</AdminBadge>}
+                      {media.taxonomiaUsos?.map((origin) => (
+                        <AdminBadge
+                          key={`${origin.nivel}-${origin.nodoId}-${origin.rol}`}
+                          tone="primary"
+                        >
+                          {formatTaxonomyOriginLabel(origin)}
+                        </AdminBadge>
+                      ))}
+                    </div>
+                  </div>
+                  <AdminButton
+                    variant={alreadyInHero ? 'secondary' : 'primary'}
+                    size="lg"
+                    disabled={alreadyInHero || createSlide.isPending}
+                    onClick={() => void linkMediaToHero(media)}
+                  >
+                    {alreadyInHero ? 'Ya en el Hero' : 'Vincular al Hero'}
+                  </AdminButton>
+                </div>
+              );
+            })}
           </div>
         )}
       </AdminDialog>

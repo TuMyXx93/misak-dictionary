@@ -20,6 +20,8 @@ import {
   type TaxonomyMediaLinkItem,
   useAdminMediaList,
   useAssignTaxonomiaMedio,
+  useCreateHeroSlide,
+  useDeleteHeroSlide,
   useReorderTaxonomiaGaleria,
   useTaxonomiaMedios,
   useUnlinkTaxonomiaMedio,
@@ -34,6 +36,7 @@ export interface TaxonomyMediaSectionProps {
   nodoLabel: string;
   nodeVersion?: number;
   canWrite: boolean;
+  canManageHero?: boolean;
 }
 
 interface PendingConflictState {
@@ -53,7 +56,9 @@ export function TaxonomyMediaSection({
   nodoLabel,
   nodeVersion,
   canWrite,
+  canManageHero,
 }: TaxonomyMediaSectionProps) {
+  const allowManageHero = canManageHero ?? canWrite;
   const {
     data: mediosData,
     isLoading,
@@ -66,6 +71,8 @@ export function TaxonomyMediaSection({
   const updateMutation = useUpdateTaxonomiaMedio();
   const reorderMutation = useReorderTaxonomiaGaleria();
   const unlinkMutation = useUnlinkTaxonomiaMedio();
+  const createHeroMutation = useCreateHeroSlide();
+  const deleteHeroMutation = useDeleteHeroSlide();
 
   const portada = mediosData?.portada ?? null;
   const galeria = mediosData?.galeria ?? [];
@@ -102,7 +109,9 @@ export function TaxonomyMediaSection({
     assignMutation.isPending ||
     updateMutation.isPending ||
     reorderMutation.isPending ||
-    unlinkMutation.isPending;
+    unlinkMutation.isPending ||
+    createHeroMutation.isPending ||
+    deleteHeroMutation.isPending;
 
   const runWithConflictHandling = async (
     action: () => Promise<unknown>,
@@ -281,6 +290,95 @@ export function TaxonomyMediaSection({
     }
   };
 
+  const handleShowInHero = async (
+    item: TaxonomyMediaLinkItem,
+    focalOverride?: { focalX: number; focalY: number },
+  ) => {
+    const ok = await runWithConflictHandling(() =>
+      createHeroMutation.mutateAsync({
+        medioId: item.medioId,
+        focalX: focalOverride?.focalX ?? item.focalX,
+        focalY: focalOverride?.focalY ?? item.focalY,
+      }),
+    );
+    if (ok) {
+      setActionSuccess(
+        'Imagen enviada al carrusel Hero en estado borrador para su revisión cultural.',
+      );
+    }
+  };
+
+  const handleRemoveFromHero = async (item: TaxonomyMediaLinkItem) => {
+    if (!item.heroSlide) return;
+    const heroId = item.heroSlide.id;
+    const heroVersion = item.heroSlide.version;
+    const ok = await runWithConflictHandling(
+      () => deleteHeroMutation.mutateAsync({ id: heroId, version: heroVersion }),
+      async (nextVersion) => {
+        await deleteHeroMutation.mutateAsync({ id: heroId, version: nextVersion });
+        setActionSuccess(
+          `Imagen retirada del carrusel Hero. Su vínculo con ${nodoLabel} permanece intacto.`,
+        );
+      },
+    );
+    if (ok) {
+      setActionSuccess(
+        `Imagen retirada del carrusel Hero. Su vínculo con ${nodoLabel} permanece intacto.`,
+      );
+    }
+  };
+
+  const renderHeroStatusBadge = (item: TaxonomyMediaLinkItem) => {
+    if (!item.heroSlide) return null;
+    const isPublished = item.heroSlide.estado === 'ratificado' && item.heroSlide.activo;
+    return (
+      <span
+        className={`px-2 py-0.5 text-[10px] font-bold rounded-md uppercase border ${
+          isPublished
+            ? 'bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-500/30'
+            : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30'
+        }`}
+      >
+        {isPublished
+          ? 'En Hero · Ratificada'
+          : item.heroSlide.estado === 'ratificado'
+            ? 'En Hero · Oculta'
+            : 'En Hero · En revisión'}
+      </span>
+    );
+  };
+
+  const renderHeroActionButton = (
+    item: TaxonomyMediaLinkItem,
+    label: string,
+    focalOverride?: { focalX: number; focalY: number },
+  ) => {
+    if (!allowManageHero) return null;
+    return item.heroSlide ? (
+      <AdminButton
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={isMutating}
+        onClick={() => void handleRemoveFromHero(item)}
+        aria-label={`Quitar "${label}" del carrusel Hero`}
+      >
+        Quitar del Hero
+      </AdminButton>
+    ) : (
+      <AdminButton
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={isMutating}
+        onClick={() => void handleShowInHero(item, focalOverride)}
+        aria-label={`Mostrar "${label}" en el carrusel Hero`}
+      >
+        Mostrar en Hero
+      </AdminButton>
+    );
+  };
+
   const uploadModalProps =
     nivel === 'campo'
       ? { campoSemanticoId: nodoId }
@@ -408,10 +506,20 @@ export function TaxonomyMediaSection({
                     >
                       {portada.medio.estado}
                     </span>
+                    {renderHeroStatusBadge(portada)}
                     <span className="text-[11px] font-mono text-[var(--admin-text-muted)]">
                       v{portada.version}
                     </span>
                   </div>
+
+                  {allowManageHero && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {renderHeroActionButton(portada, resolveMediaLabel(portada), {
+                        focalX,
+                        focalY,
+                      })}
+                    </div>
+                  )}
 
                   {canWrite && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -536,55 +644,63 @@ export function TaxonomyMediaSection({
                             >
                               {item.medio.estado}
                             </span>
+                            {renderHeroStatusBadge(item)}
                             <span className="font-mono">v{item.version}</span>
                           </div>
                         </div>
                       </div>
 
-                      {canWrite && (
+                      {(canWrite || allowManageHero) && (
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          <AdminButton
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            className="min-w-[48px] min-h-[48px] px-3"
-                            disabled={idx === 0 || isMutating}
-                            onClick={() => handleMoveGalleryItem(idx, -1)}
-                            aria-label={`Subir "${label}" en la galería`}
-                          >
-                            ↑
-                          </AdminButton>
-                          <AdminButton
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            className="min-w-[48px] min-h-[48px] px-3"
-                            disabled={idx === galeria.length - 1 || isMutating}
-                            onClick={() => handleMoveGalleryItem(idx, 1)}
-                            aria-label={`Bajar "${label}" en la galería`}
-                          >
-                            ↓
-                          </AdminButton>
-                          <AdminButton
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={isMutating}
-                            onClick={() => handlePromoteToPortada(item)}
-                            aria-label={`Usar "${label}" como portada`}
-                          >
-                            Usar como portada
-                          </AdminButton>
-                          <AdminButton
-                            type="button"
-                            variant="danger"
-                            size="sm"
-                            disabled={isMutating}
-                            onClick={() => handleUnlink(item, 'galería')}
-                            aria-label={`Desvincular "${label}" de la galería`}
-                          >
-                            Desvincular
-                          </AdminButton>
+                          {canWrite && (
+                            <>
+                              <AdminButton
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                className="min-w-[48px] min-h-[48px] px-3"
+                                disabled={idx === 0 || isMutating}
+                                onClick={() => handleMoveGalleryItem(idx, -1)}
+                                aria-label={`Subir "${label}" en la galería`}
+                              >
+                                ↑
+                              </AdminButton>
+                              <AdminButton
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                className="min-w-[48px] min-h-[48px] px-3"
+                                disabled={idx === galeria.length - 1 || isMutating}
+                                onClick={() => handleMoveGalleryItem(idx, 1)}
+                                aria-label={`Bajar "${label}" en la galería`}
+                              >
+                                ↓
+                              </AdminButton>
+                              <AdminButton
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={isMutating}
+                                onClick={() => handlePromoteToPortada(item)}
+                                aria-label={`Usar "${label}" como portada`}
+                              >
+                                Usar como portada
+                              </AdminButton>
+                            </>
+                          )}
+                          {renderHeroActionButton(item, label)}
+                          {canWrite && (
+                            <AdminButton
+                              type="button"
+                              variant="danger"
+                              size="sm"
+                              disabled={isMutating}
+                              onClick={() => handleUnlink(item, 'galería')}
+                              aria-label={`Desvincular "${label}" de la galería`}
+                            >
+                              Desvincular
+                            </AdminButton>
+                          )}
                         </div>
                       )}
                     </li>

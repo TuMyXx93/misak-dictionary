@@ -107,6 +107,16 @@ export interface MedioCultural {
   microcampo?: MedioTaxonomyNodeSummary | null;
   variantes?: MedioVarianteInfo[] | undefined;
   usos?: MedioUsosSummary | undefined;
+  taxonomiaUsos?: MedioTaxonomiaUsoSummary[] | undefined;
+  heroSlideId?: string | null | undefined;
+}
+
+export interface MedioTaxonomiaUsoSummary {
+  nivel: 'campo' | 'subcampo' | 'microcampo';
+  nodoId: string;
+  nombreNamtrik: string | null;
+  nombreEspanol: string;
+  rol: 'portada' | 'galeria';
 }
 
 export interface MedioVarianteInfo {

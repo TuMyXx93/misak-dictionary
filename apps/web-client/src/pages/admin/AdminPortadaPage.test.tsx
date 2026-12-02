@@ -120,8 +120,9 @@ const mockSlotsResponse = {
 const mockReorderMutate = vi.fn();
 const mockUpdateConfigMutate = vi.fn();
 const mockUpdateSlotMutate = vi.fn();
+const mockUseAdminMediaList = vi.fn();
 
-let currentMockSlides = mockSlides;
+let currentMockSlides: Array<Record<string, unknown>> = mockSlides;
 
 vi.mock('@/stores/authStore', () => ({
   useAuthStore: (selector?: (state: { user: typeof currentMockUser }) => unknown) =>
@@ -137,10 +138,7 @@ vi.mock('@/hooks/useAdmin', async (importOriginal) => {
       isLoading: false,
       refetch: vi.fn().mockResolvedValue({ data: currentMockSlides }),
     }),
-    useAdminMediaList: () => ({
-      data: { items: [] },
-      isLoading: false,
-    }),
+    useAdminMediaList: (...args: unknown[]) => mockUseAdminMediaList(...args),
     useCreateHeroSlide: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useUpdateHeroSlide: () => ({ mutateAsync: vi.fn(), isPending: false }),
     useRatifyHeroSlide: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -175,6 +173,10 @@ describe('AdminPortadaPage', () => {
     vi.clearAllMocks();
     currentMockUser = superAdminMockUser;
     currentMockSlides = mockSlides;
+    mockUseAdminMediaList.mockReturnValue({
+      data: { items: [] },
+      isLoading: false,
+    });
     mockReorderMutate.mockResolvedValue(mockSlides);
     mockUpdateConfigMutate.mockResolvedValue({ ...mockConfigResponse, version: 3 });
     mockUpdateSlotMutate.mockResolvedValue({ ...mockSlotsResponse.slots[0], version: 2 });
@@ -340,5 +342,76 @@ describe('AdminPortadaPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/media:write/i)).toBeNull();
     expect(screen.queryByText(/hasta que vincules/i)).toBeNull();
+  });
+
+  it('muestra badges de origen taxonómico, permite filtrar Desde Taxonomía y bloquea duplicados en el selector (R-023)', () => {
+    currentMockSlides = [
+      {
+        ...mockSlides[0],
+        origenTaxonomia: [
+          {
+            nivel: 'campo',
+            nodoId: '1',
+            nombreNamtrik: 'Yá',
+            nombreEspanol: 'La casa',
+            rol: 'portada',
+          },
+        ],
+      },
+      {
+        ...mockSlides[1],
+        origenTaxonomia: [],
+      },
+    ];
+
+    mockUseAdminMediaList.mockReturnValue({
+      data: {
+        items: [
+          {
+            id: '100',
+            uuid: 'u-100',
+            tipo: 'imagen',
+            proposito: 'ilustracion_cultural',
+            filename: 'ya.webp',
+            mimetype: 'image/webp',
+            sizeBytes: '1024',
+            hashSha256: 'abc',
+            estado: 'ratificado',
+            licenciaComunitaria: 'Misak',
+            consentimientoVerificado: true,
+            createdAt: '2026-12-01T00:00:00Z',
+            updatedAt: '2026-12-01T00:00:00Z',
+            usos: { heroSlides: 1, taxonomiaPortadas: 1, taxonomiaGalerias: 0 },
+            taxonomiaUsos: [
+              {
+                nivel: 'campo',
+                nodoId: '1',
+                nombreNamtrik: 'Yá',
+                nombreEspanol: 'La casa',
+                rol: 'portada',
+              },
+            ],
+          },
+        ],
+      },
+      isLoading: false,
+    });
+
+    renderPage();
+
+    expect(screen.getByText('Campo: Yá · portada')).toBeInTheDocument();
+    expect(screen.getByText('Directa')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar imagen del catálogo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Desde Taxonomía' }));
+
+    expect(mockUseAdminMediaList).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: 'imagen',
+        origen: 'taxonomia',
+      }),
+      expect.objectContaining({ enabled: true }),
+    );
+    expect(screen.getByRole('button', { name: 'Ya en el Hero' })).toBeDisabled();
   });
 });

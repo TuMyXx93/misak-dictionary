@@ -26,6 +26,8 @@ vi.mock('@/hooks/useAdmin', async (importOriginal) => {
     useUpdateTaxonomiaMedio: vi.fn(),
     useReorderTaxonomiaGaleria: vi.fn(),
     useUnlinkTaxonomiaMedio: vi.fn(),
+    useCreateHeroSlide: vi.fn(),
+    useDeleteHeroSlide: vi.fn(),
     useAdminMediaList: vi.fn(),
     useUploadAdminMedia: vi.fn(),
     useAdminMediaTaxonomyCatalog: vi.fn(),
@@ -158,6 +160,16 @@ describe('TaxonomiaAdminPage (Spec 012 v0.2.0 + Spec 017 T-029)', () => {
       mutateAsync: vi.fn(),
       isPending: false,
     } as unknown as ReturnType<typeof useAdminModule.useUnlinkTaxonomiaMedio>);
+
+    vi.mocked(useAdminModule.useCreateHeroSlide).mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useCreateHeroSlide>);
+
+    vi.mocked(useAdminModule.useDeleteHeroSlide).mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useDeleteHeroSlide>);
 
     vi.mocked(useAdminModule.useAdminMediaList).mockReturnValue({
       data: { items: [], total: 0, limit: 24, offset: 0 },

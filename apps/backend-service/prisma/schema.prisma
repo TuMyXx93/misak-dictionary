@@ -581,6 +581,10 @@ model MedioVariante {
   @@map("medios_variantes")
 }
 
+/// Diapositivas configurables del carrusel Hero (Spec 017).
+/// PostgreSQL gestiona manualmente en `0017_hero_slide_unique_medio/migration.sql`
+/// el índice único parcial `uq_hero_slides_medio_active` (`WHERE deleted_at IS NULL`)
+/// para impedir slides activos duplicados por `medio_id`.
 model HeroSlide {
   id                 BigInt        @id @default(autoincrement())
   uuid               String        @unique @default(uuid()) @db.Uuid

@@ -28,9 +28,9 @@ const DEFAULT_HERO_CONFIG: HomeHeroConfig = {
 };
 
 const SCRIM_OVERLAY_CLASS: Record<HeroScrimIntensity, string> = {
-  suave: 'from-background/95 via-black/15 to-black/35',
-  medio: 'from-background via-black/30 to-black/55',
-  alto: 'from-background via-black/55 to-black/75',
+  suave: 'from-background/95 via-black/20 to-black/50',
+  medio: 'from-background via-black/35 to-black/65',
+  alto: 'from-background via-black/55 to-black/80',
 };
 
 const HeroRotatingHeading = ({
@@ -53,7 +53,7 @@ const HeroRotatingHeading = ({
       tabIndex={-1}
       className="text-fluid-hero font-bold text-white font-display tracking-tight leading-none focus:outline-none"
       style={{
-        textShadow: '0 4px 18px rgba(0, 0, 0, 0.82)',
+        textShadow: '0 2px 10px rgba(0, 0, 0, 0.9), 0 4px 22px rgba(0, 0, 0, 0.78)',
         fontKerning: 'normal',
         fontSynthesis: 'none',
       }}
@@ -90,6 +90,8 @@ function resolveBestPreloadUrl(slide: PublicHeroSlide): string {
  */
 export const HeroSection = () => {
   const sectionRef = useRef<HTMLElement>(null);
+  const controlsRef = useRef<HTMLFieldSetElement>(null);
+  const isPointerFocusRef = useRef(false);
   const { data: heroData } = useHomeHero();
   const isCompactPortrait = useMediaQuery('(max-width: 639px)');
 
@@ -109,9 +111,10 @@ export const HeroSection = () => {
   const {
     isViewportOrTabHidden,
     prefersReducedMotion,
-    userPaused,
     isImageRotationPaused,
     isHeadingRotationPaused,
+    isPausedForControl,
+    pauseReason,
     canPreloadNext,
     toggleUserPaused,
     setIsHoverOrFocusPaused,
@@ -141,19 +144,19 @@ export const HeroSection = () => {
     setActiveIndex((prev) => (prev - 1 + validSlides.length) % validSlides.length);
   }, [validSlides.length]);
 
-  // Auto-rotación automática del carrusel exclusivamente cuando !isImageRotationPaused y >= 2 slides
+  // Auto-rotación determinista del carrusel exclusivamente cuando !isImageRotationPaused y >= 2 slides
   useEffect(() => {
     if (isImageRotationPaused || validSlides.length <= 1) {
       return;
     }
 
     const intervalMs = Math.max(5, Math.min(30, config.intervalSeconds)) * 1000;
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % validSlides.length);
     }, intervalMs);
 
     return () => {
-      clearInterval(timer);
+      window.clearInterval(timer);
     };
   }, [isImageRotationPaused, validSlides.length, config.intervalSeconds]);
 
@@ -169,46 +172,75 @@ export const HeroSection = () => {
     const intervalMs = Math.max(5, Math.min(30, config.intervalSeconds)) * 1000;
     const delayMs = Math.max(250, intervalMs - 1500);
 
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       if (typeof Image === 'undefined') return;
       const preloader = new Image();
       preloader.src = resolveBestPreloadUrl(nextSlide);
     }, delayMs);
 
     return () => {
-      clearTimeout(timer);
+      window.clearTimeout(timer);
     };
   }, [canPreloadNext, validSlides, safeIndex, config.intervalSeconds]);
 
-  // Pausar carrusel al situar puntero o foco dentro de la sección Hero (cuando config.pauseOnHoverOrFocus)
+  // Pausar únicamente al interactuar por puntero fino o teclado sobre los controles del carrusel
+  // (nunca sobre toda la sección ni ante foco programático de useRouteFocus o eventos táctiles).
   useEffect(() => {
-    const element = sectionRef.current;
-    if (!element || !config.pauseOnHoverOrFocus) {
+    const controlsEl = controlsRef.current;
+    if (!controlsEl || validSlides.length <= 1 || !config.pauseOnHoverOrFocus) {
       setIsHoverOrFocusPaused(false);
       return;
     }
 
-    const handleEnter = () => setIsHoverOrFocusPaused(true);
-    const handleLeave = () => setIsHoverOrFocusPaused(false);
-    const handleFocusIn = () => setIsHoverOrFocusPaused(true);
+    const supportsFineHover =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(hover: hover) and (pointer: fine)').matches
+        : false;
+
+    const handlePointerDown = () => {
+      isPointerFocusRef.current = true;
+    };
+    const handleKeyDown = () => {
+      isPointerFocusRef.current = false;
+    };
+    const handlePointerEnter = (event: PointerEvent) => {
+      if (supportsFineHover && event.pointerType === 'mouse') {
+        setIsHoverOrFocusPaused(true);
+      }
+    };
+    const handlePointerLeave = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse') {
+        setIsHoverOrFocusPaused(false);
+      }
+    };
+    const handleFocusIn = () => {
+      if (!isPointerFocusRef.current) {
+        setIsHoverOrFocusPaused(true);
+      }
+    };
     const handleFocusOut = (event: FocusEvent) => {
-      if (!element.contains(event.relatedTarget as Node | null)) {
+      if (!controlsEl.contains(event.relatedTarget as Node | null)) {
+        isPointerFocusRef.current = false;
         setIsHoverOrFocusPaused(false);
       }
     };
 
-    element.addEventListener('mouseenter', handleEnter);
-    element.addEventListener('mouseleave', handleLeave);
-    element.addEventListener('focusin', handleFocusIn);
-    element.addEventListener('focusout', handleFocusOut);
+    controlsEl.addEventListener('pointerdown', handlePointerDown);
+    controlsEl.addEventListener('keydown', handleKeyDown);
+    controlsEl.addEventListener('pointerenter', handlePointerEnter);
+    controlsEl.addEventListener('pointerleave', handlePointerLeave);
+    controlsEl.addEventListener('focusin', handleFocusIn);
+    controlsEl.addEventListener('focusout', handleFocusOut);
 
     return () => {
-      element.removeEventListener('mouseenter', handleEnter);
-      element.removeEventListener('mouseleave', handleLeave);
-      element.removeEventListener('focusin', handleFocusIn);
-      element.removeEventListener('focusout', handleFocusOut);
+      controlsEl.removeEventListener('pointerdown', handlePointerDown);
+      controlsEl.removeEventListener('keydown', handleKeyDown);
+      controlsEl.removeEventListener('pointerenter', handlePointerEnter);
+      controlsEl.removeEventListener('pointerleave', handlePointerLeave);
+      controlsEl.removeEventListener('focusin', handleFocusIn);
+      controlsEl.removeEventListener('focusout', handleFocusOut);
     };
-  }, [config.pauseOnHoverOrFocus, setIsHoverOrFocusPaused]);
+  }, [config.pauseOnHoverOrFocus, validSlides.length, setIsHoverOrFocusPaused]);
 
   const effectiveTransitionDuration =
     prefersReducedMotion || config.transitionStyle === 'none'
@@ -251,7 +283,7 @@ export const HeroSection = () => {
               transition={{ duration: effectiveTransitionDuration, ease: 'easeOut' }}
             >
               <LazyImage
-                priority
+                priority={safeIndex === 0}
                 fetchPriority={safeIndex === 0 ? 'high' : 'low'}
                 src={resolveApiAssetUrl(activeSlide.fallbackUrl)}
                 webpSrcSet={buildWebpSrcSet(activeSlide.uuid, activeSlide.variants)}
@@ -308,23 +340,24 @@ export const HeroSection = () => {
         <SemanticFieldsLayer />
 
         {/* Zona inferior minimalista: controles de carrusel solo si > 1 imagen + créditos opcionales + scroll cue */}
-        <div className="relative z-20 shrink-0 flex flex-col items-center gap-[clamp(0.35rem,1.4svh,0.875rem)]">
+        <div className="relative z-20 shrink-0 flex flex-col items-center gap-[clamp(0.45rem,1.6svh,1rem)]">
           {hasMultipleSlides && (
             <fieldset
+              ref={controlsRef}
               aria-label="Controles de imágenes del Hero"
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-2.5 py-1 backdrop-blur-md shadow-lg m-0"
+              className="inline-flex flex-wrap items-center justify-center gap-0.5 sm:gap-1 border-0 p-0 m-0 bg-transparent"
             >
               <button
                 type="button"
                 onClick={goToPrevious}
                 aria-label="Imagen anterior del hero"
-                className="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-white/90 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full bg-transparent border-0 text-white/75 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white focus-visible:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/85 transition-colors cursor-pointer [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.88))]"
               >
                 <svg
-                  className="w-5 h-5"
+                  className="w-[18px] h-[18px]"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={2}
+                  strokeWidth={1.75}
                   viewBox="0 0 24 24"
                   aria-hidden="true"
                 >
@@ -335,17 +368,23 @@ export const HeroSection = () => {
               <button
                 type="button"
                 onClick={toggleUserPaused}
-                aria-pressed={userPaused}
+                aria-pressed={isPausedForControl}
                 aria-label={
-                  userPaused
-                    ? 'Reanudar presentación de imágenes del hero'
-                    : 'Pausar presentación de imágenes del hero'
+                  pauseReason === 'reduced-motion'
+                    ? 'Auto-rotación pausada por preferencia de movimiento reducido'
+                    : isPausedForControl
+                      ? 'Reanudar presentación de imágenes del hero'
+                      : 'Pausar presentación de imágenes del hero'
                 }
-                className="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-white/95 hover:text-white hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] transition-colors cursor-pointer"
+                className={`inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full bg-transparent border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/85 transition-colors cursor-pointer [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.88))] ${
+                  isPausedForControl
+                    ? 'text-[#FF6CA3]'
+                    : 'text-white/75 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white focus-visible:text-white'
+                }`}
               >
-                {userPaused ? (
+                {isPausedForControl ? (
                   <svg
-                    className="w-5 h-5"
+                    className="w-[17px] h-[17px]"
                     fill="currentColor"
                     viewBox="0 0 24 24"
                     aria-hidden="true"
@@ -354,21 +393,18 @@ export const HeroSection = () => {
                   </svg>
                 ) : (
                   <svg
-                    className="w-5 h-5"
+                    className="w-[17px] h-[17px]"
                     fill="currentColor"
                     viewBox="0 0 24 24"
                     aria-hidden="true"
                   >
-                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                    <path d="M7 5h3.25v14H7V5zm6.75 0H17v14h-3.25V5z" />
                   </svg>
                 )}
               </button>
 
               {config.showIndicators && (
-                <fieldset
-                  className="hidden xs:flex items-center gap-1.5 px-1 border-0 p-0 m-0"
-                  aria-label="Diapositivas"
-                >
+                <div className="flex items-center">
                   {validSlides.map((slide, idx) => {
                     const isCurrent = idx === safeIndex;
                     return (
@@ -378,33 +414,33 @@ export const HeroSection = () => {
                         onClick={() => setActiveIndex(idx)}
                         aria-current={isCurrent ? 'true' : undefined}
                         aria-label={`Mostrar imagen ${idx + 1} de ${validSlides.length}`}
-                        className="inline-flex items-center justify-center min-w-[28px] min-h-[28px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] cursor-pointer"
+                        className="group inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full bg-transparent border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/85 cursor-pointer [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.88))]"
                       >
                         <span
                           aria-hidden="true"
                           className={`block rounded-full transition-all ${
                             isCurrent
-                              ? 'w-4 h-2 bg-[#E52D6D]'
-                              : 'w-2 h-2 bg-white/45 hover:bg-white/75'
+                              ? 'w-4 h-1.5 bg-[#FF5E99]'
+                              : 'w-1.5 h-1.5 bg-white/70 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-white group-focus-visible:bg-white'
                           }`}
                         />
                       </button>
                     );
                   })}
-                </fieldset>
+                </div>
               )}
 
               <button
                 type="button"
                 onClick={goToNext}
                 aria-label="Siguiente imagen del hero"
-                className="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-white/90 hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full bg-transparent border-0 text-white/75 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white focus-visible:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/85 transition-colors cursor-pointer [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.88))]"
               >
                 <svg
-                  className="w-5 h-5"
+                  className="w-[18px] h-[18px]"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={2}
+                  strokeWidth={1.75}
                   viewBox="0 0 24 24"
                   aria-hidden="true"
                 >
@@ -415,7 +451,7 @@ export const HeroSection = () => {
           )}
 
           {config.showCreditsChip && activeSlide?.creditos.autor && (
-            <p className="text-[11px] text-white/80 bg-black/45 px-3 py-1 rounded-full border border-white/10 backdrop-blur-xs">
+            <p className="text-[11px] text-white/85 bg-black/45 px-3 py-1 rounded-full border border-white/10">
               Foto: {activeSlide.creditos.autor} · Pueblo Misak
             </p>
           )}

@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiHomeHero } from '@/services/dictionaryApi';
 import { renderWithQueryClient } from '../../test/renderWithQueryClient';
 import { HeroSection } from './HeroSection';
@@ -72,11 +72,22 @@ const renderHero = () =>
   );
 
 describe('HeroSection', () => {
+  const originalMatchMedia = window.matchMedia;
+
   beforeEach(() => {
     mockHeroResponse = {
       config: BASE_CONFIG,
       slides: [],
     };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: originalMatchMedia,
+    });
   });
 
   it('con 0 slides renderiza lienzo atmosférico limpio sin <img>, sin controles ni octavo botón', () => {
@@ -159,5 +170,97 @@ describe('HeroSection', () => {
     await waitFor(() => {
       expect(container.querySelector('img[alt="Paisaje Misak 2"]')).toBeNull();
     });
+  });
+
+  it('renderiza controles minimalistas sin cápsula ni backdrop-blur y mantiene indicadores visibles en móvil (R-022)', () => {
+    mockHeroResponse = {
+      config: BASE_CONFIG,
+      slides: [makeSlide(1), makeSlide(2)],
+    };
+
+    renderHero();
+
+    const controls = screen.getByRole('group', { name: /Controles de imágenes del Hero/i });
+    expect(controls.className).not.toContain('backdrop-blur-md');
+    expect(controls.className).not.toContain('bg-black/55');
+    expect(controls.className).not.toContain('border-white/15');
+
+    const dot1 = screen.getByRole('button', { name: 'Mostrar imagen 1 de 2' });
+    const dot2 = screen.getByRole('button', { name: 'Mostrar imagen 2 de 2' });
+    expect(dot1.parentElement).toBeInTheDocument();
+    expect(dot1.parentElement?.className).not.toContain('hidden');
+    expect(dot1).toHaveClass('min-w-[44px]', 'min-h-[44px]');
+    expect(dot2).toHaveClass('min-w-[44px]', 'min-h-[44px]');
+
+    // Chip de créditos sin backdrop-blur-xs
+    const credits = screen.getByText(/Foto: Fotógrafo 1/i);
+    expect(credits.className).not.toContain('backdrop-blur');
+    // Sin fieldset anidado
+    expect(controls.querySelector('fieldset')).toBeNull();
+  });
+
+  it('rota automáticamente aunque h1 reciba foco programático o llegue un evento táctil, y pausa solo con puntero fino sobre controles (R-021)', () => {
+    vi.useFakeTimers();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(hover: hover) and (pointer: fine)',
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    mockHeroResponse = {
+      config: { ...BASE_CONFIG, intervalSeconds: 5 },
+      slides: [makeSlide(1), makeSlide(2)],
+    };
+
+    const { container } = renderHero();
+
+    // Simular useRouteFocus enfocando h1 dentro de #inicio -> NO debe pausar el carrusel
+    const h1 = screen.getByRole('heading', { level: 1 });
+    act(() => {
+      h1.focus();
+    });
+
+    // Evento táctil sintético sobre la sección o controles tampoco debe pausar el carrusel
+    const section = container.querySelector('#inicio') as HTMLElement;
+    const controls = screen.getByRole('group', { name: /Controles de imágenes del Hero/i });
+    act(() => {
+      section.dispatchEvent(new Event('mouseenter', { bubbles: false }));
+      const touchEnter = new Event('pointerenter', { bubbles: false });
+      Object.defineProperty(touchEnter, 'pointerType', { value: 'touch' });
+      controls.dispatchEvent(touchEnter);
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(5100);
+    });
+    expect(container.querySelector('img[alt="Paisaje Misak 2"]')).toBeInTheDocument();
+
+    // Puntero fino (mouse) sobre los controles sí pausa temporalmente la rotación
+    act(() => {
+      const mouseEnter = new Event('pointerenter', { bubbles: false });
+      Object.defineProperty(mouseEnter, 'pointerType', { value: 'mouse' });
+      controls.dispatchEvent(mouseEnter);
+    });
+    act(() => {
+      vi.advanceTimersByTime(5100);
+    });
+    // Sigue en slide 2
+    expect(container.querySelector('img[alt="Paisaje Misak 2"]')).toBeInTheDocument();
+
+    // Al retirar el puntero fino, vuelve a rotar
+    act(() => {
+      const mouseLeave = new Event('pointerleave', { bubbles: false });
+      Object.defineProperty(mouseLeave, 'pointerType', { value: 'mouse' });
+      controls.dispatchEvent(mouseLeave);
+    });
+    act(() => {
+      vi.advanceTimersByTime(5100);
+    });
+    expect(container.querySelector('img[alt="Paisaje Misak 1"]')).toBeInTheDocument();
   });
 });

@@ -9,6 +9,7 @@ import type {
 export interface ListMediosFilter {
   tipo?: TipoMedio | undefined;
   estado?: EstadoMedio | undefined;
+  origen?: 'taxonomia' | 'directo' | undefined;
   sentidoId?: bigint | undefined;
   formaId?: bigint | undefined;
   campoSemanticoId?: bigint | undefined;

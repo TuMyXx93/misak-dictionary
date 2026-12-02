@@ -38,6 +38,7 @@ describe('ManageHeroSlidesUseCase', () => {
   let mockHeroRepo: {
     findAllAdmin: ReturnType<typeof vi.fn>;
     findById: ReturnType<typeof vi.fn>;
+    findActiveByMedioId: ReturnType<typeof vi.fn>;
     withTransaction: ReturnType<typeof vi.fn>;
   };
 
@@ -94,6 +95,7 @@ describe('ManageHeroSlidesUseCase', () => {
     mockHeroRepo = {
       findAllAdmin: vi.fn().mockResolvedValue([]),
       findById: vi.fn(),
+      findActiveByMedioId: vi.fn().mockResolvedValue(null),
       withTransaction: vi.fn(async (cb: (repo: unknown, tx: unknown) => unknown) =>
         cb(mockTxRepo, {}),
       ),
@@ -285,6 +287,22 @@ describe('ManageHeroSlidesUseCase', () => {
       expect.anything(),
       expect.objectContaining({ action: 'HERO_SLIDE_DELETE' }),
     );
+  });
+
+  it('rechaza vincular dos veces el mismo medio al Hero con 409 HERO_SLIDE_ALREADY_EXISTS', async () => {
+    mockPrisma.medioCultural.findFirst.mockResolvedValue({
+      id: 50n,
+      uuid: 'medio-uuid-50',
+      tipo: 'imagen',
+      estado: 'ratificado',
+    });
+    mockHeroRepo.findActiveByMedioId.mockResolvedValue(baseSlide);
+
+    await expect(useCase.create({ medioId: 50n }, actorEditor)).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'HERO_SLIDE_ALREADY_EXISTS',
+    });
+    expect(mockTxRepo.create).not.toHaveBeenCalled();
   });
 
   it('propaga AppError 404 al eliminar un slide inexistente', async () => {

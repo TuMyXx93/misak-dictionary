@@ -111,6 +111,7 @@ describe('ManageTaxonomiaMediosUseCase (Spec 017 T-025)', () => {
       }),
     );
     expect(res.portada?.medioId).toBe('20');
+    expect(res.portada?.heroSlide).toBeNull();
     expect(res.galeria).toEqual([]);
     expect(mockAudit.recordInTx).toHaveBeenCalledWith(
       mockPrisma,
@@ -183,5 +184,40 @@ describe('ManageTaxonomiaMediosUseCase (Spec 017 T-025)', () => {
       mockPrisma,
       expect.objectContaining({ action: 'TAXONOMIA_MEDIA_UNLINK', entityId: '500' }),
     );
+  });
+
+  it('proyecta heroSlide cuando una imagen taxonómica está vinculada al Hero (R-023)', async () => {
+    mockPrisma.campoSemantico.findFirst.mockResolvedValue({
+      id: 1n,
+      version: 1,
+      updatedAt: new Date(),
+    });
+    mockPrisma.taxonomiaMedio.findMany.mockResolvedValue([
+      {
+        ...baseLinkRow,
+        medio: {
+          ...baseLinkRow.medio,
+          heroSlides: [
+            {
+              id: 88n,
+              activo: true,
+              estado: 'ratificado',
+              orden: 0,
+              version: 3,
+            },
+          ],
+        },
+      },
+    ]);
+
+    const res = await useCase.list('campo', 1n);
+
+    expect(res.portada?.heroSlide).toEqual({
+      id: '88',
+      activo: true,
+      estado: 'ratificado',
+      orden: 0,
+      version: 3,
+    });
   });
 });

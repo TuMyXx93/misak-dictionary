@@ -44,6 +44,18 @@ const TAXONOMIA_MEDIA_INCLUDE = {
       variantes: {
         orderBy: { anchoPx: 'asc' as const },
       },
+      heroSlides: {
+        where: { deletedAt: null },
+        select: {
+          id: true,
+          activo: true,
+          estado: true,
+          orden: true,
+          version: true,
+        },
+        orderBy: { orden: 'asc' as const },
+        take: 1,
+      },
     },
   },
 } as const;
@@ -51,6 +63,14 @@ const TAXONOMIA_MEDIA_INCLUDE = {
 export type TaxonomiaMedioWithMedia = Prisma.TaxonomiaMedioGetPayload<{
   include: typeof TAXONOMIA_MEDIA_INCLUDE;
 }>;
+
+export interface SerializedTaxonomyHeroSlideRef {
+  id: string;
+  activo: boolean;
+  estado: string;
+  orden: number;
+  version: number;
+}
 
 export interface SerializedTaxonomyMediaLink {
   id: string;
@@ -64,6 +84,7 @@ export interface SerializedTaxonomyMediaLink {
   version: number;
   createdAt: string;
   updatedAt: string;
+  heroSlide: SerializedTaxonomyHeroSlideRef | null;
   medio: {
     id: string;
     uuid: string;
@@ -97,6 +118,7 @@ function nodeWhere(nivel: NormalizedTaxonomyNivel, nodoId: bigint) {
 }
 
 function serializeLink(link: TaxonomiaMedioWithMedia): SerializedTaxonomyMediaLink {
+  const activeHero = link.medio.heroSlides?.[0];
   return {
     id: link.id.toString(),
     uuid: link.uuid,
@@ -109,6 +131,15 @@ function serializeLink(link: TaxonomiaMedioWithMedia): SerializedTaxonomyMediaLi
     version: link.version,
     createdAt: link.createdAt.toISOString(),
     updatedAt: link.updatedAt.toISOString(),
+    heroSlide: activeHero
+      ? {
+          id: activeHero.id.toString(),
+          activo: activeHero.activo,
+          estado: activeHero.estado,
+          orden: activeHero.orden,
+          version: activeHero.version,
+        }
+      : null,
     medio: {
       id: link.medio.id.toString(),
       uuid: link.medio.uuid,

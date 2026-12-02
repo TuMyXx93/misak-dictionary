@@ -160,6 +160,24 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
       expect(json.data).toHaveLength(1);
     });
 
+    it('reenvía el filtro origen=taxonomia a ListMediaUseCase (R-023)', async () => {
+      mockUserPermissions = [PERMISSIONS.MEDIOS_LEER];
+      mockListMediaExecute.mockResolvedValue({ items: [], total: 0 });
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/?tipo=imagen&origen=taxonomia',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockListMediaExecute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tipo: 'imagen',
+          origen: 'taxonomia',
+        }),
+      );
+    });
+
     it('deniega acceso con 403 Forbidden si el usuario carece de permiso media:read', async () => {
       mockUserPermissions = [PERMISSIONS.AUDITORIA_LEER]; // Solo auditoría
 

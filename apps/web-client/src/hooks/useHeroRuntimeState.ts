@@ -8,6 +8,8 @@ export interface UseHeroRuntimeStateOptions {
   pauseOnHoverOrFocus?: boolean;
 }
 
+export type HeroPauseReason = 'user' | 'reduced-motion' | 'save-data' | 'auto-disabled' | null;
+
 export interface UseHeroRuntimeStateReturn {
   isIntersecting: boolean;
   isDocumentVisible: boolean;
@@ -18,6 +20,8 @@ export interface UseHeroRuntimeStateReturn {
   isSaveData: boolean;
   isImageRotationPaused: boolean;
   isHeadingRotationPaused: boolean;
+  isPausedForControl: boolean;
+  pauseReason: HeroPauseReason;
   canPreloadNext: boolean;
   toggleUserPaused: () => void;
   setUserPaused: (paused: boolean) => void;
@@ -36,6 +40,7 @@ export function useHeroRuntimeState({
     typeof document !== 'undefined' ? document.visibilityState !== 'hidden' : true,
   );
   const [userPaused, setUserPaused] = useState(false);
+  const [saveDataResumed, setSaveDataResumed] = useState(false);
   const [isHoverOrFocusPaused, setIsHoverOrFocusPaused] = useState(false);
 
   const isSaveData =
@@ -56,7 +61,7 @@ export function useHeroRuntimeState({
           setIsIntersecting(entry.isIntersecting);
         }
       },
-      { threshold: 0.15 },
+      { threshold: 0.05 },
     );
 
     observer.observe(element);
@@ -76,9 +81,33 @@ export function useHeroRuntimeState({
     };
   }, []);
 
+  useEffect(() => {
+    if (slideCount <= 1 || !pauseOnHoverOrFocus) {
+      setIsHoverOrFocusPaused(false);
+    }
+  }, [slideCount, pauseOnHoverOrFocus]);
+
+  const effectiveSaveDataPause = isSaveData && !saveDataResumed;
+
+  const pauseReason: HeroPauseReason = prefersReducedMotion
+    ? 'reduced-motion'
+    : !autoRotateEnabled
+      ? 'auto-disabled'
+      : userPaused
+        ? 'user'
+        : effectiveSaveDataPause
+          ? 'save-data'
+          : null;
+
   const toggleUserPaused = useCallback(() => {
+    if (prefersReducedMotion) return;
+    if (effectiveSaveDataPause) {
+      setSaveDataResumed(true);
+      setUserPaused(false);
+      return;
+    }
     setUserPaused((prev) => !prev);
-  }, []);
+  }, [prefersReducedMotion, effectiveSaveDataPause]);
 
   const isViewportOrTabHidden = !isIntersecting || !isDocumentVisible;
 
@@ -90,12 +119,18 @@ export function useHeroRuntimeState({
     isViewportOrTabHidden ||
     userPaused ||
     (pauseOnHoverOrFocus && isHoverOrFocusPaused) ||
-    isSaveData;
+    effectiveSaveDataPause;
 
   const isHeadingRotationPaused = prefersReducedMotion || isViewportOrTabHidden;
+  const isPausedForControl = pauseReason !== null;
 
   const canPreloadNext =
-    slideCount > 1 && !prefersReducedMotion && !userPaused && !isViewportOrTabHidden && !isSaveData;
+    slideCount > 1 &&
+    !prefersReducedMotion &&
+    autoRotateEnabled &&
+    !userPaused &&
+    !isViewportOrTabHidden &&
+    !effectiveSaveDataPause;
 
   return {
     isIntersecting,
@@ -107,6 +142,8 @@ export function useHeroRuntimeState({
     isSaveData,
     isImageRotationPaused,
     isHeadingRotationPaused,
+    isPausedForControl,
+    pauseReason,
     canPreloadNext,
     toggleUserPaused,
     setUserPaused,

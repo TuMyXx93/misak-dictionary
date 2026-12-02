@@ -1,3 +1,4 @@
+import { Prisma } from '../../../generated/prisma/client.js';
 import {
   HeroSlideRepository,
   type HeroSlideWithMedia,
@@ -108,24 +109,47 @@ export class ManageHeroSlidesUseCase {
       );
     }
 
+    const existingSlide = await this.heroSlideRepository.findActiveByMedioId?.(input.medioId);
+    if (existingSlide) {
+      throw new AppError(
+        'Esta imagen ya está vinculada al carrusel Hero.',
+        409,
+        true,
+        'HERO_SLIDE_ALREADY_EXISTS',
+      );
+    }
+
     return this.heroSlideRepository.withTransaction(async (txRepo, tx) => {
       const orden = input.orden ?? (await txRepo.getNextOrden());
-      const created = await txRepo.create({
-        medioId: input.medioId,
-        orden,
-        activo: input.activo ?? true,
-        altTextOverride: input.altTextOverride?.trim() || null,
-        tituloCortoNamtrik: input.tituloCortoNamtrik?.trim() || null,
-        tituloCortoEspanol: input.tituloCortoEspanol?.trim() || null,
-        scrimIntensity: input.scrimIntensity ?? 'medio',
-        focalX: input.focalX ?? 50,
-        focalY: input.focalY ?? 50,
-        mobileFocalX: input.mobileFocalX ?? 50,
-        mobileFocalY: input.mobileFocalY ?? 50,
-        vigenteDesde: input.vigenteDesde ?? null,
-        vigenteHasta: input.vigenteHasta ?? null,
-        creadoPorId: actor.userId,
-      });
+      let created: HeroSlideWithMedia;
+      try {
+        created = await txRepo.create({
+          medioId: input.medioId,
+          orden,
+          activo: input.activo ?? true,
+          altTextOverride: input.altTextOverride?.trim() || null,
+          tituloCortoNamtrik: input.tituloCortoNamtrik?.trim() || null,
+          tituloCortoEspanol: input.tituloCortoEspanol?.trim() || null,
+          scrimIntensity: input.scrimIntensity ?? 'medio',
+          focalX: input.focalX ?? 50,
+          focalY: input.focalY ?? 50,
+          mobileFocalX: input.mobileFocalX ?? 50,
+          mobileFocalY: input.mobileFocalY ?? 50,
+          vigenteDesde: input.vigenteDesde ?? null,
+          vigenteHasta: input.vigenteHasta ?? null,
+          creadoPorId: actor.userId,
+        });
+      } catch (err: unknown) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          throw new AppError(
+            'Esta imagen ya está vinculada al carrusel Hero.',
+            409,
+            true,
+            'HERO_SLIDE_ALREADY_EXISTS',
+          );
+        }
+        throw err;
+      }
 
       await this.auditService.recordInTx(tx, {
         actorUserId: actor.userId,

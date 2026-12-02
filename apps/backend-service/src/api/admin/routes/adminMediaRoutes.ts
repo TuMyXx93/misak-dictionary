@@ -61,6 +61,7 @@ const NullableBigIntFieldSchema = z
 const ListMediaQuerySchema = z.object({
   tipo: z.enum(['audio', 'imagen', 'video']).optional(),
   estado: z.enum(['borrador', 'ratificado']).optional(),
+  origen: z.enum(['taxonomia', 'directo']).optional(),
   sentidoId: z.coerce
     .number()
     .optional()

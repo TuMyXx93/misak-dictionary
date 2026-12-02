@@ -14,10 +14,10 @@ type PreviewViewport = 'desktop' | 'mobile-portrait' | 'mobile-landscape';
 
 const SCRIM_PREVIEW_GRADIENT: Record<HeroScrimIntensity, string> = {
   suave:
-    'linear-gradient(180deg, rgba(16,16,18,0.12) 0%, rgba(16,16,18,0.28) 52%, rgba(16,16,18,0.52) 100%)',
+    'linear-gradient(180deg, rgba(16,16,18,0.28) 0%, rgba(16,16,18,0.28) 52%, rgba(16,16,18,0.52) 100%)',
   medio:
-    'linear-gradient(180deg, rgba(16,16,18,0.2) 0%, rgba(16,16,18,0.44) 50%, rgba(16,16,18,0.72) 100%)',
-  alto: 'linear-gradient(180deg, rgba(16,16,18,0.34) 0%, rgba(16,16,18,0.6) 50%, rgba(16,16,18,0.85) 100%)',
+    'linear-gradient(180deg, rgba(16,16,18,0.42) 0%, rgba(16,16,18,0.44) 50%, rgba(16,16,18,0.72) 100%)',
+  alto: 'linear-gradient(180deg, rgba(16,16,18,0.58) 0%, rgba(16,16,18,0.6) 50%, rgba(16,16,18,0.85) 100%)',
 };
 
 export interface HeroLivePreviewProps {
