@@ -9,7 +9,7 @@
  * - Exhibición obligatoria de créditos culturales, autoría y licencia colectiva Misak.
  */
 
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { CulturalVideoPlayer } from '@/components/media/CulturalVideoPlayer';
 import { MisakBandStripe } from '@/components/ui/MisakBandStripe';
 import type { CulturalMediaType } from '@/types/semanticField';
@@ -38,6 +38,8 @@ export interface CulturalMediaLightboxProps {
   isOpen: boolean;
   onClose: () => void;
   media: CulturalMediaItem | null;
+  items?: CulturalMediaItem[];
+  initialIndex?: number;
   triggerRef?: RefObject<HTMLElement | null>;
 }
 
@@ -45,11 +47,40 @@ export const CulturalMediaLightbox = ({
   isOpen,
   onClose,
   media,
+  items,
+  initialIndex = 0,
   triggerRef,
 }: CulturalMediaLightboxProps) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+
+  const normalizedItems: CulturalMediaItem[] =
+    items && items.length > 0 ? items : media ? [media] : [];
+  const totalItems = normalizedItems.length;
+  const hasGalleryNav = totalItems > 1;
+
+  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+
+  useEffect(() => {
+    if (isOpen) {
+      const clamped = totalItems > 0 ? Math.max(0, Math.min(initialIndex, totalItems - 1)) : 0;
+      setCurrentIndex(clamped);
+    }
+  }, [isOpen, initialIndex, totalItems]);
+
+  const goPrevious = useCallback(() => {
+    if (totalItems <= 1) return;
+    setCurrentIndex((prev) => (prev - 1 + totalItems) % totalItems);
+  }, [totalItems]);
+
+  const goNext = useCallback(() => {
+    if (totalItems <= 1) return;
+    setCurrentIndex((prev) => (prev + 1) % totalItems);
+  }, [totalItems]);
+
+  const activeMedia =
+    totalItems > 0 ? (normalizedItems[currentIndex % totalItems] ?? media) : media;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,6 +101,18 @@ export const CulturalMediaLightbox = ({
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+        return;
+      }
+
+      if (e.key === 'ArrowLeft' && totalItems > 1) {
+        e.preventDefault();
+        goPrevious();
+        return;
+      }
+
+      if (e.key === 'ArrowRight' && totalItems > 1) {
+        e.preventDefault();
+        goNext();
         return;
       }
 
@@ -109,23 +152,23 @@ export const CulturalMediaLightbox = ({
         previouslyFocusedElementRef.current.focus();
       }
     };
-  }, [isOpen, onClose, triggerRef]);
+  }, [isOpen, onClose, triggerRef, totalItems, goPrevious, goNext]);
 
-  if (!isOpen || !media) {
+  if (!isOpen || !activeMedia) {
     return null;
   }
 
-  const resolvedTipo = media.tipo ?? 'imagen';
-  const licenciaText = media.licencia ?? 'Propiedad Intelectual Colectiva del Pueblo Misak';
+  const resolvedTipo = activeMedia.tipo ?? 'imagen';
+  const licenciaText = activeMedia.licencia ?? 'Propiedad Intelectual Colectiva del Pueblo Misak';
 
   const ariaLabelText =
     resolvedTipo === 'imagen'
-      ? media.alt
-        ? `Ilustración cultural: ${media.alt}`
+      ? activeMedia.alt
+        ? `Ilustración cultural: ${activeMedia.alt}`
         : 'Visor de ilustración cultural'
       : resolvedTipo === 'video'
-        ? `Video cultural: ${media.alt}`
-        : `Recurso cultural: ${media.alt}`;
+        ? `Video cultural: ${activeMedia.alt}`
+        : `Recurso cultural: ${activeMedia.alt}`;
 
   const closeAriaLabel =
     resolvedTipo === 'imagen'
@@ -133,8 +176,8 @@ export const CulturalMediaLightbox = ({
       : 'Cerrar visor multimedia cultural';
 
   const captionsUrl =
-    typeof media.metadata?.captionsUrl === 'string' ? media.metadata.captionsUrl : null;
-  const hasDescriptions = Boolean(media.descripcionNamtrik || media.descripcionEspanol);
+    typeof activeMedia.metadata?.captionsUrl === 'string' ? activeMedia.metadata.captionsUrl : null;
+  const hasDescriptions = Boolean(activeMedia.descripcionNamtrik || activeMedia.descripcionEspanol);
 
   return (
     <div
@@ -160,7 +203,7 @@ export const CulturalMediaLightbox = ({
       >
         <MisakBandStripe className="h-1 shrink-0" />
 
-        {/* Barra superior fija con botón accesible de cierre (tap target >= 48px) */}
+        {/* Barra superior fija con contador multi-ítem y botón accesible de cierre (tap target >= 48px) */}
         <div className="misak-lightbox-header shrink-0 flex items-center justify-between gap-2 border-b border-white/10 bg-black/90">
           <div className="min-w-0 pr-2 flex items-center gap-2">
             <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#0055AA]/30 text-secondary-light border border-[#0055AA]/50 shrink-0">
@@ -172,41 +215,92 @@ export const CulturalMediaLightbox = ({
                     ? 'Audio'
                     : String(resolvedTipo)}
             </span>
+            {hasGalleryNav && (
+              <span
+                aria-live="polite"
+                className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-white shrink-0"
+              >
+                {(currentIndex % totalItems) + 1} / {totalItems}
+              </span>
+            )}
             <h2 className="text-xs sm:text-sm font-semibold text-white leading-snug break-words">
-              {media.alt}
+              {activeMedia.alt}
             </h2>
           </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            aria-label={closeAriaLabel}
-            className="min-w-[48px] min-h-[48px] shrink-0 inline-flex items-center justify-center rounded-xl text-text-muted hover:text-white hover:bg-white/10 transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary cursor-pointer"
-          >
-            <svg
-              aria-hidden="true"
-              className="w-6 h-6"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+
+          <div className="flex items-center gap-1 shrink-0">
+            {hasGalleryNav && (
+              <>
+                <button
+                  type="button"
+                  onClick={goPrevious}
+                  aria-label="Elemento anterior"
+                  className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center rounded-xl text-white/90 hover:text-white hover:bg-white/10 transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary cursor-pointer"
+                >
+                  <svg
+                    aria-hidden="true"
+                    className="w-5 h-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Elemento siguiente"
+                  className="min-w-[48px] min-h-[48px] inline-flex items-center justify-center rounded-xl text-white/90 hover:text-white hover:bg-white/10 transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary cursor-pointer"
+                >
+                  <svg
+                    aria-hidden="true"
+                    className="w-5 h-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </>
+            )}
+
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={onClose}
+              aria-label={closeAriaLabel}
+              className="min-w-[48px] min-h-[48px] shrink-0 inline-flex items-center justify-center rounded-xl text-text-muted hover:text-white hover:bg-white/10 transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary cursor-pointer"
             >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+              <svg
+                aria-hidden="true"
+                className="w-6 h-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         {/* Contenedor elástico multimodal sin recortes ni scroll interno */}
         <div className="misak-lightbox-stage relative flex-1 min-h-0 flex items-center justify-center bg-black/70 overflow-hidden">
           {resolvedTipo === 'imagen' ? (
             <LazyImage
-              src={media.src}
-              alt={media.alt}
-              width={media.anchoPx ?? undefined}
-              height={media.altoPx ?? undefined}
+              key={activeMedia.uuid ?? activeMedia.src}
+              src={activeMedia.src}
+              alt={activeMedia.alt}
+              width={activeMedia.anchoPx ?? undefined}
+              height={activeMedia.altoPx ?? undefined}
               fit="contain"
               className="max-w-full max-h-full"
               imgClassName="misak-lightbox-img rounded-lg shadow-lg"
@@ -214,34 +308,34 @@ export const CulturalMediaLightbox = ({
           ) : resolvedTipo === 'video' ? (
             <div className="misak-lightbox-video mx-auto">
               <CulturalVideoPlayer
-                src={media.src}
-                title={media.alt}
-                posterUrl={media.posterUrl}
-                mimetype={media.mimetype}
-                width={media.anchoPx}
-                height={media.altoPx}
+                src={activeMedia.src}
+                title={activeMedia.alt}
+                posterUrl={activeMedia.posterUrl}
+                mimetype={activeMedia.mimetype}
+                width={activeMedia.anchoPx}
+                height={activeMedia.altoPx}
                 captionsUrl={captionsUrl}
               />
             </div>
           ) : resolvedTipo === 'audio' ? (
             <div className="w-full max-w-md p-5 rounded-2xl border border-[#E52D6D]/40 bg-black/80 flex flex-col items-center gap-3 text-center">
               <AudioPlayButton
-                trackId={media.uuid ?? media.src}
-                audioUrl={media.src}
-                lema={media.alt}
+                trackId={activeMedia.uuid ?? activeMedia.src}
+                audioUrl={activeMedia.src}
+                lema={activeMedia.alt}
                 showLabel
               />
-              {media.duracionSegundos ? (
+              {activeMedia.duracionSegundos ? (
                 <span className="text-xs text-gray-300">
-                  Duración: {Math.round(media.duracionSegundos)} s
+                  Duración: {Math.round(activeMedia.duracionSegundos)} s
                 </span>
               ) : null}
             </div>
           ) : (
             <div className="w-full max-w-lg p-5 rounded-2xl border border-[#0055AA]/40 bg-black/80 text-center space-y-4">
-              <p className="text-base font-display font-bold text-white">{media.alt}</p>
+              <p className="text-base font-display font-bold text-white">{activeMedia.alt}</p>
               <a
-                href={media.src}
+                href={activeMedia.src}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-[#0055AA] hover:bg-[#004488] text-white text-sm font-semibold transition-colors"
@@ -254,11 +348,11 @@ export const CulturalMediaLightbox = ({
 
         {/* Ficha fija de metadatos culturales y créditos comunitarios (R-011) */}
         <div className="misak-lightbox-footer shrink-0 bg-black/90 border-t border-white/10 text-xs sm:text-sm text-text-muted">
-          {media.descripcionNamtrik && (
-            <p className="font-sans font-medium text-white">«{media.descripcionNamtrik}»</p>
+          {activeMedia.descripcionNamtrik && (
+            <p className="font-sans font-medium text-white">«{activeMedia.descripcionNamtrik}»</p>
           )}
-          {media.descripcionEspanol && (
-            <p className="text-text-muted/95">{media.descripcionEspanol}</p>
+          {activeMedia.descripcionEspanol && (
+            <p className="text-text-muted/95">{activeMedia.descripcionEspanol}</p>
           )}
 
           <div
@@ -266,17 +360,17 @@ export const CulturalMediaLightbox = ({
               hasDescriptions ? 'pt-2 border-t border-white/10' : ''
             }`}
           >
-            {media.autor && (
+            {activeMedia.autor && (
               <span className="inline-flex items-center gap-1 text-primary-light">
                 <span className="font-semibold text-text-muted">Autor/Hablante:</span>
-                <span>{media.autor}</span>
+                <span>{activeMedia.autor}</span>
               </span>
             )}
-            {media.variante && (
+            {activeMedia.variante && (
               <span className="inline-flex items-center gap-1">
                 <span className="font-semibold text-text-muted">Variante:</span>
                 <span className="px-1.5 py-0.5 rounded bg-[#0055AA]/20 text-secondary-light border border-[#0055AA]/40">
-                  {media.variante}
+                  {activeMedia.variante}
                 </span>
               </span>
             )}

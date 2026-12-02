@@ -1,14 +1,14 @@
 import { motion } from 'framer-motion';
-import { useLazyImage } from '@/hooks/useLazyImage';
+import type { CSSProperties, ReactNode } from 'react';
+import { type LazyImageStatus, useLazyImage } from '@/hooks/useLazyImage';
 import { cn } from '@/utils/cn';
 
 /**
  * LazyImage - Componente canónico de imagen (Constitución C3.3)
  *
- * Implementa lazy loading usando Intersection Observer y muestra
- * un skeleton loader mientras la imagen se carga, con soporte `priority`
- * para candidatos LCP (`fetchPriority="high"`, sin `loading="lazy"` ni fade oculto).
- * Soporta srcset, sizes, WebP con fallback automático y modos de ajuste `cover` / `contain`.
+ * Implementa lazy loading usando Intersection Observer ligado a `onLoad`/`onError` reales,
+ * soporte `priority` para candidatos LCP (`fetchPriority="high"`, sin `loading="lazy"`),
+ * `<source>` diferido hasta intersección, `srcSet`/`sizes` WebP, `objectPosition` y fallback determinista.
  */
 
 interface LazyImageProps {
@@ -24,15 +24,23 @@ interface LazyImageProps {
   fit?: 'cover' | 'contain';
   /** Prioriza descarga LCP (fetchPriority="high", sin lazy loading ni skeleton) */
   priority?: boolean;
+  /** Punto focal CSS object-position (ej. "50% 35%") */
+  objectPosition?: string;
+  /** Elemento alternativo cuando la carga falla tras onError */
+  fallback?: ReactNode;
+  /** Callback ejecutado cuando la imagen termina de cargar */
+  onLoadComplete?: () => void;
+  /** Callback ejecutado cuando la imagen falla al cargar */
+  onErrorFallback?: () => void;
   /** Ancho intrínseco opcional para preservar aspect ratio previo a la carga */
   width?: number;
   /** Alto intrínseco opcional para preservar aspect ratio previo a la carga */
   height?: number;
   /** URL de placeholder opcional */
   placeholder?: string;
-  /** srcset para responsive images (e.g., "image-320w.jpg 320w, image-640w.jpg 640w") */
+  /** srcset para responsive images */
   srcSet?: string;
-  /** Tamaños para diferentes viewports (e.g., "(max-width: 600px) 100vw, 50vw") */
+  /** Tamaños para diferentes viewports */
   sizes?: string;
   /** URL de la imagen WebP (se usará con <picture> si se provee) */
   webpSrc?: string;
@@ -49,6 +57,10 @@ export const LazyImage = ({
   imgClassName = '',
   fit = 'cover',
   priority = false,
+  objectPosition,
+  fallback,
+  onLoadComplete,
+  onErrorFallback,
   width,
   height,
   placeholder,
@@ -58,17 +70,33 @@ export const LazyImage = ({
   webpSrcSet,
   ...props
 }: LazyImageProps) => {
-  const { imageSrc, isLoaded, imgRef } = useLazyImage(src, placeholder, priority);
+  const hookResult = useLazyImage(src, placeholder, priority) as {
+    imageSrc: string;
+    isLoaded: boolean;
+    imgRef: React.RefObject<HTMLImageElement | null>;
+    shouldLoad?: boolean;
+    status?: LazyImageStatus;
+    handleLoad?: () => void;
+    handleError?: () => void;
+  };
 
-  // Determinar si usamos <picture> (cuando hay WebP) o <img> simple
+  const { imageSrc, isLoaded, imgRef, handleLoad, handleError } = hookResult;
+  const shouldLoad = hookResult.shouldLoad ?? Boolean(priority || imageSrc);
+  const status: LazyImageStatus = hookResult.status ?? (isLoaded ? 'loaded' : 'loading');
+
   const usePicture = !!(webpSrc || webpSrcSet);
   const isContain = fit === 'contain';
   const showImageImmediately = priority || isLoaded;
 
+  const restImgProps = props as React.ImgHTMLAttributes<HTMLImageElement>;
+  const { style: propStyle, ...otherImgProps } = restImgProps;
+  const mergedStyle: CSSProperties | undefined = objectPosition
+    ? { ...(propStyle ?? {}), objectPosition }
+    : propStyle;
+
   const wrapperClasses = isContain
     ? cn(
         'relative flex items-center justify-center max-w-full max-h-full min-w-0 min-h-0',
-        !showImageImmediately && 'min-w-[140px] min-h-[140px]',
         className,
       )
     : cn('relative overflow-hidden', className);
@@ -85,9 +113,69 @@ export const LazyImage = ({
         imgClassName,
       );
 
+  const onImgLoad: React.ReactEventHandler<HTMLImageElement> = (event) => {
+    handleLoad?.();
+    onLoadComplete?.();
+    otherImgProps.onLoad?.(event);
+  };
+
+  const onImgError: React.ReactEventHandler<HTMLImageElement> = (event) => {
+    handleError?.();
+    onErrorFallback?.();
+    otherImgProps.onError?.(event);
+  };
+
+  if (status === 'error') {
+    if (fallback !== undefined) {
+      return <>{fallback}</>;
+    }
+    return alt ? (
+      <div
+        className={cn(
+          wrapperClasses,
+          'flex items-center justify-center bg-slate-900/60 text-slate-400 border border-white/10',
+        )}
+        role="img"
+        aria-label={alt}
+      >
+        <svg
+          className="w-6 h-6 opacity-60"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 16l5-5 4 4 3-3 6 6" />
+        </svg>
+      </div>
+    ) : (
+      <div
+        className={cn(
+          wrapperClasses,
+          'flex items-center justify-center bg-slate-900/60 text-slate-400 border border-white/10',
+        )}
+        aria-hidden="true"
+      >
+        <svg
+          className="w-6 h-6 opacity-60"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 16l5-5 4 4 3-3 6 6" />
+        </svg>
+      </div>
+    );
+  }
+
   if (priority) {
     const priorityImgProps = {
-      ...(props as React.ImgHTMLAttributes<HTMLImageElement>),
+      ...otherImgProps,
       loading: undefined,
     };
 
@@ -103,6 +191,7 @@ export const LazyImage = ({
           >
             <source type="image/webp" srcSet={webpSrcSet || webpSrc} sizes={sizes} />
             <img
+              ref={imgRef}
               src={src}
               srcSet={srcSet}
               sizes={sizes}
@@ -112,6 +201,9 @@ export const LazyImage = ({
               fetchPriority="high"
               decoding="async"
               {...priorityImgProps}
+              onLoad={onImgLoad}
+              onError={onImgError}
+              style={mergedStyle}
               className={cn(
                 isContain
                   ? 'block max-w-full max-h-full w-auto h-auto object-contain'
@@ -122,6 +214,7 @@ export const LazyImage = ({
           </picture>
         ) : (
           <img
+            ref={imgRef}
             src={src}
             srcSet={srcSet}
             sizes={sizes}
@@ -131,6 +224,9 @@ export const LazyImage = ({
             fetchPriority="high"
             decoding="async"
             {...priorityImgProps}
+            onLoad={onImgLoad}
+            onError={onImgError}
+            style={mergedStyle}
             className={cn(
               isContain
                 ? 'block max-w-full max-h-full w-auto h-auto object-contain'
@@ -142,6 +238,9 @@ export const LazyImage = ({
       </div>
     );
   }
+
+  const effectiveWebpSrcSet = shouldLoad ? webpSrcSet || webpSrc : undefined;
+  const effectiveSrcSet = shouldLoad ? srcSet : undefined;
 
   return (
     <div className={wrapperClasses}>
@@ -167,47 +266,55 @@ export const LazyImage = ({
         </div>
       )}
 
-      {/* Picture con WebP o img simple */}
+      {/* Picture con WebP diferido o img simple */}
       {usePicture ? (
         <picture
-          ref={imgRef as React.RefObject<HTMLPictureElement>}
           className={
             isContain
               ? 'flex items-center justify-center max-w-full max-h-full min-w-0 min-h-0'
               : 'block w-full h-full'
           }
         >
-          {/* WebP source */}
-          <source type="image/webp" srcSet={webpSrcSet || webpSrc} sizes={sizes} />
-          {/* Fallback a formato original */}
+          <source type="image/webp" srcSet={effectiveWebpSrcSet} sizes={sizes} />
           <motion.img
+            ref={imgRef}
             src={imageSrc || undefined}
-            srcSet={srcSet}
+            srcSet={effectiveSrcSet}
             sizes={sizes}
             alt={alt}
             width={width}
             height={height}
+            loading="lazy"
+            decoding="async"
             className={imageClasses}
             initial={{ opacity: 0 }}
             animate={{ opacity: isLoaded ? 1 : 0 }}
             transition={{ duration: 0.5 }}
-            {...props}
+            {...(otherImgProps as Record<string, unknown>)}
+            onLoad={onImgLoad}
+            onError={onImgError}
+            style={mergedStyle}
           />
         </picture>
       ) : (
         <motion.img
           ref={imgRef}
           src={imageSrc || undefined}
-          srcSet={srcSet}
+          srcSet={effectiveSrcSet}
           sizes={sizes}
           alt={alt}
           width={width}
           height={height}
+          loading="lazy"
+          decoding="async"
           className={imageClasses}
           initial={{ opacity: 0 }}
           animate={{ opacity: isLoaded ? 1 : 0 }}
           transition={{ duration: 0.5 }}
-          {...props}
+          {...(otherImgProps as Record<string, unknown>)}
+          onLoad={onImgLoad}
+          onError={onImgError}
+          style={mergedStyle}
         />
       )}
     </div>

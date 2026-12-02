@@ -68,3 +68,5 @@ apps/backend-service/src/generated/
 # Almacenamiento local de medios cargados en desarrollo / pruebas
 apps/backend-service/uploads/**
 !apps/backend-service/uploads/.gitkeep
+apps/backend-service/storage/**
+!apps/backend-service/storage/.gitkeep

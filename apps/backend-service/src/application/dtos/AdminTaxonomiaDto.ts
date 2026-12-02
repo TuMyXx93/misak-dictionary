@@ -7,6 +7,28 @@
 
 import { z } from 'zod';
 
+const SAFE_LEGACY_IMAGEN_REGEX = /^\/(?:api\/media|brand)\/[a-zA-Z0-9._~:/?#[\]@!$&'()*+,;=%-]+$/;
+const UNSAFE_SCHEME_REGEX = /^(?:javascript|data|vbscript|file|https?):/i;
+
+export const SafeLegacyImagenSchema = z
+  .string()
+  .refine(
+    (val) => {
+      const trimmed = val.trim();
+      if (trimmed === '') return true;
+      if (UNSAFE_SCHEME_REGEX.test(trimmed) || trimmed.startsWith('//') || trimmed.includes('..')) {
+        return false;
+      }
+      return SAFE_LEGACY_IMAGEN_REGEX.test(trimmed);
+    },
+    {
+      message:
+        'La ruta de imagen debe ser una ruta interna válida (/api/media/... o /brand/...) sin esquemas inseguros ni URLs externas',
+    },
+  )
+  .optional()
+  .nullable();
+
 export const CreateCampoSchema = z.object({
   codigo: z.string().min(1, 'El código es requerido').max(20),
   slug: z.string().min(1, 'El slug es requerido').max(50),
@@ -16,7 +38,7 @@ export const CreateCampoSchema = z.object({
   espanolTermino: z.string().min(1, 'El término en castellano es requerido'),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().default(0),
 });
 
@@ -27,8 +49,9 @@ export const UpdateCampoSchema = z.object({
   espanolTermino: z.string().min(1).optional(),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().optional(),
+  version: z.number().int().min(1).optional(),
 });
 
 export const CreateSubcampoSchema = z.object({
@@ -41,7 +64,7 @@ export const CreateSubcampoSchema = z.object({
   espanolTermino: z.string().min(1, 'El término en castellano es requerido'),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().default(0),
 });
 
@@ -52,8 +75,9 @@ export const UpdateSubcampoSchema = z.object({
   espanolTermino: z.string().min(1).optional(),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().optional(),
+  version: z.number().int().min(1).optional(),
 });
 
 export const CreateMicrocampoSchema = z.object({
@@ -67,7 +91,7 @@ export const CreateMicrocampoSchema = z.object({
   espanolTermino: z.string().min(1, 'El término en castellano es requerido'),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().default(0),
 });
 
@@ -78,13 +102,61 @@ export const UpdateMicrocampoSchema = z.object({
   espanolTermino: z.string().min(1).optional(),
   espanolDescripcion: z.string().optional().nullable(),
   espanolAudio: z.string().optional().nullable(),
-  imagen: z.string().optional().nullable(),
+  imagen: SafeLegacyImagenSchema,
   posicion: z.number().int().optional(),
+  version: z.number().int().min(1).optional(),
 });
 
 export const TaxonomyIdParamSchema = z.object({
   id: z.string().regex(/^\d+$/, 'ID numérico requerido'),
 });
+
+export const TaxonomyMediaNodeParamSchema = z.object({
+  nivel: z.enum(['campo', 'subcampo', 'microcampo', 'subnivel']),
+  id: z.string().regex(/^\d+$/, 'ID numérico de nodo requerido'),
+});
+
+export const TaxonomyMediaLinkParamSchema = TaxonomyMediaNodeParamSchema.extend({
+  vinculoId: z.string().regex(/^\d+$/, 'ID numérico de vínculo requerido'),
+});
+
+export const AssignTaxonomyMediaSchema = z.object({
+  medioId: z.string().regex(/^\d+$/, 'medioId numérico requerido'),
+  rol: z.enum(['portada', 'galeria']),
+  focalX: z.number().int().min(0).max(100).default(50),
+  focalY: z.number().int().min(0).max(100).default(50),
+  caption: z.string().trim().max(240).nullable().optional(),
+  orden: z.number().int().min(0).optional(),
+  nodeVersion: z.number().int().min(1).optional(),
+});
+
+export const UpdateTaxonomyMediaSchema = z.object({
+  rol: z.enum(['portada', 'galeria']).optional(),
+  focalX: z.number().int().min(0).max(100).optional(),
+  focalY: z.number().int().min(0).max(100).optional(),
+  caption: z.string().trim().max(240).nullable().optional(),
+  version: z.number().int().min(1),
+});
+
+export const ReorderTaxonomyMediaSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.string().regex(/^\d+$/),
+        orden: z.number().int().min(0),
+        version: z.number().int().min(1),
+      }),
+    )
+    .min(1),
+});
+
+export const OptionalTaxonomyMediaVersionSchema = z.object({
+  version: z.coerce.number().int().min(1).optional(),
+});
+
+export type AssignTaxonomyMediaDTO = z.infer<typeof AssignTaxonomyMediaSchema>;
+export type UpdateTaxonomyMediaDTO = z.infer<typeof UpdateTaxonomyMediaSchema>;
+export type ReorderTaxonomyMediaDTO = z.infer<typeof ReorderTaxonomyMediaSchema>;
 
 export type CreateCampoDTO = z.infer<typeof CreateCampoSchema>;
 export type UpdateCampoDTO = z.infer<typeof UpdateCampoSchema>;

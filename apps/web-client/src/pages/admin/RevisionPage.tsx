@@ -30,18 +30,22 @@ import {
 } from '@/components/ui/CulturalMediaLightbox';
 import { LazyImage } from '@/components/ui/LazyImage';
 import {
+  type AdminHeroSlideItem,
   type AdminMediaItem,
   type AdminMediaTipo,
   type AdminSentidoItem,
+  useAdminHeroSlides,
   useAdminMediaList,
   useAdminSentidos,
   useRatificarLote,
   useRatificarSentido,
   useRatifyAdminMedia,
+  useRatifyHeroSlide,
   useRevertirSentido,
 } from '@/hooks/useAdmin';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useAuthStore } from '@/stores/authStore';
+import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
 
 export function RevisionPage() {
   const { hasPermission } = useAuthStore();
@@ -50,7 +54,7 @@ export function RevisionPage() {
   const canReadMedia = hasPermission('media:read');
 
   // Pestaña activa de revisión
-  const [activeQueueTab, setActiveQueueTab] = useState<'sentidos' | 'medios'>('sentidos');
+  const [activeQueueTab, setActiveQueueTab] = useState<'sentidos' | 'medios' | 'hero'>('sentidos');
   const [mediaSearchQuery, setMediaSearchQuery] = useState('');
   const debouncedMediaSearchQuery = useDebounce(mediaSearchQuery, 250);
   const [mediaTipoFilter, setMediaTipoFilter] = useState<'' | AdminMediaTipo>('');
@@ -83,6 +87,16 @@ export function RevisionPage() {
     { enabled: canReadMedia },
   );
   const ratifyMediaMutation = useRatifyAdminMedia();
+
+  const canReviewHeroSlides = canRatify || canReadMedia;
+  const {
+    data: heroSlidesData,
+    isLoading: isHeroSlidesLoading,
+    isError: isHeroSlidesError,
+    error: heroSlidesError,
+  } = useAdminHeroSlides(canReviewHeroSlides);
+  const ratifyHeroSlideMutation = useRatifyHeroSlide();
+  const pendingHeroSlides = (heroSlidesData ?? []).filter((slide) => slide.estado === 'borrador');
 
   // Mutaciones
   const ratificarMutation = useRatificarSentido();
@@ -209,8 +223,24 @@ export function RevisionPage() {
     }
   };
 
+  const handleRatifyHeroSlide = async (slide: AdminHeroSlideItem) => {
+    setFeedbackMessage(null);
+    try {
+      await ratifyHeroSlideMutation.mutateAsync({ id: slide.id, version: slide.version });
+      setFeedbackMessage({
+        type: 'success',
+        text: `Slide del Hero "${slide.tituloCortoEspanol || slide.tituloCortoNamtrik || `#${slide.orden}`}" ratificado exitosamente.`,
+      });
+    } catch (err: unknown) {
+      setFeedbackMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Error al ratificar el slide del Hero.',
+      });
+    }
+  };
+
   const openMediaLightbox = (item: AdminMediaItem) => {
-    const streamUrl = item.streamUrl ?? `/api/media/${item.uuid}/stream`;
+    const streamUrl = buildAdminMediaStreamUrl(item.id);
     const vinc = formatMediaVinculacionSummary(item);
     setLightboxMedia({
       uuid: item.uuid,
@@ -218,7 +248,7 @@ export function RevisionPage() {
       src: streamUrl,
       alt: vinc.primary,
       mimetype: item.mimetype,
-      posterUrl: item.posterUuid ? `/api/media/${item.posterUuid}/stream` : undefined,
+      posterUrl: item.posterUuid ? buildAdminMediaStreamUrlByUuid(item.posterUuid) : undefined,
       duracionSegundos: item.duracionSegundos ?? undefined,
       descripcionEspanol: item.descripcionEspanol ?? item.originalName ?? undefined,
       descripcionNamtrik: item.descripcionNamtrik ?? undefined,
@@ -440,7 +470,7 @@ export function RevisionPage() {
         </div>
       )}
 
-      {canReadMedia && (
+      {(canReadMedia || canReviewHeroSlides) && (
         <div
           role="tablist"
           aria-label="Colas de revisión editorial"
@@ -461,27 +491,46 @@ export function RevisionPage() {
           >
             Sentidos Léxicos ({data?.total ?? data?.items.length ?? 0})
           </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-revision-medios"
-            aria-selected={activeQueueTab === 'medios'}
-            aria-controls="panel-revision-medios"
-            onClick={() => setActiveQueueTab('medios')}
-            className={`px-4 py-2 text-sm font-semibold rounded-xl border transition-colors cursor-pointer ${
-              activeQueueTab === 'medios'
-                ? 'bg-[#0055AA]/15 text-[#0055AA] dark:text-[#66B2FF] border-[#0055AA]/40'
-                : 'bg-[var(--admin-surface)] text-[var(--admin-text-secondary)] border-[var(--admin-border)] hover:text-[var(--admin-text)]'
-            }`}
-          >
-            Medios Culturales por Ratificar (
-            {pendingMediaData?.total ?? pendingMediaData?.items.length ?? 0})
-          </button>
+          {canReadMedia && (
+            <button
+              type="button"
+              role="tab"
+              id="tab-revision-medios"
+              aria-selected={activeQueueTab === 'medios'}
+              aria-controls="panel-revision-medios"
+              onClick={() => setActiveQueueTab('medios')}
+              className={`px-4 py-2 text-sm font-semibold rounded-xl border transition-colors cursor-pointer ${
+                activeQueueTab === 'medios'
+                  ? 'bg-[#0055AA]/15 text-[#0055AA] dark:text-[#66B2FF] border-[#0055AA]/40'
+                  : 'bg-[var(--admin-surface)] text-[var(--admin-text-secondary)] border-[var(--admin-border)] hover:text-[var(--admin-text)]'
+              }`}
+            >
+              Medios Culturales por Ratificar (
+              {pendingMediaData?.total ?? pendingMediaData?.items.length ?? 0})
+            </button>
+          )}
+          {canReviewHeroSlides && (
+            <button
+              type="button"
+              role="tab"
+              id="tab-revision-hero"
+              aria-selected={activeQueueTab === 'hero'}
+              aria-controls="panel-revision-hero"
+              onClick={() => setActiveQueueTab('hero')}
+              className={`px-4 py-2 text-sm font-semibold rounded-xl border transition-colors cursor-pointer ${
+                activeQueueTab === 'hero'
+                  ? 'bg-[#0055AA]/15 text-[#0055AA] dark:text-[#66B2FF] border-[#0055AA]/40'
+                  : 'bg-[var(--admin-surface)] text-[var(--admin-text-secondary)] border-[var(--admin-border)] hover:text-[var(--admin-text)]'
+              }`}
+            >
+              Slides del Hero ({pendingHeroSlides.length})
+            </button>
+          )}
         </div>
       )}
 
       {activeQueueTab === 'sentidos' &&
-        (canReadMedia ? (
+        (canReadMedia || canReviewHeroSlides ? (
           <div
             id="panel-revision-sentidos"
             role="tabpanel"
@@ -554,7 +603,7 @@ export function RevisionPage() {
               ) : (
                 <div className="divide-y divide-[var(--admin-border)]">
                   {pendingMediaData.items.map((item) => {
-                    const streamUrl = item.streamUrl ?? `/api/media/${item.uuid}/stream`;
+                    const streamUrl = buildAdminMediaStreamUrl(item.id);
                     const vinc = formatMediaVinculacionSummary(item);
                     const propositoLabel = getPropositoLabel(item.proposito);
 
@@ -659,6 +708,108 @@ export function RevisionPage() {
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </AdminSurface>
+          )}
+        </div>
+      )}
+
+      {activeQueueTab === 'hero' && canReviewHeroSlides && (
+        <div
+          id="panel-revision-hero"
+          role="tabpanel"
+          aria-labelledby="tab-revision-hero"
+          className="space-y-6"
+        >
+          {isHeroSlidesLoading && (
+            <AdminSurface className="text-center py-12 px-4 text-[var(--admin-text-secondary)]">
+              <output className="block">Cargando slides del Hero pendientes...</output>
+            </AdminSurface>
+          )}
+
+          {isHeroSlidesError && (
+            <div
+              role="alert"
+              className="p-4 bg-red-500/15 border border-red-600/35 text-red-800 dark:text-red-300 rounded-2xl text-sm font-medium"
+            >
+              Error al cargar slides del Hero:{' '}
+              {heroSlidesError instanceof Error ? heroSlidesError.message : 'Error desconocido'}
+            </div>
+          )}
+
+          {!isHeroSlidesLoading && !isHeroSlidesError && (
+            <AdminSurface className="overflow-hidden">
+              {pendingHeroSlides.length === 0 ? (
+                <div className="text-center py-12 px-4 text-[var(--admin-text-secondary)]">
+                  No hay slides del Hero en borrador pendientes de ratificación.
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--admin-border)]">
+                  {pendingHeroSlides.map((slide) => (
+                    <div
+                      key={slide.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[var(--admin-surface-muted)]/50 transition-colors"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-24 h-14 rounded-lg overflow-hidden shrink-0 border border-[var(--admin-border)] bg-[var(--admin-surface-muted)]">
+                          <LazyImage
+                            src={buildAdminMediaStreamUrl(slide.medioId, { variant: 'thumb_320' })}
+                            alt={
+                              slide.altTextOverride ||
+                              slide.tituloCortoEspanol ||
+                              `Slide ${slide.orden + 1}`
+                            }
+                            priority
+                            className="w-full h-full"
+                            imgClassName="w-full h-full object-cover"
+                            objectPosition={`${slide.focalX}% ${slide.focalY}%`}
+                            fit="cover"
+                          />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 uppercase">
+                              Borrador
+                            </span>
+                            <span className="text-xs font-mono text-[var(--admin-text-muted)]">
+                              Orden {slide.orden + 1} · v{slide.version}
+                            </span>
+                          </div>
+                          <p className="text-sm font-bold text-[var(--admin-text)] truncate">
+                            {slide.tituloCortoEspanol ||
+                              slide.tituloCortoNamtrik ||
+                              slide.medio?.originalName ||
+                              `Slide #${slide.id}`}
+                          </p>
+                          {slide.tituloCortoNamtrik && (
+                            <p className="text-xs text-[var(--admin-text-secondary)]" lang="gum">
+                              {slide.tituloCortoNamtrik}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        <Link
+                          to="/admin/portada"
+                          className="inline-flex items-center justify-center rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-text-secondary)] hover:text-[var(--admin-text)] hover:border-[#0055AA] transition-colors"
+                        >
+                          Ver en Portada
+                        </Link>
+                        {canRatify && (
+                          <AdminButton
+                            variant="primary"
+                            size="md"
+                            onClick={() => handleRatifyHeroSlide(slide)}
+                            disabled={ratifyHeroSlideMutation.isPending}
+                          >
+                            Ratificar slide
+                          </AdminButton>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </AdminSurface>

@@ -7,6 +7,8 @@
  */
 
 import { type FormEvent, useEffect, useState } from 'react';
+import { CampoNamtrik } from '@/components/admin/CampoNamtrik';
+import { ConflictoVersionDialog } from '@/components/admin/ConflictoVersionDialog';
 import {
   AdminButton,
   AdminDialog,
@@ -15,9 +17,16 @@ import {
   AdminSelect,
   AdminTextarea,
 } from '@/components/admin/ui';
-import { type AdminMediaItem, useUpdateAdminMediaMetadata } from '@/hooks/useAdmin';
+import { LazyImage } from '@/components/ui/LazyImage';
+import {
+  type AdminMediaItem,
+  extractVersionConflict,
+  useUpdateAdminMediaMetadata,
+  type VersionConflictDetails,
+} from '@/hooks/useAdmin';
+import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
 import { MediaTaxonomyAndSentidoFields } from './MediaTaxonomyAndSentidoFields';
-import { getPropositosByTipo } from './mediaCatalogHelpers';
+import { getPropositosByTipo, resolveSingleTaxonomyFk } from './mediaCatalogHelpers';
 
 export interface AdminMediaEditModalProps {
   isOpen: boolean;
@@ -37,6 +46,8 @@ export const AdminMediaEditModal = ({
   const [varianteDialectal, setVarianteDialectal] = useState('');
   const [descripcionEspanol, setDescripcionEspanol] = useState('');
   const [descripcionNamtrik, setDescripcionNamtrik] = useState('');
+  const [altText, setAltText] = useState('');
+  const [consentimientoComunitario, setConsentimientoComunitario] = useState(false);
   const [licenciaComunitaria, setLicenciaComunitaria] = useState('');
   const [sentidoId, setSentidoId] = useState('');
   const [formaId, setFormaId] = useState('');
@@ -44,6 +55,10 @@ export const AdminMediaEditModal = ({
   const [subcampoSemanticoId, setSubcampoSemanticoId] = useState('');
   const [microcampoId, setMicrocampoId] = useState('');
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
+  const [conflictState, setConflictState] = useState<{
+    details: VersionConflictDetails;
+    payload: Partial<AdminMediaItem>;
+  } | null>(null);
 
   const updateMutation = useUpdateAdminMediaMetadata();
 
@@ -54,6 +69,10 @@ export const AdminMediaEditModal = ({
       setVarianteDialectal(media.varianteDialectal ?? '');
       setDescripcionEspanol(media.descripcionEspanol ?? '');
       setDescripcionNamtrik(media.descripcionNamtrik ?? '');
+      setAltText(media.altText ?? '');
+      setConsentimientoComunitario(
+        Boolean(media.consentimientoComunitario ?? media.consentimientoVerificado),
+      );
       setLicenciaComunitaria(
         media.licenciaComunitaria || 'Propiedad Intelectual Colectiva del Pueblo Misak',
       );
@@ -63,38 +82,64 @@ export const AdminMediaEditModal = ({
       setSubcampoSemanticoId(media.subcampoSemanticoId ?? '');
       setMicrocampoId(media.microcampoId ?? '');
       setErrorLocal(null);
+      setConflictState(null);
     }
   }, [isOpen, media]);
 
   if (!media) return null;
 
   const propositosDisponibles = getPropositosByTipo(media.tipo);
-  const streamUrl = `/api/media/${media.uuid}/stream`;
+  const streamUrl = buildAdminMediaStreamUrl(media.id);
+  const downloadUrl = buildAdminMediaStreamUrl(media.id, { download: true });
+  const hasSentidoReassignmentWarning = Boolean(media.sentidoId && sentidoId !== media.sentidoId);
+
+  const buildUpdatePayload = (versionToUse?: number): Partial<AdminMediaItem> => {
+    const singleTaxFk = resolveSingleTaxonomyFk({
+      campoSemanticoId,
+      subcampoSemanticoId,
+      microcampoId,
+    });
+    return {
+      proposito,
+      hablanteAutor: hablanteAutor.trim() || null,
+      varianteDialectal: varianteDialectal.trim() || null,
+      descripcionEspanol: descripcionEspanol.trim() || null,
+      descripcionNamtrik: descripcionNamtrik.trim() || null,
+      altText: altText.trim() || null,
+      consentimientoComunitario,
+      licenciaComunitaria: licenciaComunitaria.trim() || undefined,
+      sentidoId: sentidoId || null,
+      formaId: sentidoId && formaId ? formaId : null,
+      campoSemanticoId: singleTaxFk.campoSemanticoId,
+      subcampoSemanticoId: singleTaxFk.subcampoSemanticoId,
+      microcampoId: singleTaxFk.microcampoId,
+      version: versionToUse ?? media.version ?? 1,
+    };
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorLocal(null);
 
+    if (media.tipo === 'imagen' && !altText.trim()) {
+      setErrorLocal('El texto alternativo descriptivo (Alt Text) es obligatorio para imágenes.');
+      return;
+    }
+
+    const payload = buildUpdatePayload();
     try {
       const res = await updateMutation.mutateAsync({
         id: media.id,
-        data: {
-          proposito,
-          hablanteAutor: hablanteAutor.trim() || null,
-          varianteDialectal: varianteDialectal.trim() || null,
-          descripcionEspanol: descripcionEspanol.trim() || null,
-          descripcionNamtrik: descripcionNamtrik.trim() || null,
-          licenciaComunitaria: licenciaComunitaria.trim() || undefined,
-          sentidoId: sentidoId || null,
-          formaId: sentidoId && formaId ? formaId : null,
-          campoSemanticoId: campoSemanticoId || null,
-          subcampoSemanticoId: subcampoSemanticoId || null,
-          microcampoId: microcampoId || null,
-        },
+        data: payload,
       });
       onSuccess?.(res.data);
       onClose();
     } catch (err) {
+      const conflict = extractVersionConflict(err);
+      if (conflict) {
+        setConflictState({ details: conflict, payload });
+        return;
+      }
       setErrorLocal(err instanceof Error ? err.message : 'Error al actualizar el medio cultural.');
     }
   };
@@ -107,7 +152,7 @@ export const AdminMediaEditModal = ({
       titleId="edit-media-title"
       maxWidthClass="max-w-2xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {media.estado === 'ratificado' && (
           <div
             role="note"
@@ -135,7 +180,7 @@ export const AdminMediaEditModal = ({
               {media.originalName ?? media.filename}
             </span>
             <a
-              href={`${streamUrl}?download=1`}
+              href={downloadUrl}
               download={media.originalName ?? media.filename}
               className="text-xs font-semibold text-[#0055AA] hover:underline"
             >
@@ -153,10 +198,13 @@ export const AdminMediaEditModal = ({
               <track kind="captions" srcLang="es" label="Subtítulos en español" />
             </audio>
           ) : media.tipo === 'imagen' ? (
-            <img
+            <LazyImage
               src={streamUrl}
               alt={media.descripcionEspanol ?? media.originalName ?? media.filename}
-              className="max-h-44 mx-auto rounded-lg object-contain"
+              fit="contain"
+              priority
+              className="max-h-44 mx-auto"
+              imgClassName="max-h-44 rounded-lg"
             />
           ) : (
             <video
@@ -165,7 +213,9 @@ export const AdminMediaEditModal = ({
               width={480}
               height={270}
               src={streamUrl}
-              poster={media.posterUuid ? `/api/media/${media.posterUuid}/stream` : undefined}
+              poster={
+                media.posterUuid ? buildAdminMediaStreamUrlByUuid(media.posterUuid) : undefined
+              }
               className="w-full max-h-52 rounded-lg bg-black"
             >
               <track kind="captions" srcLang="es" label="Subtítulos en español" />
@@ -213,6 +263,17 @@ export const AdminMediaEditModal = ({
           }}
         />
 
+        {hasSentidoReassignmentWarning && (
+          <div
+            role="note"
+            className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-medium text-amber-900 dark:text-amber-200"
+          >
+            Advertencia: Este medio ya estaba vinculado al sentido{' '}
+            <strong>{media.sentido?.codigo ?? `#${media.sentidoId}`}</strong>. Al guardar, se{' '}
+            {sentidoId ? 'reasignará a otro sentido léxico' : 'desvinculará del sentido actual'}.
+          </div>
+        )}
+
         {/* Hablante / Variante */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -239,6 +300,21 @@ export const AdminMediaEditModal = ({
         </div>
 
         <div>
+          <AdminFieldLabel htmlFor="edit-media-alt-text">
+            Texto alternativo descriptivo (Alt Text){' '}
+            {media.tipo === 'imagen' && <span className="text-[#E52D6D]">*</span>}
+          </AdminFieldLabel>
+          <AdminInput
+            id="edit-media-alt-text"
+            type="text"
+            required={media.tipo === 'imagen'}
+            value={altText}
+            onChange={(e) => setAltText(e.target.value)}
+            placeholder="Descripción corta accesible..."
+          />
+        </div>
+
+        <div>
           <AdminFieldLabel htmlFor="edit-media-desc-es">Descripción en Español</AdminFieldLabel>
           <AdminTextarea
             id="edit-media-desc-es"
@@ -248,28 +324,43 @@ export const AdminMediaEditModal = ({
           />
         </div>
 
-        <div>
-          <AdminFieldLabel htmlFor="edit-media-desc-nam">
-            Descripción / Glosa en Namtrik
-          </AdminFieldLabel>
-          <AdminTextarea
-            id="edit-media-desc-nam"
-            rows={2}
-            value={descripcionNamtrik}
-            onChange={(e) => setDescripcionNamtrik(e.target.value)}
-          />
-        </div>
+        <CampoNamtrik
+          id="edit-media-desc-nam"
+          label="Descripción / Glosa en Namtrik"
+          multiline
+          rows={2}
+          value={descripcionNamtrik}
+          onChange={setDescripcionNamtrik}
+        />
 
-        <div>
-          <AdminFieldLabel htmlFor="edit-media-licencia">
-            Licencia Comunitaria Misak
-          </AdminFieldLabel>
-          <AdminInput
-            id="edit-media-licencia"
-            type="text"
-            value={licenciaComunitaria}
-            onChange={(e) => setLicenciaComunitaria(e.target.value)}
-          />
+        <div className="space-y-3">
+          <div>
+            <AdminFieldLabel htmlFor="edit-media-licencia">
+              Licencia Comunitaria Misak
+            </AdminFieldLabel>
+            <AdminInput
+              id="edit-media-licencia"
+              type="text"
+              value={licenciaComunitaria}
+              onChange={(e) => setLicenciaComunitaria(e.target.value)}
+            />
+          </div>
+
+          <label
+            htmlFor="edit-media-consentimiento"
+            className="flex items-start gap-2.5 p-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)]/50 cursor-pointer"
+          >
+            <input
+              id="edit-media-consentimiento"
+              type="checkbox"
+              checked={consentimientoComunitario}
+              onChange={(e) => setConsentimientoComunitario(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[#0055AA] shrink-0"
+            />
+            <span className="text-xs text-[var(--admin-text-secondary)]">
+              Consentimiento comunitario y autorización de uso verificados.
+            </span>
+          </label>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-[var(--admin-border)]">
@@ -292,6 +383,36 @@ export const AdminMediaEditModal = ({
           </AdminButton>
         </div>
       </form>
+
+      <ConflictoVersionDialog
+        isOpen={Boolean(conflictState)}
+        entityLabel="este medio cultural"
+        serverVersion={conflictState?.details.serverVersion}
+        serverData={conflictState?.details.serverData}
+        onCancel={() => setConflictState(null)}
+        onReloadServer={() => {
+          setConflictState(null);
+          onClose();
+        }}
+        onOverwrite={async () => {
+          if (!conflictState) return;
+          const nextVer = conflictState.details.serverVersion;
+          const payload = conflictState.payload;
+          setConflictState(null);
+          try {
+            const res = await updateMutation.mutateAsync({
+              id: media.id,
+              data: { ...payload, version: nextVer },
+            });
+            onSuccess?.(res.data);
+            onClose();
+          } catch (err: unknown) {
+            setErrorLocal(
+              err instanceof Error ? err.message : 'Error al sobrescribir el medio cultural.',
+            );
+          }
+        }}
+      />
     </AdminDialog>
   );
 };

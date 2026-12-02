@@ -8,10 +8,12 @@ import { AdminButton, AdminDialog } from '@/components/admin/ui';
 
 export interface ConflictoVersionDialogProps {
   isOpen: boolean;
+  entityLabel?: string;
   serverVersion?: number;
   serverData?: {
     lema?: string;
     glosa?: string;
+    version?: number;
     updatedAt?: string;
   };
   onReloadServer: () => void;
@@ -21,6 +23,7 @@ export interface ConflictoVersionDialogProps {
 
 export function ConflictoVersionDialog({
   isOpen,
+  entityLabel = 'este sentido',
   serverVersion,
   serverData,
   onReloadServer,
@@ -55,7 +58,7 @@ export function ConflictoVersionDialog({
         id="conflict-dialog-desc"
         className="text-sm text-[var(--admin-text-secondary)] leading-relaxed"
       >
-        Otro usuario editorial ha modificado y guardado este sentido mientras realizabas tus
+        Otro usuario editorial ha modificado y guardado {entityLabel} mientras realizabas tus
         cambios. Para evitar pérdida accidental de datos, elige cómo deseas proceder:
       </p>
 
@@ -76,6 +79,20 @@ export function ConflictoVersionDialog({
             <div>
               <span className="font-semibold text-[var(--admin-text-secondary)]">Glosa:</span>{' '}
               <span className="text-[var(--admin-text)]">{serverData.glosa}</span>
+            </div>
+          )}
+          {typeof serverData.version === 'number' && (
+            <div>
+              <span className="font-semibold text-[var(--admin-text-secondary)]">Versión:</span>{' '}
+              <span className="text-[var(--admin-text)]">v{serverData.version}</span>
+            </div>
+          )}
+          {serverData.updatedAt && (
+            <div>
+              <span className="font-semibold text-[var(--admin-text-secondary)]">Actualizado:</span>{' '}
+              <span className="text-[var(--admin-text)]">
+                {new Date(serverData.updatedAt).toLocaleString('es-CO')}
+              </span>
             </div>
           )}
         </div>

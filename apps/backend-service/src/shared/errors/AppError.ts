@@ -7,12 +7,20 @@ export class AppError extends Error {
   public readonly statusCode: number;
   public readonly isOperational: boolean;
   public readonly code?: string | undefined;
+  public readonly details?: Record<string, unknown> | undefined;
 
-  constructor(message: string, statusCode = 500, isOperational = true, code?: string) {
+  constructor(
+    message: string,
+    statusCode = 500,
+    isOperational = true,
+    code?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.statusCode = statusCode;
     this.isOperational = isOperational;
     this.code = code;
+    this.details = details;
 
     // Mantener stack trace correctamente
     Error.captureStackTrace(this, this.constructor);

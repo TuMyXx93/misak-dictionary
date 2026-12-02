@@ -104,10 +104,7 @@ describe('Home', () => {
     await waitFor(() => {
       const galleryTitle = screen.getByText('Bandera del pueblo Misak');
       expect(galleryTitle).toBeInTheDocument();
-      expect(IMAGES.GALLERY.LINGUISTIC_TEAM_TEMP).not.toBe(IMAGES.HERO);
-      expect(IMAGES.GALLERY.LINGUISTIC_TEAM_TEMP).toContain(
-        'https://api.iconify.design/mdi/book-open-variant.svg',
-      );
+      expect(IMAGES.GALLERY.LINGUISTIC_TEAM_TEMP).toBe('/brand/equipo-linguistico-misak.svg');
     });
   });
 

@@ -1,147 +1,191 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, promises as fs } from 'node:fs';
+import { createReadStream } from 'node:fs';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { AppError, RangeNotSatisfiableError } from '../errors/AppError.js';
-import type {
-  IStorageService,
-  SaveFileInput,
-  SaveFileResult,
-  StreamFileOptions,
-  StreamFileResult,
+import {
+  type DeleteObjectsResult,
+  type HeadObjectResult,
+  type IStorageService,
+  normalizeObjectKey,
+  type PutObjectInput,
+  type PutObjectResult,
+  type StreamFileOptions,
+  type StreamFileResult,
 } from './storage.service.js';
 
-export class LocalStorageService implements IStorageService {
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+/**
+ * Adaptador de almacenamiento local en disco usando claves POSIX (`objectKey`).
+ * Nunca expone rutas absolutas del sistema de archivos en respuestas públicas.
+ */
+export class LocalStorageAdapter implements IStorageService {
   private readonly baseDir: string;
 
   constructor(baseDir?: string) {
-    this.baseDir = baseDir ? path.resolve(baseDir) : path.resolve(process.cwd(), 'uploads/media');
+    this.baseDir = path.resolve(baseDir ?? path.resolve(__dirname, '../../../storage/media'));
   }
 
-  public getAbsolutePath(relativePath: string): string {
-    // Protección estricta contra Path Traversal: asegurar que la ruta resuelta quede dentro de baseDir
-    const absolute = path.resolve(this.baseDir, relativePath);
-
-    if (!absolute.startsWith(this.baseDir + path.sep) && absolute !== this.baseDir) {
-      throw new Error('Intento de acceso a ruta no permitida (Path Traversal detectado)');
+  private resolveSafePath(rawKey: string): { objectKey: string; fullPath: string } {
+    const objectKey = normalizeObjectKey(rawKey);
+    const fullPath = path.resolve(this.baseDir, ...objectKey.split('/'));
+    const expectedPrefix = this.baseDir.endsWith(path.sep)
+      ? this.baseDir
+      : `${this.baseDir}${path.sep}`;
+    if (!fullPath.startsWith(expectedPrefix)) {
+      throw new Error(`Acceso fuera del directorio raíz de almacenamiento: ${objectKey}`);
     }
-
-    return absolute;
+    return { objectKey, fullPath };
   }
 
-  public async save(input: SaveFileInput): Promise<SaveFileResult> {
-    const subfolder =
-      input.subfolder ||
-      (input.mimetype.startsWith('video/')
-        ? 'videos'
-        : input.mimetype.startsWith('audio/')
-          ? 'audios'
-          : 'imagenes');
-    const targetDir = path.join(this.baseDir, subfolder);
-
-    await fs.mkdir(targetDir, { recursive: true });
-
-    // Sanitizar y asegurar nombre seguro (usar el filename provisto que ya debe ser seguro, p. ej. UUID.ext)
-    const sanitizedFilename = path.basename(input.filename);
-    const relativePath = path.join(subfolder, sanitizedFilename);
-    const absolutePath = path.join(targetDir, sanitizedFilename);
-
-    await fs.writeFile(absolutePath, input.buffer);
+  async putObject(input: PutObjectInput): Promise<PutObjectResult> {
+    const { objectKey, fullPath } = this.resolveSafePath(input.objectKey);
+    await fs.mkdir(path.dirname(fullPath), { recursive: true });
+    await fs.writeFile(fullPath, input.buffer);
 
     const hashSha256 = createHash('sha256').update(input.buffer).digest('hex');
 
     return {
-      relativePath,
-      absolutePath,
-      sizeBytes: input.buffer.length,
+      objectKey,
+      sizeBytes: input.buffer.byteLength,
       hashSha256,
+      mimeType: input.mimeType,
     };
   }
 
-  public async getStream(
-    relativePath: string,
-    mimetype: string,
-    options?: StreamFileOptions,
-  ): Promise<StreamFileResult> {
-    const absolutePath = this.getAbsolutePath(relativePath);
+  async headObject(rawKey: string): Promise<HeadObjectResult | null> {
+    const { objectKey, fullPath } = this.resolveSafePath(rawKey);
+    try {
+      const stats = await fs.stat(fullPath);
+      if (!stats.isFile()) {
+        return null;
+      }
+      return {
+        objectKey,
+        sizeBytes: stats.size,
+        etag: `"${stats.size.toString(16)}-${Math.trunc(stats.mtimeMs).toString(16)}"`,
+        lastModified: stats.mtime,
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return null;
+      }
+      throw error;
+    }
+  }
 
-    if (!existsSync(absolutePath)) {
-      throw new AppError(
-        `Archivo no encontrado: ${relativePath}`,
-        404,
-        true,
-        'MEDIA_FILE_NOT_FOUND',
-      );
+  async getObjectStream(rawKey: string, options?: StreamFileOptions): Promise<StreamFileResult> {
+    const { fullPath } = this.resolveSafePath(rawKey);
+    let stats: Awaited<ReturnType<typeof fs.stat>>;
+    try {
+      stats = await fs.stat(fullPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new AppError('Archivo físico no encontrado en el almacenamiento', 404);
+      }
+      throw error;
     }
 
-    const stat = await fs.stat(absolutePath);
-    const totalSize = stat.size;
-    const headOnly = Boolean(options?.headOnly);
+    if (!stats.isFile()) {
+      throw new AppError('Archivo físico no encontrado en el almacenamiento', 404);
+    }
 
-    const hasRangeRequest = Boolean(
-      options &&
-        (options.invalidRange ||
-          options.suffixLength !== undefined ||
-          options.start !== undefined ||
-          options.end !== undefined),
-    );
+    const totalBytes = stats.size;
+    if (options?.invalidRange) {
+      throw new RangeNotSatisfiableError(totalBytes);
+    }
 
-    if (hasRangeRequest) {
-      if (totalSize === 0 || options?.invalidRange) {
-        throw new RangeNotSatisfiableError(totalSize);
+    if (options?.suffixLength !== undefined) {
+      if (totalBytes === 0) {
+        throw new RangeNotSatisfiableError(0, 'Rango solicitado inválido para archivo vacío.');
       }
-
-      let start: number;
-      let end: number;
-
-      if (options?.suffixLength !== undefined) {
-        if (options.suffixLength <= 0 || !Number.isFinite(options.suffixLength)) {
-          throw new RangeNotSatisfiableError(totalSize);
-        }
-        start = Math.max(0, totalSize - options.suffixLength);
-        end = totalSize - 1;
-      } else {
-        start = options?.start ?? 0;
-        end = options?.end !== undefined ? Math.min(options.end, totalSize - 1) : totalSize - 1;
-
-        if (start < 0 || start > end || start >= totalSize) {
-          throw new RangeNotSatisfiableError(totalSize);
-        }
-      }
-
-      const stream = headOnly ? Readable.from([]) : createReadStream(absolutePath, { start, end });
-
+      const start = Math.max(0, totalBytes - options.suffixLength);
+      const end = totalBytes - 1;
+      const contentLength = end - start + 1;
       return {
-        stream,
-        totalSize,
+        stream: options.headOnly ? Readable.from([]) : createReadStream(fullPath, { start, end }),
+        totalBytes,
         start,
         end,
+        contentLength,
         isPartial: true,
-        contentType: mimetype,
+        lastModified: stats.mtime,
       };
     }
 
-    const stream = headOnly || totalSize === 0 ? Readable.from([]) : createReadStream(absolutePath);
+    const hasRange = options?.start !== undefined || options?.end !== undefined;
+    if (!hasRange) {
+      return {
+        stream: options?.headOnly ? Readable.from([]) : createReadStream(fullPath),
+        totalBytes,
+        start: 0,
+        end: totalBytes > 0 ? totalBytes - 1 : 0,
+        contentLength: totalBytes,
+        isPartial: false,
+        lastModified: stats.mtime,
+      };
+    }
 
+    if (totalBytes === 0) {
+      throw new RangeNotSatisfiableError(0, 'Rango solicitado inválido para archivo vacío.');
+    }
+
+    const start = options?.start ?? 0;
+    const end = Math.min(options?.end ?? totalBytes - 1, totalBytes - 1);
+    if (start < 0 || start >= totalBytes || end < start) {
+      throw new RangeNotSatisfiableError(
+        totalBytes,
+        `Rango fuera de límites: bytes ${start}-${end} de ${totalBytes}.`,
+      );
+    }
+
+    const stream = options?.headOnly
+      ? Readable.from([])
+      : createReadStream(fullPath, { start, end });
     return {
       stream,
-      totalSize,
-      start: 0,
-      end: Math.max(0, totalSize - 1),
-      isPartial: false,
-      contentType: mimetype,
+      totalBytes,
+      start,
+      end,
+      contentLength: end - start + 1,
+      isPartial: true,
+      lastModified: stats.mtime,
     };
   }
 
-  public async delete(relativePath: string): Promise<void> {
-    const absolutePath = this.getAbsolutePath(relativePath);
-    if (existsSync(absolutePath)) {
-      await fs.unlink(absolutePath);
-    }
-  }
+  async deleteObjects(objectKeys: string[]): Promise<DeleteObjectsResult> {
+    const uniqueKeys = Array.from(new Set(objectKeys.filter((k) => k.trim().length > 0)));
+    const deleted: string[] = [];
+    const failed: Array<{ objectKey: string; reason: string }> = [];
 
-  public async exists(relativePath: string): Promise<boolean> {
-    const absolutePath = this.getAbsolutePath(relativePath);
-    return existsSync(absolutePath);
+    for (const rawKey of uniqueKeys) {
+      try {
+        const { objectKey, fullPath } = this.resolveSafePath(rawKey);
+        try {
+          await fs.unlink(fullPath);
+          deleted.push(objectKey);
+        } catch (unlinkErr) {
+          if ((unlinkErr as NodeJS.ErrnoException).code === 'ENOENT') {
+            deleted.push(objectKey);
+          } else {
+            failed.push({
+              objectKey,
+              reason: unlinkErr instanceof Error ? unlinkErr.message : String(unlinkErr),
+            });
+          }
+        }
+      } catch (err) {
+        failed.push({
+          objectKey: rawKey,
+          reason: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    return { deleted, failed };
   }
 }

@@ -129,7 +129,7 @@ export function classifyRateLimitBucket(request: FastifyRequest): RateLimitBucke
 
   if (
     /^\/api\/media\/[^/]+\/stream\/?$/.test(pathOnly) ||
-    /^\/api\/admin\/medios\/[^/]+\/stream\/?$/.test(pathOnly)
+    /^\/api\/admin\/medios\/(?:uuid\/)?[^/]+\/stream\/?$/.test(pathOnly)
   ) {
     return 'stream';
   }

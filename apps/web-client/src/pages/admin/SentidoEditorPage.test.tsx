@@ -365,7 +365,7 @@ describe('SentidoEditorPage (T-044, R-007, R-008, R-010, R-022)', () => {
     expect(screen.queryByRole('button', { name: /^ratificar$/i })).toBeNull();
     expect(screen.getByRole('link', { name: /descargar/i })).toHaveAttribute(
       'href',
-      '/api/media/uuid-med-1/stream?download=1',
+      '/api/admin/medios/med-1/stream?download=1',
     );
     expect(screen.getByRole('button', { name: /vincular medio existente/i })).toBeInTheDocument();
 

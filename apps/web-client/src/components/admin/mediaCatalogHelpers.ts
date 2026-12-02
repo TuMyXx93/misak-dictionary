@@ -4,6 +4,7 @@
 
 import type { CulturalMediaItem } from '@/components/ui/CulturalMediaLightbox';
 import type { AdminMediaItem, AdminMediaTaxonomyNode, AdminMediaTipo } from '@/hooks/useAdmin';
+import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
 
 export const PROPOSITOS_AUDIO = [
   { value: 'pronunciacion_lema', label: 'Pronunciación estándar del lema' },
@@ -40,7 +41,7 @@ export function getPropositoLabel(proposito: string): string {
 
 export const ACCEPT_BY_TIPO: Record<AdminMediaTipo, string> = {
   audio: 'audio/mpeg,audio/ogg,audio/wav,audio/webm,.mp3,.ogg,.wav,.webm',
-  imagen: 'image/webp,image/jpeg,image/png,image/svg+xml,.webp,.jpg,.jpeg,.png,.svg',
+  imagen: 'image/webp,image/jpeg,image/png,.webp,.jpg,.jpeg,.png',
   video: 'video/mp4,video/webm,video/ogg,.mp4,.webm,.ogv',
 };
 
@@ -192,7 +193,6 @@ export function formatMediaVinculacionSummary(item: AdminMediaItem): Vinculacion
 export type AdminLightboxMediaItem = CulturalMediaItem & {
   tipo?: 'imagen' | 'video';
   duracionSegundos?: number | null;
-  posterSrc?: string | null;
 };
 
 export function formatMediaBytes(sizeBytes: string | number, forceMb = false): string {
@@ -220,8 +220,8 @@ export function toAdminLightboxMediaItem(
   tipo: 'imagen' | 'video',
 ): AdminLightboxMediaItem {
   return {
-    src: `/api/media/${item.uuid}/stream`,
-    alt: item.descripcionEspanol ?? item.filename,
+    src: buildAdminMediaStreamUrl(item.id),
+    alt: item.altText ?? item.descripcionEspanol ?? item.filename,
     tipo,
     descripcionEspanol: item.descripcionEspanol,
     descripcionNamtrik: item.descripcionNamtrik,
@@ -233,8 +233,52 @@ export function toAdminLightboxMediaItem(
     ...(tipo === 'video'
       ? {
           duracionSegundos: item.duracionSegundos,
-          posterSrc: item.posterUuid ? `/api/media/${item.posterUuid}/stream` : null,
+          posterUrl: item.posterUuid ? buildAdminMediaStreamUrlByUuid(item.posterUuid) : null,
         }
       : {}),
   };
+}
+
+/**
+ * Normaliza la selección jerárquica de cascada UI para persistir únicamente
+ * la clave foránea del nodo taxonómico más específico elegido.
+ */
+export function resolveSingleTaxonomyFk({
+  campoSemanticoId,
+  subcampoSemanticoId,
+  microcampoId,
+}: {
+  campoSemanticoId?: string | null;
+  subcampoSemanticoId?: string | null;
+  microcampoId?: string | null;
+}): {
+  campoSemanticoId: string | null;
+  subcampoSemanticoId: string | null;
+  microcampoId: string | null;
+} {
+  const cleanMicro = microcampoId?.trim() || null;
+  if (cleanMicro) {
+    return { campoSemanticoId: null, subcampoSemanticoId: null, microcampoId: cleanMicro };
+  }
+  const cleanSubcampo = subcampoSemanticoId?.trim() || null;
+  if (cleanSubcampo) {
+    return { campoSemanticoId: null, subcampoSemanticoId: cleanSubcampo, microcampoId: null };
+  }
+  const cleanCampo = campoSemanticoId?.trim() || null;
+  return { campoSemanticoId: cleanCampo, subcampoSemanticoId: null, microcampoId: null };
+}
+
+export function getMediaUsageBadges(usos?: AdminMediaItem['usos']): string[] {
+  if (!usos) return [];
+  const badges: string[] = [];
+  if (usos.heroSlides > 0) {
+    badges.push(`Hero (${usos.heroSlides})`);
+  }
+  if (usos.taxonomiaPortadas > 0) {
+    badges.push(`Portada (${usos.taxonomiaPortadas})`);
+  }
+  if (usos.taxonomiaGalerias > 0) {
+    badges.push(`Galería (${usos.taxonomiaGalerias})`);
+  }
+  return badges;
 }

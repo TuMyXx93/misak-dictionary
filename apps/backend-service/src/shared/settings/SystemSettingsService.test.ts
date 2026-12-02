@@ -3,6 +3,8 @@ import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { AuditService } from '../audit/AuditService.js';
 import {
   CACHE_TTL_MS,
+  DEFAULT_HOME_HERO_CONFIG,
+  KEY_HOME_HERO_CONFIG,
   KEY_PUBLIC_ONLY_RATIFIED,
   SystemSettingsService,
 } from './SystemSettingsService.js';
@@ -14,6 +16,8 @@ describe('SystemSettingsService', () => {
       systemSetting: {
         findUnique: vi.fn(),
         upsert: vi.fn(),
+        updateMany: vi.fn(),
+        create: vi.fn(),
       },
     };
     return prisma;
@@ -132,5 +136,91 @@ describe('SystemSettingsService', () => {
     );
     expect(await otraInstancia.getPublicOnlyRatified()).toBe(true);
     expect(mockPrisma.systemSetting.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('devuelve DEFAULT_HOME_HERO_CONFIG cuando HOME_HERO_CONFIG no existe en BD y lo cachea', async () => {
+    mockPrisma.systemSetting.findUnique.mockResolvedValue(null);
+
+    const record = await service.getHomeHeroConfig();
+    expect(record.config).toEqual(DEFAULT_HOME_HERO_CONFIG);
+    expect(record.version).toBe(1);
+
+    const cached = await service.getHomeHeroConfig();
+    expect(cached.config).toEqual(DEFAULT_HOME_HERO_CONFIG);
+    expect(mockPrisma.systemSetting.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('actualiza HOME_HERO_CONFIG con OCC, registra IP/UA en auditoría e invalida caché', async () => {
+    const updatedAt = new Date('2026-12-01T15:00:00.000Z');
+    mockPrisma.systemSetting.findUnique
+      .mockResolvedValueOnce({
+        key: KEY_HOME_HERO_CONFIG,
+        value: DEFAULT_HOME_HERO_CONFIG,
+        version: 2,
+        updatedAt: new Date('2026-12-01T10:00:00.000Z'),
+      })
+      .mockResolvedValueOnce({
+        key: KEY_HOME_HERO_CONFIG,
+        value: { ...DEFAULT_HOME_HERO_CONFIG, intervalSeconds: 12 },
+        version: 3,
+        updatedAt,
+      });
+    mockPrisma.systemSetting.updateMany.mockResolvedValue({ count: 1 });
+
+    const updated = await service.updateHomeHeroConfig(
+      { intervalSeconds: 12, showCreditsChip: false },
+      2,
+      {
+        userId: 1n,
+        username: 'superadmin',
+        ipAddress: '127.0.0.1',
+        userAgent: 'Vitest-Agent',
+      },
+    );
+
+    expect(updated.config.intervalSeconds).toBe(12);
+    expect(updated.config.showCreditsChip).toBe(false);
+    expect(updated.version).toBe(3);
+
+    expect(mockAuditService.recordInTx).toHaveBeenCalledWith(
+      mockPrisma,
+      expect.objectContaining({
+        action: 'update_setting',
+        entity: 'system_setting',
+        entityId: KEY_HOME_HERO_CONFIG,
+        ipAddress: '127.0.0.1',
+        userAgent: 'Vitest-Agent',
+      }),
+    );
+
+    mockPrisma.systemSetting.findUnique.mockClear();
+    const fromCache = await service.getHomeHeroConfig();
+    expect(fromCache.version).toBe(3);
+    expect(mockPrisma.systemSetting.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('lanza 409 VERSION_CONFLICT al actualizar HOME_HERO_CONFIG con versión obsoleta', async () => {
+    const serverDate = new Date('2026-12-01T16:00:00.000Z');
+    mockPrisma.systemSetting.findUnique
+      .mockResolvedValueOnce({
+        key: KEY_HOME_HERO_CONFIG,
+        value: DEFAULT_HOME_HERO_CONFIG,
+        version: 4,
+        updatedAt: serverDate,
+      })
+      .mockResolvedValueOnce({
+        key: KEY_HOME_HERO_CONFIG,
+        value: { ...DEFAULT_HOME_HERO_CONFIG, intervalSeconds: 15 },
+        version: 4,
+        updatedAt: serverDate,
+      });
+    mockPrisma.systemSetting.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      service.updateHomeHeroConfig({ intervalSeconds: 10 }, 2, actor),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'VERSION_CONFLICT',
+    });
   });
 });

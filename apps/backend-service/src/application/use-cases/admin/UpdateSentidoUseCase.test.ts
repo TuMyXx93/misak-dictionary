@@ -12,8 +12,12 @@ describe('UpdateSentidoUseCase', () => {
         update: vi.fn(),
       },
       formaNamtrik: {
+        update: vi.fn().mockResolvedValue({}),
         deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
         createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      medioCultural: {
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
     };
     return prisma;
@@ -98,12 +102,15 @@ describe('UpdateSentidoUseCase', () => {
     expect(result.version).toBe(2);
   });
 
-  it('lanza 409 si la versión enviada no coincide (conflicto de concurrencia)', async () => {
+  it('lanza 409 enriquecido con serverVersion y serverData si la versión enviada no coincide', async () => {
+    const updatedAt = new Date('2026-11-10T10:00:00.000Z');
     mockPrisma.sentidoLexico.findUnique.mockResolvedValue({
       id: 50n,
       version: 3, // Ya está en versión 3
+      espanolGlosa: 'agua',
+      updatedAt,
       deletedAt: null,
-      formas: [],
+      formas: [{ id: 1n, orden: 1, lema: 'pi' }],
     });
 
     await expect(
@@ -117,7 +124,16 @@ describe('UpdateSentidoUseCase', () => {
       ),
     ).rejects.toMatchObject({
       statusCode: 409,
+      code: 'VERSION_CONFLICT',
       message: 'Conflicto de concurrencia: el sentido ha sido modificado por otro usuario',
+      details: {
+        serverVersion: 3,
+        serverData: {
+          lema: 'pi',
+          glosa: 'agua',
+          updatedAt: updatedAt.toISOString(),
+        },
+      },
     });
   });
 
@@ -221,7 +237,7 @@ describe('UpdateSentidoUseCase', () => {
     );
   });
 
-  it('aplica normalización ɵ al actualizar formas y reemplaza ordenadamente', async () => {
+  it('aplica normalización ɵ al actualizar formas preservando el id existente sin borrado masivo', async () => {
     const sentidoActual = {
       id: 50n,
       version: 1,
@@ -245,7 +261,7 @@ describe('UpdateSentidoUseCase', () => {
     mockPrisma.sentidoLexico.update.mockResolvedValue({
       ...sentidoActual,
       version: 2,
-      formas: [{ id: 2n, orden: 1, lema: 'yəl' }],
+      formas: [{ id: 1n, orden: 1, lema: 'yɵl' }],
     });
 
     await useCase.execute(
@@ -257,18 +273,88 @@ describe('UpdateSentidoUseCase', () => {
       actor,
     );
 
-    expect(mockPrisma.formaNamtrik.deleteMany).toHaveBeenCalledWith({
-      where: { sentidoId: 50n },
+    expect(mockPrisma.formaNamtrik.deleteMany).not.toHaveBeenCalled();
+    expect(mockPrisma.formaNamtrik.createMany).not.toHaveBeenCalled();
+    expect(mockPrisma.formaNamtrik.update).toHaveBeenCalledWith({
+      where: { id: 1n },
+      data: expect.objectContaining({
+        orden: 1,
+        lema: 'yɵl',
+      }),
+    });
+  });
+
+  it('reconcilia formas por id, desvincula medios de formas removidas y usa offset temporal al reordenar (Spec 017 R-001)', async () => {
+    const sentidoActual = {
+      id: 50n,
+      version: 1,
+      estado: 'borrador',
+      espanolGlosa: 'casa',
+      espanolExplicacion: null,
+      namtrikContexto: null,
+      nombreCientifico: null,
+      observacionEditorial: null,
+      respuestaNamtrik: null,
+      respuestaNamtrikContexto: null,
+      respuestaEspanolGlosa: null,
+      respuestaEspanolExplicacion: null,
+      ratificadoPorId: null,
+      ratificadoAt: null,
+      deletedAt: null,
+      formas: [
+        { id: 11n, orden: 1, lema: 'ya' },
+        { id: 12n, orden: 2, lema: 'yal' },
+        { id: 13n, orden: 3, lema: 'yik' },
+      ],
+    };
+
+    mockPrisma.sentidoLexico.findUnique.mockResolvedValue(sentidoActual);
+    mockPrisma.sentidoLexico.update.mockResolvedValue({
+      ...sentidoActual,
+      version: 2,
+      formas: [
+        { id: 12n, orden: 1, lema: 'yal' },
+        { id: 11n, orden: 2, lema: 'ya' },
+      ],
     });
 
+    await useCase.execute(
+      50n,
+      {
+        version: 1,
+        formas: [
+          { id: '12', orden: 1, lema: 'yal' },
+          { id: '11', orden: 2, lema: 'ya' },
+          { orden: 3, lema: 'yɵl' },
+        ],
+      },
+      actor,
+    );
+
+    // La forma 13n fue eliminada: primero desvincula sus medios al sentido y luego borra solo id 13n
+    expect(mockPrisma.medioCultural.updateMany).toHaveBeenCalledWith({
+      where: { formaId: { in: [13n] } },
+      data: { formaId: null },
+    });
+    expect(mockPrisma.formaNamtrik.deleteMany).toHaveBeenCalledWith({
+      where: { sentidoId: 50n, id: { in: [13n] } },
+    });
+
+    // Como 11n y 12n intercambiaron orden, primero usa offset > 10000 para no violar @@unique([sentidoId, orden])
+    const updateCalls = mockPrisma.formaNamtrik.update.mock.calls;
+    expect(updateCalls.some((c) => (c[0] as { data: { orden: number } }).data.orden > 10000)).toBe(
+      true,
+    );
+    expect(mockPrisma.formaNamtrik.update).toHaveBeenCalledWith({
+      where: { id: 12n },
+      data: expect.objectContaining({ orden: 1, lema: 'yal' }),
+    });
+    expect(mockPrisma.formaNamtrik.update).toHaveBeenCalledWith({
+      where: { id: 11n },
+      data: expect.objectContaining({ orden: 2, lema: 'ya' }),
+    });
     expect(mockPrisma.formaNamtrik.createMany).toHaveBeenCalledWith({
-      data: [
-        expect.objectContaining({
-          orden: 1,
-          lema: 'yɵl',
-          sentidoId: 50n,
-        }),
-      ],
+      data: [expect.objectContaining({ orden: 3, lema: 'yɵl', sentidoId: 50n })],
     });
   });
 

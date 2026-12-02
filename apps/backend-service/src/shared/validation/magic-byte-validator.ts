@@ -187,11 +187,14 @@ export function validateMediaFile(
     };
   }
 
-  if (detected === 'image/svg+xml' && hasUnsafeSvgContent(buffer)) {
+  if (detected === 'image/svg+xml') {
+    const errorMessage = hasUnsafeSvgContent(buffer)
+      ? 'El archivo SVG contiene scripts o atributos ejecutables y no está permitido por seguridad'
+      : 'Los archivos SVG no están permitidos en el catálogo multimedia; utiliza WebP, JPEG o PNG';
     return {
       isValid: false,
       detectedMimetype: detected,
-      error: 'El archivo SVG contiene scripts o atributos ejecutables no permitidos por seguridad',
+      error: errorMessage,
     };
   }
 
@@ -234,6 +237,12 @@ export function validateMediaFile(
         error: `Se esperaba un archivo de video pero se detectó ${detected}`,
       };
     }
+  } else if (expectedTipo !== undefined) {
+    return {
+      isValid: false,
+      detectedMimetype: detected,
+      error: `Tipo de medio no soportado para validación binaria: ${String(expectedTipo)}`,
+    };
   }
 
   // Validar coincidencia con el mimetype declarado (tolerando audio/mp3 vs audio/mpeg)

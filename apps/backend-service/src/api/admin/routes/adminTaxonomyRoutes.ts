@@ -7,17 +7,25 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
+  AssignTaxonomyMediaSchema,
   CreateCampoSchema,
   CreateMicrocampoSchema,
   CreateSubcampoSchema,
+  OptionalTaxonomyMediaVersionSchema,
+  ReorderTaxonomyMediaSchema,
   TaxonomyIdParamSchema,
+  TaxonomyMediaLinkParamSchema,
+  TaxonomyMediaNodeParamSchema,
   UpdateCampoSchema,
   UpdateMicrocampoSchema,
   UpdateSubcampoSchema,
+  UpdateTaxonomyMediaSchema,
 } from '../../../application/dtos/AdminTaxonomiaDto.js';
+import { ManageTaxonomiaMediosUseCase } from '../../../application/use-cases/admin/ManageTaxonomiaMediosUseCase.js';
 import { ManageTaxonomiaUseCase } from '../../../application/use-cases/admin/ManageTaxonomiaUseCase.js';
 import { authMiddleware } from '../../../presentation/middleware/authMiddleware.js';
 import {
+  requireAnyPermission,
   requirePasswordChanged,
   requirePermission,
 } from '../../../presentation/middleware/authorizationMiddleware.js';
@@ -27,6 +35,7 @@ import { serializeBigInt } from '../../../shared/utils/serializeBigInt.js';
 
 export async function adminTaxonomyRoutes(app: FastifyInstance): Promise<void> {
   const useCase = new ManageTaxonomiaUseCase();
+  const mediosUseCase = new ManageTaxonomiaMediosUseCase();
 
   app.addHook('onRequest', authMiddleware);
   app.addHook('onRequest', requirePasswordChanged());
@@ -243,8 +252,203 @@ export async function adminTaxonomyRoutes(app: FastifyInstance): Promise<void> {
       const res = await useCase.eliminarMicrocampo(params.data.id, {
         userId: BigInt(actor.userId),
         username: actor.username,
+        ipAddress: request.ip,
+        userAgent: request.headers['user-agent'],
       });
       return reply.code(200).send(res);
+    },
+  );
+
+  // ===========================================================================
+  // Gestión de portada y galería por nodo (:nivel ∈ campo|subcampo|microcampo)
+  // ===========================================================================
+
+  /**
+   * GET /api/admin/dictionary/taxonomia/:nivel/:id/medios
+   */
+  app.get(
+    '/:nivel/:id/medios',
+    {
+      preHandler: [requireAnyPermission([PERMISSIONS.DICCIONARIO_LEER, PERMISSIONS.MEDIOS_LEER])],
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = TaxonomyMediaNodeParamSchema.safeParse(request.params);
+      if (!params.success) {
+        throw new AppError('Parámetros de nodo inválidos', 400);
+      }
+      const collection = await mediosUseCase.list(params.data.nivel, BigInt(params.data.id));
+      return reply.code(200).send({ success: true, data: collection });
+    },
+  );
+
+  /**
+   * POST /api/admin/dictionary/taxonomia/:nivel/:id/medios
+   */
+  app.post(
+    '/:nivel/:id/medios',
+    {
+      preHandler: [
+        requireAnyPermission([PERMISSIONS.MEDIOS_ESCRIBIR, PERMISSIONS.DICCIONARIO_ESCRIBIR]),
+      ],
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = TaxonomyMediaNodeParamSchema.safeParse(request.params);
+      if (!params.success) {
+        throw new AppError('Parámetros de nodo inválidos', 400);
+      }
+      const parsedBody = AssignTaxonomyMediaSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        throw new AppError(parsedBody.error.issues[0]?.message ?? 'Datos inválidos', 400);
+      }
+      const actor = request.user;
+      if (!actor) throw new AppError('No autenticado', 401);
+
+      const collection = await mediosUseCase.assign(
+        params.data.nivel,
+        BigInt(params.data.id),
+        {
+          medioId: BigInt(parsedBody.data.medioId),
+          rol: parsedBody.data.rol,
+          focalX: parsedBody.data.focalX,
+          focalY: parsedBody.data.focalY,
+          caption: parsedBody.data.caption,
+          orden: parsedBody.data.orden,
+          nodeVersion: parsedBody.data.nodeVersion,
+        },
+        {
+          userId: BigInt(actor.userId),
+          username: actor.username,
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent'],
+        },
+      );
+      return reply.code(201).send({ success: true, data: collection });
+    },
+  );
+
+  /**
+   * PUT /api/admin/dictionary/taxonomia/:nivel/:id/medios/reordenar
+   * Debe registrarse antes de /:vinculoId para evitar colisión en radix router.
+   */
+  app.put(
+    '/:nivel/:id/medios/reordenar',
+    {
+      preHandler: [
+        requireAnyPermission([PERMISSIONS.MEDIOS_ESCRIBIR, PERMISSIONS.DICCIONARIO_ESCRIBIR]),
+      ],
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = TaxonomyMediaNodeParamSchema.safeParse(request.params);
+      if (!params.success) {
+        throw new AppError('Parámetros de nodo inválidos', 400);
+      }
+      const parsedBody = ReorderTaxonomyMediaSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        throw new AppError(parsedBody.error.issues[0]?.message ?? 'Lista de orden inválida', 400);
+      }
+      const actor = request.user;
+      if (!actor) throw new AppError('No autenticado', 401);
+
+      const collection = await mediosUseCase.reorderGaleria(
+        params.data.nivel,
+        BigInt(params.data.id),
+        parsedBody.data.items.map((item) => ({
+          id: BigInt(item.id),
+          orden: item.orden,
+          version: item.version,
+        })),
+        {
+          userId: BigInt(actor.userId),
+          username: actor.username,
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent'],
+        },
+      );
+      return reply.code(200).send({ success: true, data: collection });
+    },
+  );
+
+  /**
+   * PATCH /api/admin/dictionary/taxonomia/:nivel/:id/medios/:vinculoId
+   */
+  app.patch(
+    '/:nivel/:id/medios/:vinculoId',
+    {
+      preHandler: [
+        requireAnyPermission([PERMISSIONS.MEDIOS_ESCRIBIR, PERMISSIONS.DICCIONARIO_ESCRIBIR]),
+      ],
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = TaxonomyMediaLinkParamSchema.safeParse(request.params);
+      if (!params.success) {
+        throw new AppError('Parámetros de vínculo inválidos', 400);
+      }
+      const parsedBody = UpdateTaxonomyMediaSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        throw new AppError(parsedBody.error.issues[0]?.message ?? 'Datos inválidos', 400);
+      }
+      const actor = request.user;
+      if (!actor) throw new AppError('No autenticado', 401);
+
+      const collection = await mediosUseCase.updateLink(
+        params.data.nivel,
+        BigInt(params.data.id),
+        BigInt(params.data.vinculoId),
+        {
+          rol: parsedBody.data.rol,
+          focalX: parsedBody.data.focalX,
+          focalY: parsedBody.data.focalY,
+          caption: parsedBody.data.caption,
+          version: parsedBody.data.version,
+        },
+        {
+          userId: BigInt(actor.userId),
+          username: actor.username,
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent'],
+        },
+      );
+      return reply.code(200).send({ success: true, data: collection });
+    },
+  );
+
+  /**
+   * DELETE /api/admin/dictionary/taxonomia/:nivel/:id/medios/:vinculoId
+   */
+  app.delete(
+    '/:nivel/:id/medios/:vinculoId',
+    {
+      preHandler: [
+        requireAnyPermission([PERMISSIONS.MEDIOS_ESCRIBIR, PERMISSIONS.DICCIONARIO_ESCRIBIR]),
+      ],
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const params = TaxonomyMediaLinkParamSchema.safeParse(request.params);
+      if (!params.success) {
+        throw new AppError('Parámetros de vínculo inválidos', 400);
+      }
+      const parsedVersion = OptionalTaxonomyMediaVersionSchema.safeParse(
+        request.body && typeof request.body === 'object' ? request.body : (request.query ?? {}),
+      );
+      if (!parsedVersion.success) {
+        throw new AppError('Versión inválida', 400);
+      }
+      const actor = request.user;
+      if (!actor) throw new AppError('No autenticado', 401);
+
+      const collection = await mediosUseCase.unlink(
+        params.data.nivel,
+        BigInt(params.data.id),
+        BigInt(params.data.vinculoId),
+        parsedVersion.data.version,
+        {
+          userId: BigInt(actor.userId),
+          username: actor.username,
+          ipAddress: request.ip,
+          userAgent: request.headers['user-agent'],
+        },
+      );
+      return reply.code(200).send({ success: true, data: collection });
     },
   );
 }

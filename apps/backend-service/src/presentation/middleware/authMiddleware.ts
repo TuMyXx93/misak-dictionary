@@ -59,6 +59,64 @@ export async function authMiddleware(request: FastifyRequest, reply: FastifyRepl
 }
 
 /**
+ * Middleware de streaming administrativo: acepta Authorization Bearer
+ * o cookie HttpOnly `misak_at` (emitida para <img>/<audio>/<video>/<a download> sin cabecera).
+ */
+export async function authMiddlewareAllowMediaCookie(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  try {
+    let token: string | undefined;
+    const authHeader = request.headers.authorization;
+
+    if (authHeader) {
+      const [bearer, headerToken] = authHeader.split(' ');
+      if (bearer !== 'Bearer' || !headerToken) {
+        return reply.code(401).send({
+          statusCode: 401,
+          error: 'Unauthorized',
+          message: 'Invalid authorization header format',
+        });
+      }
+      token = headerToken;
+    } else {
+      const cookies = (request as FastifyRequest & { cookies?: Record<string, string | undefined> })
+        .cookies;
+      const cookieToken = cookies?.['misak_at']?.trim();
+      if (cookieToken) {
+        token = cookieToken;
+      }
+    }
+
+    if (!token) {
+      return reply.code(401).send({
+        statusCode: 401,
+        error: 'Unauthorized',
+        message: 'Authentication token is missing',
+      });
+    }
+
+    const payload = tokenService.verifyAccessToken(token);
+    if (!payload) {
+      return reply.code(401).send({
+        statusCode: 401,
+        error: 'Unauthorized',
+        message: 'Invalid or expired token',
+      });
+    }
+
+    request.user = payload;
+  } catch {
+    return reply.code(401).send({
+      statusCode: 401,
+      error: 'Unauthorized',
+      message: 'Authentication failed',
+    });
+  }
+}
+
+/**
  * Declaración de tipos para extender FastifyRequest
  */
 declare module 'fastify' {
@@ -69,5 +127,6 @@ declare module 'fastify' {
       email: string;
       roles: string[];
     };
+    userPermissions?: string[];
   }
 }

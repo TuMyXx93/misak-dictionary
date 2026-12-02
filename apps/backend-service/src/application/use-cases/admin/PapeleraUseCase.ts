@@ -9,7 +9,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { AuditService } from '../../../shared/audit/AuditService.js';
 import { prisma } from '../../../shared/config/prisma.js';
 import { AppError } from '../../../shared/errors/AppError.js';
-import { LocalStorageService } from '../../../shared/storage/local-storage.service.js';
+import { createStorageService } from '../../../shared/storage/storage.factory.js';
 
 export const NIVELES_PAPELERA = ['campo', 'subcampo', 'microcampo', 'sentido', 'medio'] as const;
 export type NivelPapelera = (typeof NIVELES_PAPELERA)[number];
@@ -31,32 +31,68 @@ export interface ActorAuditoria {
 }
 
 const auditService = new AuditService();
-const storageService = new LocalStorageService();
+const storageService = createStorageService();
+
+export interface ListPapeleraOptions {
+  soloMedios?: boolean;
+}
+
+function buildMediaCascadeWhere(nivel: Exclude<NivelPapelera, 'medio'>, id: bigint) {
+  if (nivel === 'campo') {
+    return {
+      OR: [
+        { campoSemanticoId: id },
+        { subcampoSemantico: { campoSemanticoId: id } },
+        { microcampo: { subcampoSemantico: { campoSemanticoId: id } } },
+      ],
+    };
+  }
+  if (nivel === 'subcampo') {
+    return {
+      OR: [{ subcampoSemanticoId: id }, { microcampo: { subcampoSemanticoId: id } }],
+    };
+  }
+  if (nivel === 'microcampo') {
+    return { microcampoId: id };
+  }
+  return {
+    OR: [{ sentidoId: id }, { forma: { sentidoId: id } }],
+  };
+}
 
 export class PapeleraUseCase {
-  async listar(): Promise<ElementoPapelera[]> {
+  async listar(options?: ListPapeleraOptions): Promise<ElementoPapelera[]> {
+    const soloMedios = Boolean(options?.soloMedios);
     const [campos, subcampos, microcampos, sentidos, medios] = await Promise.all([
-      prisma.campoSemantico.findMany({
-        where: { deletedAt: { not: null } },
-        orderBy: { deletedAt: 'desc' },
-        take: 200,
-      }),
-      prisma.subcampoSemantico.findMany({
-        where: { deletedAt: { not: null } },
-        orderBy: { deletedAt: 'desc' },
-        take: 200,
-      }),
-      prisma.microcampo.findMany({
-        where: { deletedAt: { not: null } },
-        orderBy: { deletedAt: 'desc' },
-        take: 200,
-      }),
-      prisma.sentidoLexico.findMany({
-        where: { deletedAt: { not: null } },
-        include: { formas: { orderBy: { orden: 'asc' }, take: 1 } },
-        orderBy: { deletedAt: 'desc' },
-        take: 200,
-      }),
+      soloMedios
+        ? Promise.resolve([])
+        : prisma.campoSemantico.findMany({
+            where: { deletedAt: { not: null } },
+            orderBy: { deletedAt: 'desc' },
+            take: 200,
+          }),
+      soloMedios
+        ? Promise.resolve([])
+        : prisma.subcampoSemantico.findMany({
+            where: { deletedAt: { not: null } },
+            orderBy: { deletedAt: 'desc' },
+            take: 200,
+          }),
+      soloMedios
+        ? Promise.resolve([])
+        : prisma.microcampo.findMany({
+            where: { deletedAt: { not: null } },
+            orderBy: { deletedAt: 'desc' },
+            take: 200,
+          }),
+      soloMedios
+        ? Promise.resolve([])
+        : prisma.sentidoLexico.findMany({
+            where: { deletedAt: { not: null } },
+            include: { formas: { orderBy: { orden: 'asc' }, take: 1 } },
+            orderBy: { deletedAt: 'desc' },
+            take: 200,
+          }),
       prisma.medioCultural?.findMany
         ? prisma.medioCultural.findMany({
             where: { deletedAt: { not: null } },
@@ -216,12 +252,80 @@ export class PapeleraUseCase {
       }
     }
 
+    // Evitar purgar padres que aún tengan medios culturales activos (deletedAt: null)
+    if (nivel !== 'medio' && typeof prisma.medioCultural?.count === 'function') {
+      const mediosActivos = await prisma.medioCultural.count({
+        where: {
+          deletedAt: null,
+          ...buildMediaCascadeWhere(nivel, id),
+        },
+      });
+      if (mediosActivos > 0) {
+        throw new AppError(
+          `No se puede purgar: el ${nivel} tiene ${mediosActivos} medio(s) cultural(es) activo(s) asociados`,
+          409,
+        );
+      }
+    }
+
+    const archivosAPurgar: string[] = [];
+
     await prisma.$transaction(async (tx) => {
+      let cascadedMedia: Array<{
+        id: bigint;
+        uuid: string;
+        filename: string;
+        variantes?: Array<{ objectKey: string }>;
+      }> = [];
+      if (nivel !== 'medio' && typeof tx.medioCultural?.findMany === 'function') {
+        cascadedMedia = await tx.medioCultural.findMany({
+          where: {
+            deletedAt: { not: null },
+            ...buildMediaCascadeWhere(nivel, id),
+          },
+          select: {
+            id: true,
+            uuid: true,
+            filename: true,
+            variantes: { select: { objectKey: true } },
+          },
+        });
+        for (const medio of cascadedMedia) {
+          if (medio.filename) {
+            archivosAPurgar.push(medio.filename);
+          }
+          for (const variante of medio.variantes ?? []) {
+            if (variante.objectKey) {
+              archivosAPurgar.push(variante.objectKey);
+            }
+          }
+        }
+      } else if (nivel === 'medio') {
+        if ('filename' in elemento && typeof elemento.filename === 'string' && elemento.filename) {
+          archivosAPurgar.push(elemento.filename);
+        }
+        if (typeof tx.medioVariante?.findMany === 'function') {
+          const variantes = await tx.medioVariante.findMany({
+            where: { medioId: id },
+            select: { objectKey: true },
+          });
+          for (const variante of variantes) {
+            if (variante.objectKey) {
+              archivosAPurgar.push(variante.objectKey);
+            }
+          }
+        }
+      }
+
       // Snapshot previo para auditoría
       const snapshot: Record<string, unknown> = { ...elemento };
       for (const [k, v] of Object.entries(snapshot)) {
         if (typeof v === 'bigint') snapshot[k] = v.toString();
         else if (v instanceof Date) snapshot[k] = v.toISOString();
+      }
+      if (cascadedMedia.length > 0) {
+        snapshot['cascadedMediaCount'] = cascadedMedia.length;
+        snapshot['cascadedMediaIds'] = cascadedMedia.map((m) => m.id.toString());
       }
 
       if (nivel === 'campo') {
@@ -247,11 +351,29 @@ export class PapeleraUseCase {
       });
     });
 
-    if (nivel === 'medio' && 'filename' in elemento && typeof elemento.filename === 'string') {
+    if (archivosAPurgar.length > 0) {
       try {
-        await storageService.delete(elemento.filename);
-      } catch {
-        // Archivo físico ya ausente; la purga en BD prevalece
+        const result = await storageService.deleteObjects(archivosAPurgar);
+        for (const failedItem of result.failed) {
+          console.error(
+            JSON.stringify({
+              event: 'PAPELERA_PURGE_STORAGE_DELETE_FAILED',
+              nivel,
+              id: id.toString(),
+              objectKey: failedItem.objectKey,
+              error: failedItem.reason,
+            }),
+          );
+        }
+      } catch (storageErr: unknown) {
+        console.error(
+          JSON.stringify({
+            event: 'PAPELERA_PURGE_STORAGE_DELETE_FAILED',
+            nivel,
+            id: id.toString(),
+            error: storageErr instanceof Error ? storageErr.message : String(storageErr),
+          }),
+        );
       }
     }
   }

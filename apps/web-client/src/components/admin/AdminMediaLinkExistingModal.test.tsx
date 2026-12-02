@@ -52,7 +52,17 @@ describe('AdminMediaLinkExistingModal (Spec 014 R-004)', () => {
       estado: 'ratificado',
       descripcionEspanol: 'Totuma ceremonial',
       licenciaComunitaria: 'Propiedad Colectiva Misak',
-      sentidoId: null,
+      sentidoId: 's-other',
+      sentido: {
+        id: 's-other',
+        codigo: 'C9.E002',
+        espanolGlosa: 'Otro término',
+      },
+      usos: {
+        heroSlides: 1,
+        taxonomiaPortadas: 2,
+        taxonomiaGalerias: 0,
+      },
       createdAt: '2026-10-18T11:00:00Z',
       updatedAt: '2026-10-18T11:00:00Z',
     },
@@ -133,5 +143,22 @@ describe('AdminMediaLinkExistingModal (Spec 014 R-004)', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Fallo de red');
     });
+  });
+
+  it('muestra miniatura thumb_320, badges de usos DAM y advertencia de reasignación de sentido', () => {
+    render(
+      <AdminMediaLinkExistingModal
+        isOpen
+        onClose={mockOnClose}
+        sentidoId="s-1"
+        existingMediaIds={['med-linked']}
+      />,
+    );
+
+    const img = screen.getByAltText('Totuma ceremonial') as HTMLImageElement;
+    expect(img).toHaveAttribute('src', expect.stringContaining('v=thumb_320'));
+    expect(screen.getByText('Hero (1)')).toBeInTheDocument();
+    expect(screen.getByText('Portada (2)')).toBeInTheDocument();
+    expect(screen.getByText(/Reasignará desde C9\.E002/i)).toBeInTheDocument();
   });
 });

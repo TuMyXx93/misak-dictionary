@@ -203,7 +203,7 @@ describe('Auditoría de Accesibilidad (T-052, R-021, R-022, R-026)', () => {
       name: /navegación del panel de administración/i,
     });
     const navLinks = within(desktopNav).getAllByRole('link');
-    expect(navLinks).toHaveLength(9);
+    expect(navLinks).toHaveLength(10);
     for (const link of navLinks) {
       expect(link.className).toMatch(/min-h-\[48px\]/);
     }

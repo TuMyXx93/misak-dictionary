@@ -240,7 +240,37 @@ describe('MagicByteValidator', () => {
       );
       const result = validateMediaFile(xssSvg, 'image/svg+xml', 'imagen');
       expect(result.isValid).toBe(false);
-      expect(result.error).toContain('no permitidos por seguridad');
+      expect(result.error).toContain('no está permitido por seguridad');
+    });
+
+    it('rechaza cualquier archivo SVG aunque esté limpio (Spec 017 R-003)', () => {
+      const cleanSvg = Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>',
+      );
+      const result = validateMediaFile(cleanSvg, 'image/svg+xml', 'imagen');
+      expect(result.isValid).toBe(false);
+      expect(result.error).toContain('Los archivos SVG no están permitidos');
+    });
+
+    it('rechaza tipos sin allowlist binario como documento o modelo_3d (Spec 017 R-003)', () => {
+      const pngBuffer = Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      ]);
+      const docResult = validateMediaFile(
+        pngBuffer,
+        'image/png',
+        'documento' as unknown as 'imagen',
+      );
+      expect(docResult.isValid).toBe(false);
+      expect(docResult.error).toContain('Tipo de medio no soportado');
+
+      const modelResult = validateMediaFile(
+        pngBuffer,
+        'image/png',
+        'modelo_3d' as unknown as 'imagen',
+      );
+      expect(modelResult.isValid).toBe(false);
+      expect(modelResult.error).toContain('Tipo de medio no soportado');
     });
   });
 });

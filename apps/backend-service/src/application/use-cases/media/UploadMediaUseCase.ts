@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  CreateMedioVariantePayload,
   MedioCultural,
   PropositoMedio,
   TipoMedio,
@@ -14,7 +15,12 @@ import {
   MAX_SIZE_VIDEO_BYTES,
 } from '../../../domain/entities/MedioCultural.js';
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
+import type { AuditService } from '../../../shared/audit/AuditService.js';
 import { AppError } from '../../../shared/errors/AppError.js';
+import {
+  type IImageProcessingService,
+  ImageProcessingService,
+} from '../../../shared/media/ImageProcessingService.js';
 import type { IStorageService } from '../../../shared/storage/storage.service.js';
 import { validateMediaFile } from '../../../shared/validation/magic-byte-validator.js';
 
@@ -34,12 +40,18 @@ export interface UploadMediaInput {
   descripcionEspanol?: string | null | undefined;
   descripcionNamtrik?: string | null | undefined;
   licenciaComunitaria?: string | undefined;
+  altText?: string | null | undefined;
+  consentimientoComunitario?: boolean | undefined;
+  consentimientoVerificado?: boolean | undefined;
   duracionSegundos?: number | null | undefined;
   anchoPx?: number | null | undefined;
   altoPx?: number | null | undefined;
   posterUuid?: string | null | undefined;
   metadata?: Record<string, unknown> | null | undefined;
   userId?: bigint | null | undefined;
+  actorUsername?: string | undefined;
+  ipAddress?: string | undefined;
+  userAgent?: string | undefined;
 }
 
 const EXTENSION_MAP: Record<string, string> = {
@@ -60,6 +72,8 @@ export class UploadMediaUseCase {
   constructor(
     private readonly mediaRepository: IMedioCulturalRepository,
     private readonly storageService: IStorageService,
+    private readonly imageProcessingService: IImageProcessingService = new ImageProcessingService(),
+    private readonly auditService?: AuditService,
   ) {}
 
   async execute(input: UploadMediaInput): Promise<MedioCultural> {
@@ -112,20 +126,33 @@ export class UploadMediaUseCase {
       );
     }
 
-    const detectedMimetype = validation.detectedMimetype;
+    let detectedMimetype = validation.detectedMimetype;
+    let payloadBuffer = input.fileBuffer;
+    let resolvedAnchoPx = input.anchoPx ?? null;
+    let resolvedAltoPx = input.altoPx ?? null;
+    let processedVariants: Awaited<
+      ReturnType<IImageProcessingService['processUploadedImage']>
+    >['variants'] = [];
+
+    if (input.tipo === 'imagen') {
+      const processed = await this.imageProcessingService.processUploadedImage(
+        input.fileBuffer,
+        detectedMimetype,
+      );
+      payloadBuffer = processed.original.buffer;
+      detectedMimetype = processed.original.mimeType;
+      resolvedAnchoPx = processed.original.anchoPx;
+      resolvedAltoPx = processed.original.altoPx;
+      processedVariants = processed.variants;
+    }
+
     const extension = EXTENSION_MAP[detectedMimetype] || 'bin';
     const uuid = randomUUID();
-    const safeFilename = `${uuid}.${extension}`;
-    const subfolder =
-      input.tipo === 'video'
-        ? 'videos'
-        : input.tipo === 'audio'
-          ? 'audios'
-          : input.tipo === 'documento'
-            ? 'documentos'
-            : input.tipo === 'modelo_3d'
-              ? 'modelos_3d'
-              : 'imagenes';
+    const now = new Date();
+    const year = String(now.getUTCFullYear());
+    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const objectKeyPrefix = `media/${input.tipo}/${year}/${month}/${uuid}`;
+    const originalObjectKey = `${objectKeyPrefix}/original.${extension}`;
 
     // 4. Resolver y validar coherencia sentidoId <-> formaId
     let resolvedSentidoId = input.sentidoId ?? null;
@@ -142,48 +169,120 @@ export class UploadMediaUseCase {
       }
     }
 
-    // 5. Guardar en almacenamiento seguro (subdirectorios audios / imagenes / videos)
-    const saved = await this.storageService.save({
-      buffer: input.fileBuffer,
-      filename: safeFilename,
+    // 5. Subir original + variantes al almacenamiento agnóstico (con rollback ante fallo parcial)
+    const uploadedKeys: string[] = [];
+    const variantRecords: CreateMedioVariantePayload[] = [];
+    let savedOriginal: Awaited<ReturnType<IStorageService['putObject']>>;
+
+    try {
+      savedOriginal = await this.storageService.putObject({
+        objectKey: originalObjectKey,
+        buffer: payloadBuffer,
+        mimeType: detectedMimetype,
+      });
+      uploadedKeys.push(savedOriginal.objectKey);
+
+      for (const variant of processedVariants) {
+        const variantKey = `${objectKeyPrefix}/${variant.perfil}.webp`;
+        const savedVariant = await this.storageService.putObject({
+          objectKey: variantKey,
+          buffer: variant.buffer,
+          mimeType: variant.mimeType,
+          cacheControl: 'public, max-age=31536000, immutable',
+        });
+        uploadedKeys.push(savedVariant.objectKey);
+        variantRecords.push({
+          perfil: variant.perfil,
+          formato: variant.formato,
+          objectKey: savedVariant.objectKey,
+          mimeType: variant.mimeType,
+          anchoPx: variant.anchoPx,
+          altoPx: variant.altoPx,
+          sizeBytes: savedVariant.sizeBytes,
+          hashSha256: variant.hashSha256,
+        });
+      }
+    } catch (storageError) {
+      if (uploadedKeys.length > 0) {
+        await this.storageService.deleteObjects(uploadedKeys).catch(() => undefined);
+      }
+      throw storageError;
+    }
+
+    const createPayload = {
+      uuid,
+      sentidoId: resolvedSentidoId,
+      formaId: input.formaId ?? null,
+      campoSemanticoId: input.campoSemanticoId ?? null,
+      subcampoSemanticoId: input.subcampoSemanticoId ?? null,
+      microcampoId: input.microcampoId ?? null,
+      tipo: input.tipo,
+      proposito: input.proposito,
+      filename: savedOriginal.objectKey,
+      originalName: input.originalFilename,
       mimetype: detectedMimetype,
-      subfolder,
+      sizeBytes: BigInt(savedOriginal.sizeBytes),
+      hashSha256: savedOriginal.hashSha256,
+      duracionSegundos: input.duracionSegundos ?? null,
+      anchoPx: resolvedAnchoPx,
+      altoPx: resolvedAltoPx,
+      posterUuid: input.posterUuid ?? null,
+      metadata: input.metadata,
+      estado: 'borrador' as const,
+      hablanteAutor: input.hablanteAutor ?? null,
+      varianteDialectal: input.varianteDialectal ?? null,
+      descripcionEspanol: input.descripcionEspanol ?? null,
+      descripcionNamtrik: input.descripcionNamtrik ?? null,
+      licenciaComunitaria:
+        input.licenciaComunitaria ?? 'Propiedad Intelectual Colectiva del Pueblo Misak',
+      altText: input.altText?.trim() ? input.altText.trim() : null,
+      consentimientoComunitario: input.consentimientoComunitario ?? false,
+      consentimientoVerificado: input.consentimientoVerificado ?? false,
+      subidoPorId: input.userId ?? null,
+      variantes: variantRecords,
+    };
+
+    const buildAuditData = (medio: MedioCultural) => ({
+      action: 'MEDIA_UPLOAD',
+      entity: 'medios_culturales',
+      entityId: medio.id.toString(),
+      actorUserId: input.userId ?? undefined,
+      actorUsername: input.actorUsername,
+      newData: {
+        uuid: medio.uuid,
+        tipo: medio.tipo,
+        proposito: medio.proposito,
+        estado: medio.estado,
+        variantesCount: variantRecords.length,
+        sentidoId: medio.sentidoId?.toString() ?? null,
+        formaId: medio.formaId?.toString() ?? null,
+      },
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
     });
 
-    // 6. Crear registro en BD en estado 'borrador' (Gobernanza Cultural, R-002); revertir archivo físico si la BD falla
+    // 6. Crear registro en BD + AuditLog en una sola transacción; limpiar objetos físicos si falla
     try {
-      const medio = await this.mediaRepository.create({
-        uuid,
-        sentidoId: resolvedSentidoId,
-        formaId: input.formaId ?? null,
-        campoSemanticoId: input.campoSemanticoId ?? null,
-        subcampoSemanticoId: input.subcampoSemanticoId ?? null,
-        microcampoId: input.microcampoId ?? null,
-        tipo: input.tipo,
-        proposito: input.proposito,
-        filename: saved.relativePath,
-        originalName: input.originalFilename,
-        mimetype: detectedMimetype,
-        sizeBytes: BigInt(saved.sizeBytes),
-        hashSha256: saved.hashSha256,
-        duracionSegundos: input.duracionSegundos ?? null,
-        anchoPx: input.anchoPx ?? null,
-        altoPx: input.altoPx ?? null,
-        posterUuid: input.posterUuid ?? null,
-        metadata: input.metadata,
-        estado: 'borrador', // Estado inicial obligatorio
-        hablanteAutor: input.hablanteAutor ?? null,
-        varianteDialectal: input.varianteDialectal ?? null,
-        descripcionEspanol: input.descripcionEspanol ?? null,
-        descripcionNamtrik: input.descripcionNamtrik ?? null,
-        licenciaComunitaria:
-          input.licenciaComunitaria ?? 'Propiedad Intelectual Colectiva del Pueblo Misak',
-        subidoPorId: input.userId ?? null,
-      });
+      if (this.mediaRepository.withTransaction) {
+        return await this.mediaRepository.withTransaction(async (txRepo, txClient) => {
+          const medio = await txRepo.create(createPayload);
+          if (this.auditService) {
+            await this.auditService.recordInTx(
+              txClient as Parameters<AuditService['recordInTx']>[0],
+              buildAuditData(medio),
+            );
+          }
+          return medio;
+        });
+      }
 
+      const medio = await this.mediaRepository.create(createPayload);
+      if (this.auditService) {
+        await this.auditService.record(buildAuditData(medio));
+      }
       return medio;
     } catch (error) {
-      await this.storageService.delete(saved.relativePath).catch(() => undefined);
+      await this.storageService.deleteObjects(uploadedKeys).catch(() => undefined);
       throw error;
     }
   }

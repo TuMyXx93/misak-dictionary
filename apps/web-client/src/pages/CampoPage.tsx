@@ -75,6 +75,8 @@ export const CampoPage = () => {
         namtrikAudio={field.namtrikAudio}
         espanolAudio={field.espanolAudio}
         imagen={field.imagen}
+        portada={field.portada}
+        galeria={field.galeria}
         medios={field.medios}
         badge={{
           text: hasContent ? 'Campo disponible' : 'Próximamente',

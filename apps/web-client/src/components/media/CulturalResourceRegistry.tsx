@@ -15,8 +15,17 @@ import {
   CulturalMediaLightbox,
 } from '@/components/ui/CulturalMediaLightbox';
 import { LazyImage } from '@/components/ui/LazyImage';
-import type { CulturalMediaSummary, CulturalMediaType } from '@/types/semanticField';
+import type {
+  CulturalMediaSummary,
+  CulturalMediaType,
+  PublicVisualMedia,
+} from '@/types/semanticField';
 import { cn } from '@/utils/cn';
+import {
+  buildPublicMediaStreamUrl,
+  buildWebpSrcSet,
+  publicVisualMediaToLightboxItem,
+} from '@/utils/mediaUrl';
 import { CulturalVideoPlayer } from './CulturalVideoPlayer';
 
 export interface CulturalResourceAdapter {
@@ -169,27 +178,34 @@ export interface SectionMediaShowcaseProps {
   namtrikAudio?: string | null;
   espanolAudio?: string | null;
   imagen?: string | null;
+  galeria?: PublicVisualMedia[];
   medios?: CulturalMediaSummary[];
   className?: string;
 }
 
 /**
  * Franja multimedia para cabeceras de Campo, Subcampo y Microcampo.
- * Muestra controles de audio contextual y miniaturas/disparadores de imagen, video o futuros recursos.
+ * Muestra controles de audio contextual, tira minimalista de miniaturas fotográficas
+ * y disparadores de video o futuros recursos con retorno exacto de foco al disparador.
  */
 export const SectionMediaShowcase = ({
   title,
   namtrikAudio,
   espanolAudio,
   imagen,
+  galeria = [],
   medios = [],
   className,
 }: SectionMediaShowcaseProps) => {
-  const [selectedItem, setSelectedItem] = useState<CulturalMediaItem | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [lightboxState, setLightboxState] = useState<{
+    items: CulturalMediaItem[];
+    initialIndex: number;
+  } | null>(null);
+  const activeTriggerRef = useRef<HTMLElement | null>(null);
 
   const audioMedios = medios.filter((m) => m.tipo === 'audio');
   const visualOrOtherMedios = medios.filter((m) => m.tipo !== 'audio');
+  const galeriaLightboxItems = galeria.map((img) => publicVisualMediaToLightboxItem(img, title));
 
   const primaryNamtrikAudio =
     namtrikAudio ??
@@ -201,95 +217,145 @@ export const SectionMediaShowcase = ({
     Boolean(primaryNamtrikAudio) ||
     Boolean(espanolAudio) ||
     Boolean(imagen) ||
+    galeria.length > 0 ||
     visualOrOtherMedios.length > 0;
 
   if (!hasAnyMedia) return null;
 
   return (
-    <div className={cn('mt-6 flex flex-wrap items-center gap-3', className)}>
-      {primaryNamtrikAudio && (
-        <AudioPlayButton
-          trackId={audioMedios[0]?.uuid ?? `section-namtrik-${title}`}
-          audioUrl={primaryNamtrikAudio}
-          lema={title}
-          showLabel
-        />
+    <div className={cn('mt-6 flex flex-col gap-3', className)}>
+      {(primaryNamtrikAudio || espanolAudio || imagen || visualOrOtherMedios.length > 0) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {primaryNamtrikAudio && (
+            <AudioPlayButton
+              trackId={audioMedios[0]?.uuid ?? `section-namtrik-${title}`}
+              audioUrl={primaryNamtrikAudio}
+              lema={title}
+              showLabel
+            />
+          )}
+
+          {espanolAudio && (
+            <AudioPlayButton
+              trackId={`section-es-${title}`}
+              audioUrl={espanolAudio}
+              lema={`${title} (español)`}
+              showLabel
+              className="border-[#0055AA]/40 text-secondary-light hover:bg-[#0055AA]/15"
+            />
+          )}
+
+          {imagen &&
+            galeria.length === 0 &&
+            visualOrOtherMedios.every((m) => m.tipo !== 'imagen') && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  activeTriggerRef.current = e.currentTarget;
+                  setLightboxState({
+                    items: [
+                      {
+                        tipo: 'imagen',
+                        src: imagen,
+                        alt: `Ilustración de la sección ${title}`,
+                      },
+                    ],
+                    initialIndex: 0,
+                  });
+                }}
+                className="inline-flex items-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl border border-[#0055AA]/45 bg-background-dark/70 hover:border-[#E52D6D] text-xs font-semibold text-white transition-colors cursor-pointer"
+              >
+                <span>Ver ilustración de sección</span>
+              </button>
+            )}
+
+          {visualOrOtherMedios.map((media) => {
+            const adapter = getCulturalResourceAdapter(media.tipo);
+            const item = toLightboxMediaItem(media, title);
+            return (
+              <button
+                key={media.uuid}
+                type="button"
+                onClick={(e) => {
+                  activeTriggerRef.current = e.currentTarget;
+                  setLightboxState({ items: [item], initialIndex: 0 });
+                }}
+                aria-label={`Abrir ${adapter.label.toLowerCase()} de ${title}`}
+                className={cn(
+                  'inline-flex items-center gap-2.5 min-h-[48px] px-3.5 py-2 rounded-xl border bg-background-dark/80 hover:border-[#E52D6D] text-xs font-semibold text-white transition-all cursor-pointer',
+                  adapter.badgeColorClass,
+                )}
+              >
+                {media.tipo === 'video' ? (
+                  <svg
+                    aria-hidden="true"
+                    className="w-4 h-4 shrink-0"
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                  >
+                    <path d="M6.3 2.84A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.27l9.344-5.891a1.5 1.5 0 000-2.538L6.3 2.841z" />
+                  </svg>
+                ) : (
+                  <svg
+                    aria-hidden="true"
+                    className="w-4 h-4 shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <path d="M21 15l-5-5L5 21" />
+                  </svg>
+                )}
+                <span>{adapter.label}</span>
+              </button>
+            );
+          })}
+        </div>
       )}
 
-      {espanolAudio && (
-        <AudioPlayButton
-          trackId={`section-es-${title}`}
-          audioUrl={espanolAudio}
-          lema={`${title} (español)`}
-          showLabel
-          className="border-[#0055AA]/40 text-secondary-light hover:bg-[#0055AA]/15"
-        />
-      )}
-
-      {imagen && visualOrOtherMedios.every((m) => m.tipo !== 'imagen') && (
-        <button
-          ref={triggerRef}
-          type="button"
-          onClick={() =>
-            setSelectedItem({
-              tipo: 'imagen',
-              src: imagen,
-              alt: `Ilustración de la sección ${title}`,
-            })
-          }
-          className="inline-flex items-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl border border-[#0055AA]/45 bg-background-dark/70 hover:border-[#E52D6D] text-xs font-semibold text-white transition-colors cursor-pointer"
+      {galeria.length > 0 && (
+        <fieldset
+          className="flex flex-wrap items-center gap-2.5 border-0 p-0 m-0"
+          aria-label={`Galería visual de ${title}`}
         >
-          <span>Ver ilustración de sección</span>
-        </button>
+          {galeria.map((img, idx) => (
+            <button
+              key={img.uuid}
+              type="button"
+              onClick={(e) => {
+                activeTriggerRef.current = e.currentTarget;
+                setLightboxState({
+                  items: galeriaLightboxItems,
+                  initialIndex: idx,
+                });
+              }}
+              aria-label={`Ver imagen ${idx + 1} de ${galeria.length}: ${img.altText || title}`}
+              className="relative min-w-[48px] min-h-[48px] w-20 h-14 sm:w-24 sm:h-16 shrink-0 overflow-hidden rounded-xl border border-[#0055AA]/50 bg-black/70 hover:border-[#E52D6D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] cursor-pointer"
+            >
+              <LazyImage
+                src={buildPublicMediaStreamUrl(img.uuid, { variant: 'thumb_320' })}
+                webpSrcSet={buildWebpSrcSet(img.uuid, img.variants)}
+                sizes="96px"
+                alt={img.altText || `${title} — fotografía ${idx + 1}`}
+                objectPosition={`${img.focalX}% ${img.focalY}%`}
+                className="h-full w-full"
+                imgClassName="h-full w-full object-cover"
+              />
+            </button>
+          ))}
+        </fieldset>
       )}
-
-      {visualOrOtherMedios.map((media) => {
-        const adapter = getCulturalResourceAdapter(media.tipo);
-        const item = toLightboxMediaItem(media, title);
-        return (
-          <button
-            key={media.uuid}
-            type="button"
-            onClick={() => setSelectedItem(item)}
-            aria-label={`Abrir ${adapter.label.toLowerCase()} de ${title}`}
-            className={cn(
-              'inline-flex items-center gap-2.5 min-h-[48px] px-3.5 py-2 rounded-xl border bg-background-dark/80 hover:border-[#E52D6D] text-xs font-semibold text-white transition-all cursor-pointer',
-              adapter.badgeColorClass,
-            )}
-          >
-            {media.tipo === 'video' ? (
-              <svg
-                aria-hidden="true"
-                className="w-4 h-4 shrink-0"
-                fill="currentColor"
-                viewBox="0 0 20 20"
-              >
-                <path d="M6.3 2.84A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.27l9.344-5.891a1.5 1.5 0 000-2.538L6.3 2.841z" />
-              </svg>
-            ) : (
-              <svg
-                aria-hidden="true"
-                className="w-4 h-4 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                viewBox="0 0 24 24"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="3" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <path d="M21 15l-5-5L5 21" />
-              </svg>
-            )}
-            <span>{adapter.label}</span>
-          </button>
-        );
-      })}
 
       <CulturalMediaLightbox
-        isOpen={Boolean(selectedItem)}
-        onClose={() => setSelectedItem(null)}
-        media={selectedItem}
-        triggerRef={triggerRef}
+        isOpen={Boolean(lightboxState)}
+        onClose={() => setLightboxState(null)}
+        media={lightboxState ? (lightboxState.items[lightboxState.initialIndex] ?? null) : null}
+        items={lightboxState?.items}
+        initialIndex={lightboxState?.initialIndex}
+        triggerRef={activeTriggerRef}
       />
     </div>
   );

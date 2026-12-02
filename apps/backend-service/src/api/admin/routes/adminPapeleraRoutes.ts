@@ -3,7 +3,7 @@
  * Spec 006 (R-016, R-017) — Listado, restauración y purga física de elementos en papelera.
  */
 
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   type ActorAuditoria,
@@ -12,13 +12,20 @@ import {
 } from '../../../application/use-cases/admin/PapeleraUseCase.js';
 import { authMiddleware } from '../../../presentation/middleware/authMiddleware.js';
 import {
+  requireAnyPermission,
   requirePasswordChanged,
-  requirePermission,
   requireSuperAdmin,
 } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { serializeBigInt } from '../../../shared/utils/serializeBigInt.js';
+
+function canManageDictionaryTrash(request: FastifyRequest): boolean {
+  if (request.userPermissions) {
+    return request.userPermissions.includes(PERMISSIONS.DICCIONARIO_BORRAR);
+  }
+  return Boolean(request.user?.roles?.includes('super_admin'));
+}
 
 const PapeleraParamsSchema = z.object({
   nivel: z.enum(NIVELES_PAPELERA),
@@ -43,12 +50,18 @@ const PurgarPapeleraBodySchema = z
 export async function adminPapeleraRoutes(fastify: FastifyInstance) {
   fastify.addHook('onRequest', authMiddleware);
   fastify.addHook('onRequest', requirePasswordChanged());
-  fastify.addHook('onRequest', requirePermission(PERMISSIONS.DICCIONARIO_BORRAR));
+  fastify.addHook(
+    'onRequest',
+    requireAnyPermission([PERMISSIONS.DICCIONARIO_BORRAR, PERMISSIONS.MEDIOS_BORRAR]),
+  );
 
   const papeleraUseCase = new PapeleraUseCase();
 
-  fastify.get('/', async () => {
-    const listado = await papeleraUseCase.listar();
+  fastify.get('/', async (request) => {
+    const canDictionary = canManageDictionaryTrash(request);
+    const listado = canDictionary
+      ? await papeleraUseCase.listar()
+      : await papeleraUseCase.listar({ soloMedios: true });
     const items = listado.map((it) => ({
       ...it,
       tipo: it.nivel,
@@ -63,12 +76,21 @@ export async function adminPapeleraRoutes(fastify: FastifyInstance) {
     nivelStr: string | undefined,
     idBigInt: bigint,
     actor: ActorAuditoria,
+    canDictionary: boolean,
     reply: FastifyReply,
   ) => {
+    if (!canDictionary && nivelStr && nivelStr !== 'medio') {
+      throw new AppError(
+        'Solo tienes permiso para restaurar medios culturales de la papelera',
+        403,
+      );
+    }
+
     let nivel = nivelStr as (typeof NIVELES_PAPELERA)[number] | undefined;
     if (!nivel || !NIVELES_PAPELERA.includes(nivel)) {
-      // Intentar auto-detectar nivel buscando el registro eliminado en cada tabla sin abortar ante 404
-      for (const n of NIVELES_PAPELERA) {
+      const candidateLevels = canDictionary ? NIVELES_PAPELERA : (['medio'] as const);
+      // Intentar auto-detectar nivel buscando el registro eliminado en las tablas permitidas
+      for (const n of candidateLevels) {
         try {
           const item = await papeleraUseCase.buscarEliminado(n, idBigInt);
           if (item) {
@@ -99,7 +121,13 @@ export async function adminPapeleraRoutes(fastify: FastifyInstance) {
     if (!actor) {
       throw new AppError('No estás autenticado', 401);
     }
-    return handleRestaurar(parametros.data.nivel, parametros.data.id, actor, reply);
+    return handleRestaurar(
+      parametros.data.nivel,
+      parametros.data.id,
+      actor,
+      canManageDictionaryTrash(request),
+      reply,
+    );
   });
 
   fastify.post('/:id/restaurar', async (request, reply) => {
@@ -118,7 +146,13 @@ export async function adminPapeleraRoutes(fastify: FastifyInstance) {
     if (!actor) {
       throw new AppError('No estás autenticado', 401);
     }
-    return handleRestaurar(undefined, params.data.id, actor, reply);
+    return handleRestaurar(
+      undefined,
+      params.data.id,
+      actor,
+      canManageDictionaryTrash(request),
+      reply,
+    );
   });
 
   fastify.delete('/:nivel/:id', { preHandler: [requireSuperAdmin] }, async (request, reply) => {

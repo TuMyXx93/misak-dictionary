@@ -6,7 +6,7 @@
  * Un microcampo no se puede eliminar si contiene subniveles o términos activos.
  */
 
-import type { PrismaClient } from '../../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../../generated/prisma/client.js';
 import { AuditService } from '../../../shared/audit/AuditService.js';
 import { prisma as defaultPrisma } from '../../../shared/config/prisma.js';
 import { AppError } from '../../../shared/errors/AppError.js';
@@ -23,6 +23,19 @@ import type {
 export interface ActorAuditoria {
   userId: bigint;
   username: string;
+  ipAddress?: string | undefined;
+  userAgent?: string | undefined;
+}
+
+export interface TaxonomyPortadaSummary {
+  vinculoId: string;
+  medioId: string;
+  uuid: string;
+  altText: string;
+  estado: string;
+  focalX: number;
+  focalY: number;
+  thumbUrl: string;
 }
 
 export interface TaxonomyTreeNode {
@@ -37,10 +50,59 @@ export interface TaxonomyTreeNode {
   namtrikAudio?: string | null;
   espanolAudio?: string | null;
   posicion: number;
+  estado: string;
+  version: number;
+  portada?: TaxonomyPortadaSummary | null;
   nivel: 'campo' | 'subcampo' | 'microcampo' | 'subnivel';
   totalTerminos: number;
   totalHijos: number;
   hijos?: TaxonomyTreeNode[];
+}
+
+const TAXONOMY_EDITORIAL_FIELDS = [
+  'namtrikTermino',
+  'namtrikDescripcion',
+  'namtrikAudio',
+  'espanolTermino',
+  'espanolDescripcion',
+  'espanolAudio',
+  'imagen',
+  'posicion',
+] as const;
+
+function hasEditorialChanges(
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>,
+): boolean {
+  return TAXONOMY_EDITORIAL_FIELDS.some((field) => {
+    const nextVal = incoming[field];
+    if (nextVal === undefined) return false;
+    return nextVal !== existing[field];
+  });
+}
+
+function buildEditorialPayload<TNamtrik extends string | null>(
+  dto: {
+    namtrikDescripcion?: string | null | undefined;
+    namtrikAudio?: string | null | undefined;
+    espanolTermino?: string | undefined;
+    espanolDescripcion?: string | null | undefined;
+    espanolAudio?: string | null | undefined;
+    imagen?: string | null | undefined;
+    posicion?: number | undefined;
+  },
+  normNamtrik?: TNamtrik | undefined,
+) {
+  return {
+    ...(normNamtrik !== undefined ? { namtrikTermino: normNamtrik } : {}),
+    ...(dto.namtrikDescripcion !== undefined ? { namtrikDescripcion: dto.namtrikDescripcion } : {}),
+    ...(dto.namtrikAudio !== undefined ? { namtrikAudio: dto.namtrikAudio } : {}),
+    ...(dto.espanolTermino !== undefined ? { espanolTermino: dto.espanolTermino } : {}),
+    ...(dto.espanolDescripcion !== undefined ? { espanolDescripcion: dto.espanolDescripcion } : {}),
+    ...(dto.espanolAudio !== undefined ? { espanolAudio: dto.espanolAudio } : {}),
+    ...(dto.imagen !== undefined ? { imagen: dto.imagen } : {}),
+    ...(dto.posicion !== undefined ? { posicion: dto.posicion } : {}),
+  };
 }
 
 export class ManageTaxonomiaUseCase {
@@ -49,11 +111,85 @@ export class ManageTaxonomiaUseCase {
     private readonly auditService: AuditService = new AuditService(),
   ) {}
 
+  private async runInTx<T>(
+    fn: (tx: Prisma.TransactionClient | PrismaClient) => Promise<T>,
+  ): Promise<T> {
+    if ('$transaction' in this.prisma && typeof this.prisma.$transaction === 'function') {
+      return this.prisma.$transaction(async (tx) => fn(tx));
+    }
+    return fn(this.prisma);
+  }
+
+  private async recordAudit(
+    tx: Prisma.TransactionClient | PrismaClient,
+    params: {
+      actor: ActorAuditoria;
+      action: string;
+      entity: string;
+      entityId: string;
+      oldData: Record<string, unknown> | null;
+      newData: Record<string, unknown> | null;
+    },
+  ): Promise<void> {
+    const payload = {
+      actorUserId: params.actor.userId,
+      actorUsername: params.actor.username,
+      action: params.action,
+      entity: params.entity,
+      entityId: params.entityId,
+      oldData: params.oldData,
+      newData: params.newData,
+      ipAddress: params.actor.ipAddress,
+      userAgent: params.actor.userAgent,
+    };
+
+    if (
+      typeof this.auditService.recordInTx === 'function' &&
+      '$transaction' in this.prisma &&
+      typeof this.prisma.$transaction === 'function'
+    ) {
+      await this.auditService.recordInTx(tx as Prisma.TransactionClient, payload);
+      return;
+    }
+    await this.auditService.record(payload);
+  }
+
   /**
-   * Obtiene el árbol completo de la taxonomía activa con métricas de hijos y términos
+   * Obtiene el árbol completo de la taxonomía activa con métricas de hijos, términos y portadas
    */
   async obtenerArbol(): Promise<TaxonomyTreeNode[]> {
-    const [campos, subcampos, microcampos, countsRaw] = await Promise.all([
+    const loadPortadas =
+      this.prisma.taxonomiaMedio && typeof this.prisma.taxonomiaMedio.findMany === 'function'
+        ? this.prisma.taxonomiaMedio.findMany({
+            where: {
+              rol: 'portada',
+              deletedAt: null,
+              medio: { deletedAt: null },
+            },
+            orderBy: [{ orden: 'asc' }, { id: 'asc' }],
+            select: {
+              id: true,
+              medioId: true,
+              campoSemanticoId: true,
+              subcampoSemanticoId: true,
+              microcampoId: true,
+              focalX: true,
+              focalY: true,
+              caption: true,
+              medio: {
+                select: {
+                  id: true,
+                  uuid: true,
+                  altText: true,
+                  descripcionEspanol: true,
+                  estado: true,
+                },
+              },
+            },
+          })
+        : Promise.resolve([]);
+
+    const [campos, subcampos, microcampos, countsRaw, portadasRaw] = await Promise.all([
       this.prisma.campoSemantico.findMany({
         where: { deletedAt: null },
         orderBy: [{ posicion: 'asc' }, { codigo: 'asc' }],
@@ -79,7 +215,26 @@ export class ManageTaxonomiaUseCase {
         INNER JOIN sentidos_lexicos sl ON sl.id = su.sentido_id AND sl.deleted_at IS NULL
         GROUP BY su.campo_semantico_id, su.subcampo_semantico_id, su.microcampo_id
       `,
+      loadPortadas,
     ]);
+
+    const portadaByKey = new Map<string, TaxonomyPortadaSummary>();
+    for (const p of portadasRaw) {
+      const summary: TaxonomyPortadaSummary = {
+        vinculoId: p.id.toString(),
+        medioId: p.medioId.toString(),
+        uuid: p.medio.uuid,
+        altText: p.caption ?? p.medio.altText ?? p.medio.descripcionEspanol ?? '',
+        estado: p.medio.estado,
+        focalX: p.focalX,
+        focalY: p.focalY,
+        thumbUrl: `/api/admin/medios/${p.medioId.toString()}/stream?v=thumb_320`,
+      };
+      if (p.campoSemanticoId) portadaByKey.set(`campo:${p.campoSemanticoId.toString()}`, summary);
+      if (p.subcampoSemanticoId)
+        portadaByKey.set(`subcampo:${p.subcampoSemanticoId.toString()}`, summary);
+      if (p.microcampoId) portadaByKey.set(`microcampo:${p.microcampoId.toString()}`, summary);
+    }
 
     const microCounts = new Map<string, number>();
     const subcampoDirectCounts = new Map<string, number>();
@@ -153,6 +308,9 @@ export class ManageTaxonomiaUseCase {
             namtrikAudio: m.namtrikAudio,
             espanolAudio: m.espanolAudio,
             posicion: m.posicion,
+            estado: m.estado ?? 'borrador',
+            version: m.version ?? 1,
+            portada: portadaByKey.get(`microcampo:${mIdStr}`) ?? null,
             nivel: m.padreId ? 'subnivel' : 'microcampo',
             totalTerminos: sumTerminos,
             totalHijos: childNodes.length,
@@ -180,6 +338,9 @@ export class ManageTaxonomiaUseCase {
           namtrikAudio: s.namtrikAudio,
           espanolAudio: s.espanolAudio,
           posicion: s.posicion,
+          estado: s.estado ?? 'borrador',
+          version: s.version ?? 1,
+          portada: portadaByKey.get(`subcampo:${sIdStr}`) ?? null,
           nivel: 'subcampo',
           totalTerminos: subcampoTotalTerminos,
           totalHijos: microNodes.length,
@@ -199,6 +360,9 @@ export class ManageTaxonomiaUseCase {
         namtrikAudio: c.namtrikAudio,
         espanolAudio: c.espanolAudio,
         posicion: c.posicion,
+        estado: c.estado ?? 'borrador',
+        version: c.version ?? 1,
+        portada: portadaByKey.get(`campo:${cIdStr}`) ?? null,
         nivel: 'campo',
         totalTerminos: campoTotalTerminos,
         totalHijos: subNodes.length,
@@ -259,59 +423,86 @@ export class ManageTaxonomiaUseCase {
 
   async actualizarCampo(id: string, dto: UpdateCampoDTO, actor: ActorAuditoria) {
     const campoId = BigInt(id);
-    const existing = await this.prisma.campoSemantico.findUnique({
-      where: { id: campoId },
+    return this.runInTx(async (tx) => {
+      const existing = await tx.campoSemantico.findUnique({
+        where: { id: campoId },
+      });
+      if (!existing || existing.deletedAt !== null) {
+        throw new AppError('Campo semántico no encontrado', 404);
+      }
+
+      const normNamtrik = dto.namtrikTermino
+        ? normalizarNamtrik(dto.namtrikTermino).valor
+        : undefined;
+
+      const editorialPayload = buildEditorialPayload(dto, normNamtrik);
+
+      const revertToDraft =
+        existing.estado === 'ratificado' &&
+        hasEditorialChanges(existing as unknown as Record<string, unknown>, editorialPayload);
+
+      const updateData = {
+        ...editorialPayload,
+        ...(revertToDraft ? { estado: 'borrador', ratificadoPorId: null, ratificadoAt: null } : {}),
+        ultimoEditorId: actor.userId,
+        ultimoEditorAt: new Date(),
+        version: { increment: 1 },
+      };
+
+      let updated: typeof existing;
+      if (dto.version !== undefined && typeof tx.campoSemantico.updateMany === 'function') {
+        const res = await tx.campoSemantico.updateMany({
+          where: { id: campoId, version: dto.version, deletedAt: null },
+          data: updateData,
+        });
+        if (res.count === 0) {
+          const fresh = await tx.campoSemantico.findUnique({ where: { id: campoId } });
+          throw new AppError(
+            'El campo semántico fue modificado por otro editor.',
+            409,
+            true,
+            'VERSION_CONFLICT',
+            {
+              serverVersion: fresh?.version ?? existing.version,
+              serverData: fresh
+                ? {
+                    id: fresh.id.toString(),
+                    codigo: fresh.codigo,
+                    version: fresh.version,
+                    updatedAt: fresh.updatedAt?.toISOString?.(),
+                  }
+                : undefined,
+            },
+          );
+        }
+        updated = (await tx.campoSemantico.findUnique({ where: { id: campoId } })) ?? existing;
+      } else {
+        updated = await tx.campoSemantico.update({
+          where: { id: campoId },
+          data: updateData,
+        });
+      }
+
+      await this.recordAudit(tx, {
+        actor,
+        action: 'update',
+        entity: 'campo_semantico',
+        entityId: id,
+        oldData: {
+          codigo: existing.codigo,
+          estado: existing.estado,
+          version: existing.version,
+        },
+        newData: {
+          codigo: updated.codigo,
+          estado: updated.estado,
+          version: updated.version,
+          revertedToDraft: revertToDraft,
+        },
+      });
+
+      return updated;
     });
-    if (!existing || existing.deletedAt !== null) {
-      throw new AppError('Campo semántico no encontrado', 404);
-    }
-
-    const normNamtrik = dto.namtrikTermino
-      ? normalizarNamtrik(dto.namtrikTermino).valor
-      : undefined;
-
-    const updateData: {
-      namtrikTermino?: string;
-      namtrikDescripcion?: string | null;
-      namtrikAudio?: string | null;
-      espanolTermino?: string;
-      espanolDescripcion?: string | null;
-      espanolAudio?: string | null;
-      imagen?: string | null;
-      posicion?: number;
-      ultimoEditorId: bigint;
-      ultimoEditorAt: Date;
-    } = {
-      ultimoEditorId: actor.userId,
-      ultimoEditorAt: new Date(),
-    };
-    if (normNamtrik !== undefined) updateData.namtrikTermino = normNamtrik;
-    if (dto.namtrikDescripcion !== undefined)
-      updateData.namtrikDescripcion = dto.namtrikDescripcion;
-    if (dto.namtrikAudio !== undefined) updateData.namtrikAudio = dto.namtrikAudio;
-    if (dto.espanolTermino !== undefined) updateData.espanolTermino = dto.espanolTermino;
-    if (dto.espanolDescripcion !== undefined)
-      updateData.espanolDescripcion = dto.espanolDescripcion;
-    if (dto.espanolAudio !== undefined) updateData.espanolAudio = dto.espanolAudio;
-    if (dto.imagen !== undefined) updateData.imagen = dto.imagen;
-    if (dto.posicion !== undefined) updateData.posicion = dto.posicion;
-
-    const updated = await this.prisma.campoSemantico.update({
-      where: { id: campoId },
-      data: updateData,
-    });
-
-    await this.auditService.record({
-      actorUserId: actor.userId,
-      actorUsername: actor.username,
-      action: 'update',
-      entity: 'campo_semantico',
-      entityId: id,
-      oldData: { codigo: existing.codigo },
-      newData: { codigo: updated.codigo },
-    });
-
-    return updated;
   }
 
   async eliminarCampo(id: string, actor: ActorAuditoria) {
@@ -423,59 +614,87 @@ export class ManageTaxonomiaUseCase {
 
   async actualizarSubcampo(id: string, dto: UpdateSubcampoDTO, actor: ActorAuditoria) {
     const subcampoId = BigInt(id);
-    const existing = await this.prisma.subcampoSemantico.findUnique({
-      where: { id: subcampoId },
+    return this.runInTx(async (tx) => {
+      const existing = await tx.subcampoSemantico.findUnique({
+        where: { id: subcampoId },
+      });
+      if (!existing || existing.deletedAt !== null) {
+        throw new AppError('Subcampo semántico no encontrado', 404);
+      }
+
+      const normNamtrik = dto.namtrikTermino
+        ? normalizarNamtrik(dto.namtrikTermino).valor
+        : undefined;
+
+      const editorialPayload = buildEditorialPayload(dto, normNamtrik);
+
+      const revertToDraft =
+        existing.estado === 'ratificado' &&
+        hasEditorialChanges(existing as unknown as Record<string, unknown>, editorialPayload);
+
+      const updateData = {
+        ...editorialPayload,
+        ...(revertToDraft ? { estado: 'borrador', ratificadoPorId: null, ratificadoAt: null } : {}),
+        ultimoEditorId: actor.userId,
+        ultimoEditorAt: new Date(),
+        version: { increment: 1 },
+      };
+
+      let updated: typeof existing;
+      if (dto.version !== undefined && typeof tx.subcampoSemantico.updateMany === 'function') {
+        const res = await tx.subcampoSemantico.updateMany({
+          where: { id: subcampoId, version: dto.version, deletedAt: null },
+          data: updateData,
+        });
+        if (res.count === 0) {
+          const fresh = await tx.subcampoSemantico.findUnique({ where: { id: subcampoId } });
+          throw new AppError(
+            'El subcampo semántico fue modificado por otro editor.',
+            409,
+            true,
+            'VERSION_CONFLICT',
+            {
+              serverVersion: fresh?.version ?? existing.version,
+              serverData: fresh
+                ? {
+                    id: fresh.id.toString(),
+                    codigo: fresh.codigo,
+                    version: fresh.version,
+                    updatedAt: fresh.updatedAt?.toISOString?.(),
+                  }
+                : undefined,
+            },
+          );
+        }
+        updated =
+          (await tx.subcampoSemantico.findUnique({ where: { id: subcampoId } })) ?? existing;
+      } else {
+        updated = await tx.subcampoSemantico.update({
+          where: { id: subcampoId },
+          data: updateData,
+        });
+      }
+
+      await this.recordAudit(tx, {
+        actor,
+        action: 'update',
+        entity: 'subcampo_semantico',
+        entityId: id,
+        oldData: {
+          codigo: existing.codigo,
+          estado: existing.estado,
+          version: existing.version,
+        },
+        newData: {
+          codigo: updated.codigo,
+          estado: updated.estado,
+          version: updated.version,
+          revertedToDraft: revertToDraft,
+        },
+      });
+
+      return updated;
     });
-    if (!existing || existing.deletedAt !== null) {
-      throw new AppError('Subcampo semántico no encontrado', 404);
-    }
-
-    const normNamtrik = dto.namtrikTermino
-      ? normalizarNamtrik(dto.namtrikTermino).valor
-      : undefined;
-
-    const updateData: {
-      namtrikTermino?: string;
-      namtrikDescripcion?: string | null;
-      namtrikAudio?: string | null;
-      espanolTermino?: string;
-      espanolDescripcion?: string | null;
-      espanolAudio?: string | null;
-      imagen?: string | null;
-      posicion?: number;
-      ultimoEditorId: bigint;
-      ultimoEditorAt: Date;
-    } = {
-      ultimoEditorId: actor.userId,
-      ultimoEditorAt: new Date(),
-    };
-    if (normNamtrik !== undefined) updateData.namtrikTermino = normNamtrik;
-    if (dto.namtrikDescripcion !== undefined)
-      updateData.namtrikDescripcion = dto.namtrikDescripcion;
-    if (dto.namtrikAudio !== undefined) updateData.namtrikAudio = dto.namtrikAudio;
-    if (dto.espanolTermino !== undefined) updateData.espanolTermino = dto.espanolTermino;
-    if (dto.espanolDescripcion !== undefined)
-      updateData.espanolDescripcion = dto.espanolDescripcion;
-    if (dto.espanolAudio !== undefined) updateData.espanolAudio = dto.espanolAudio;
-    if (dto.imagen !== undefined) updateData.imagen = dto.imagen;
-    if (dto.posicion !== undefined) updateData.posicion = dto.posicion;
-
-    const updated = await this.prisma.subcampoSemantico.update({
-      where: { id: subcampoId },
-      data: updateData,
-    });
-
-    await this.auditService.record({
-      actorUserId: actor.userId,
-      actorUsername: actor.username,
-      action: 'update',
-      entity: 'subcampo_semantico',
-      entityId: id,
-      oldData: { codigo: existing.codigo },
-      newData: { codigo: updated.codigo },
-    });
-
-    return updated;
   }
 
   async eliminarSubcampo(id: string, actor: ActorAuditoria) {
@@ -603,59 +822,86 @@ export class ManageTaxonomiaUseCase {
 
   async actualizarMicrocampo(id: string, dto: UpdateMicrocampoDTO, actor: ActorAuditoria) {
     const microcampoId = BigInt(id);
-    const existing = await this.prisma.microcampo.findUnique({
-      where: { id: microcampoId },
+    return this.runInTx(async (tx) => {
+      const existing = await tx.microcampo.findUnique({
+        where: { id: microcampoId },
+      });
+      if (!existing || existing.deletedAt !== null) {
+        throw new AppError('Microcampo no encontrado', 404);
+      }
+
+      const normNamtrik = dto.namtrikTermino
+        ? normalizarNamtrik(dto.namtrikTermino).valor
+        : undefined;
+
+      const editorialPayload = buildEditorialPayload(dto, normNamtrik);
+
+      const revertToDraft =
+        existing.estado === 'ratificado' &&
+        hasEditorialChanges(existing as unknown as Record<string, unknown>, editorialPayload);
+
+      const updateData = {
+        ...editorialPayload,
+        ...(revertToDraft ? { estado: 'borrador', ratificadoPorId: null, ratificadoAt: null } : {}),
+        ultimoEditorId: actor.userId,
+        ultimoEditorAt: new Date(),
+        version: { increment: 1 },
+      };
+
+      let updated: typeof existing;
+      if (dto.version !== undefined && typeof tx.microcampo.updateMany === 'function') {
+        const res = await tx.microcampo.updateMany({
+          where: { id: microcampoId, version: dto.version, deletedAt: null },
+          data: updateData,
+        });
+        if (res.count === 0) {
+          const fresh = await tx.microcampo.findUnique({ where: { id: microcampoId } });
+          throw new AppError(
+            'El microcampo fue modificado por otro editor.',
+            409,
+            true,
+            'VERSION_CONFLICT',
+            {
+              serverVersion: fresh?.version ?? existing.version,
+              serverData: fresh
+                ? {
+                    id: fresh.id.toString(),
+                    codigo: fresh.codigo,
+                    version: fresh.version,
+                    updatedAt: fresh.updatedAt?.toISOString?.(),
+                  }
+                : undefined,
+            },
+          );
+        }
+        updated = (await tx.microcampo.findUnique({ where: { id: microcampoId } })) ?? existing;
+      } else {
+        updated = await tx.microcampo.update({
+          where: { id: microcampoId },
+          data: updateData,
+        });
+      }
+
+      await this.recordAudit(tx, {
+        actor,
+        action: 'update',
+        entity: 'microcampo',
+        entityId: id,
+        oldData: {
+          codigo: existing.codigo,
+          estado: existing.estado,
+          version: existing.version,
+        },
+        newData: {
+          codigo: updated.codigo,
+          estado: updated.estado,
+          version: updated.version,
+          revertedToDraft: revertToDraft,
+        },
+      });
+
+      return updated;
     });
-    if (!existing || existing.deletedAt !== null) {
-      throw new AppError('Microcampo no encontrado', 404);
-    }
-
-    const normNamtrik = dto.namtrikTermino
-      ? normalizarNamtrik(dto.namtrikTermino).valor
-      : undefined;
-
-    const updateData: {
-      namtrikTermino?: string | null;
-      namtrikDescripcion?: string | null;
-      namtrikAudio?: string | null;
-      espanolTermino?: string;
-      espanolDescripcion?: string | null;
-      espanolAudio?: string | null;
-      imagen?: string | null;
-      posicion?: number;
-      ultimoEditorId: bigint;
-      ultimoEditorAt: Date;
-    } = {
-      ultimoEditorId: actor.userId,
-      ultimoEditorAt: new Date(),
-    };
-    if (normNamtrik !== undefined) updateData.namtrikTermino = normNamtrik;
-    if (dto.namtrikDescripcion !== undefined)
-      updateData.namtrikDescripcion = dto.namtrikDescripcion;
-    if (dto.namtrikAudio !== undefined) updateData.namtrikAudio = dto.namtrikAudio;
-    if (dto.espanolTermino !== undefined) updateData.espanolTermino = dto.espanolTermino;
-    if (dto.espanolDescripcion !== undefined)
-      updateData.espanolDescripcion = dto.espanolDescripcion;
-    if (dto.espanolAudio !== undefined) updateData.espanolAudio = dto.espanolAudio;
-    if (dto.imagen !== undefined) updateData.imagen = dto.imagen;
-    if (dto.posicion !== undefined) updateData.posicion = dto.posicion;
-
-    const updated = await this.prisma.microcampo.update({
-      where: { id: microcampoId },
-      data: updateData,
-    });
-
-    await this.auditService.record({
-      actorUserId: actor.userId,
-      actorUsername: actor.username,
-      action: 'update',
-      entity: 'microcampo',
-      entityId: id,
-      oldData: { codigo: existing.codigo },
-      newData: { codigo: updated.codigo },
-    });
-
-    return updated;
   }
 
   async eliminarMicrocampo(id: string, actor: ActorAuditoria) {

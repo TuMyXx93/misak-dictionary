@@ -2,14 +2,22 @@
  * AdminMediaUploadModal — Spec 007 + Spec 014 (Medios Escalonados + Ecosistema Bidireccional)
  *
  * Modal accesible para la carga y catalogación de medios culturales (R-014):
- * - Soporta audios (MP3, OGG, WAV, WebM — máx 10 MB), ilustraciones (WebP, JPEG, PNG, SVG — máx 10 MB)
+ * - Soporta audios (MP3, OGG, WAV, WebM — máx 10 MB), ilustraciones (WebP, JPEG, PNG — máx 10 MB)
  *   y videos culturales (MP4, WebM, OGG — máx 100 MB).
  * - Vista previa instantánea en cliente (ObjectURL) con liberación automática de memoria.
  * - Vinculación a sentidos léxicos, formas/variantes o árbol taxonómico en cascada (sin IDs numéricos crudos).
  * - Catalogación cultural con propósito, hablante/autor, variante y licencia colectiva.
  */
 
-import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { CampoNamtrik } from '@/components/admin/CampoNamtrik';
 import {
   AdminButton,
   AdminDialog,
@@ -18,9 +26,15 @@ import {
   AdminSelect,
   AdminTextarea,
 } from '@/components/admin/ui';
+import { LazyImage } from '@/components/ui/LazyImage';
 import { type AdminMediaItem, type AdminMediaTipo, useUploadAdminMedia } from '@/hooks/useAdmin';
 import { MediaTaxonomyAndSentidoFields } from './MediaTaxonomyAndSentidoFields';
-import { ACCEPT_BY_TIPO, formatSelectedFileSize, getPropositosByTipo } from './mediaCatalogHelpers';
+import {
+  ACCEPT_BY_TIPO,
+  formatSelectedFileSize,
+  getPropositosByTipo,
+  resolveSingleTaxonomyFk,
+} from './mediaCatalogHelpers';
 
 export interface AdminMediaUploadModalProps {
   isOpen: boolean;
@@ -71,6 +85,9 @@ export const AdminMediaUploadModal = ({
   const [varianteDialectal, setVarianteDialectal] = useState('');
   const [descripcionEspanol, setDescripcionEspanol] = useState('');
   const [descripcionNamtrik, setDescripcionNamtrik] = useState('');
+  const [altText, setAltText] = useState('');
+  const [consentimientoComunitario, setConsentimientoComunitario] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [licenciaComunitaria, setLicenciaComunitaria] = useState(
     'Propiedad Intelectual Colectiva del Pueblo Misak',
   );
@@ -83,6 +100,7 @@ export const AdminMediaUploadModal = ({
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
 
   const probeTokenRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadMutation = useUploadAdminMedia();
 
   // Generar y liberar ObjectURL para vista previa instantánea del archivo seleccionado
@@ -116,6 +134,9 @@ export const AdminMediaUploadModal = ({
       setVarianteDialectal('');
       setDescripcionEspanol('');
       setDescripcionNamtrik('');
+      setAltText('');
+      setConsentimientoComunitario(false);
+      setIsDraggingFile(false);
       setLicenciaComunitaria('Propiedad Intelectual Colectiva del Pueblo Misak');
       setSelectedSentidoId(sentidoId ?? '');
       setSelectedFormaId(formaId ?? '');
@@ -207,9 +228,8 @@ export const AdminMediaUploadModal = ({
     }
   };
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const processSelectedFile = (selectedFile: File | undefined) => {
     setErrorLocal(null);
-    const selectedFile = e.target.files?.[0];
     if (!selectedFile) {
       setFile(null);
       setTechMeta({});
@@ -260,6 +280,26 @@ export const AdminMediaUploadModal = ({
     }
   };
 
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    processSelectedFile(e.target.files?.[0]);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    setIsDraggingFile(true);
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    processSelectedFile(e.dataTransfer?.files?.[0]);
+  };
+
   const handleTipoChange = (newTipo: AdminMediaTipo) => {
     setErrorLocal(null);
     setTipo(newTipo);
@@ -288,6 +328,10 @@ export const AdminMediaUploadModal = ({
       setErrorLocal('Debe seleccionar un archivo para cargar.');
       return;
     }
+    if (tipo === 'imagen' && !altText.trim()) {
+      setErrorLocal('El texto alternativo descriptivo (Alt Text) es obligatorio para imágenes.');
+      return;
+    }
 
     const formData = new FormData();
     formData.append('file', file);
@@ -298,10 +342,24 @@ export const AdminMediaUploadModal = ({
     const effectiveFormaId = selectedFormaId || formaId;
     if (effectiveSentidoId) formData.append('sentidoId', effectiveSentidoId);
     if (effectiveFormaId) formData.append('formaId', effectiveFormaId);
-    if (campoIdInput.trim()) formData.append('campoSemanticoId', campoIdInput.trim());
-    if (subcampoIdInput.trim()) formData.append('subcampoSemanticoId', subcampoIdInput.trim());
-    if (microcampoIdInput.trim()) formData.append('microcampoId', microcampoIdInput.trim());
 
+    const singleTaxFk = resolveSingleTaxonomyFk({
+      campoSemanticoId: campoIdInput,
+      subcampoSemanticoId: subcampoIdInput,
+      microcampoId: microcampoIdInput,
+    });
+    if (singleTaxFk.campoSemanticoId) {
+      formData.append('campoSemanticoId', singleTaxFk.campoSemanticoId);
+    }
+    if (singleTaxFk.subcampoSemanticoId) {
+      formData.append('subcampoSemanticoId', singleTaxFk.subcampoSemanticoId);
+    }
+    if (singleTaxFk.microcampoId) {
+      formData.append('microcampoId', singleTaxFk.microcampoId);
+    }
+
+    if (altText.trim()) formData.append('altText', altText.trim());
+    formData.append('consentimientoComunitario', String(consentimientoComunitario));
     if (hablanteAutor.trim()) formData.append('hablanteAutor', hablanteAutor.trim());
     if (varianteDialectal.trim()) formData.append('varianteDialectal', varianteDialectal.trim());
     if (descripcionEspanol.trim()) formData.append('descripcionEspanol', descripcionEspanol.trim());
@@ -355,7 +413,7 @@ export const AdminMediaUploadModal = ({
       titleId="upload-media-title"
       maxWidthClass="max-w-2xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {errorLocal && (
           <div
             role="alert"
@@ -454,18 +512,44 @@ export const AdminMediaUploadModal = ({
           </div>
         </fieldset>
 
-        {/* Archivo + Vista previa inmediata */}
-        <div>
+        {/* Archivo (Drag & Drop accesible + input) + Vista previa inmediata */}
+        <div className="space-y-2">
           <AdminFieldLabel htmlFor="media-file-input">
             Archivo binario (Máx {tipo === 'video' ? '100 MB' : '10 MB'}){' '}
             <span className="text-[#E52D6D]">*</span>
           </AdminFieldLabel>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            className={`w-full rounded-xl border-2 border-dashed p-4 text-center transition-colors cursor-pointer ${
+              isDraggingFile
+                ? 'border-[#0055AA] bg-[#0055AA]/10 text-[var(--admin-text)]'
+                : 'border-[var(--admin-control-border)] bg-[var(--admin-input-bg)] text-[var(--admin-text-secondary)] hover:border-[#0055AA]/60'
+            }`}
+          >
+            <span className="block text-sm font-semibold text-[var(--admin-text)]">
+              Arrastra tu archivo aquí o haz clic para seleccionarlo
+            </span>
+            <span className="block text-xs text-[var(--admin-text-muted)] mt-1">
+              {tipo === 'audio'
+                ? 'MP3, OGG, WAV o WebM (hasta 10 MB)'
+                : tipo === 'imagen'
+                  ? 'WebP, JPEG o PNG (hasta 10 MB)'
+                  : 'MP4, WebM u OGG (hasta 100 MB)'}
+            </span>
+          </button>
+
           <input
+            ref={fileInputRef}
             id="media-file-input"
             type="file"
             accept={ACCEPT_BY_TIPO[tipo]}
             onChange={handleFileChange}
-            className="block w-full text-sm text-[var(--admin-text-secondary)] file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-[#0055AA] file:text-white hover:file:bg-[#004488] cursor-pointer border border-[var(--admin-control-border)] rounded-xl p-2 bg-[var(--admin-input-bg)]"
+            className="sr-only"
           />
           {file && (
             <div className="mt-2 space-y-2">
@@ -491,10 +575,13 @@ export const AdminMediaUploadModal = ({
                       <track kind="captions" srcLang="es" label="Subtítulos en español" />
                     </audio>
                   ) : tipo === 'imagen' ? (
-                    <img
+                    <LazyImage
                       src={previewUrl}
                       alt={`Vista previa de ${file.name}`}
-                      className="max-h-48 mx-auto rounded-lg object-contain"
+                      fit="contain"
+                      priority
+                      className="max-h-48 mx-auto"
+                      imgClassName="max-h-48 rounded-lg"
                     />
                   ) : (
                     <video
@@ -587,6 +674,26 @@ export const AdminMediaUploadModal = ({
           </div>
         </div>
 
+        {/* Texto alternativo (obligatorio para imágenes) */}
+        <div>
+          <AdminFieldLabel htmlFor="alt-text-input">
+            Texto alternativo descriptivo (Alt Text){' '}
+            {tipo === 'imagen' && <span className="text-[#E52D6D]">*</span>}
+          </AdminFieldLabel>
+          <AdminInput
+            id="alt-text-input"
+            type="text"
+            required={tipo === 'imagen'}
+            placeholder={
+              tipo === 'imagen'
+                ? 'Ej. Mujer Misak tejiendo chumbe tradicional en Guambía'
+                : 'Descripción corta accesible (opcional)...'
+            }
+            value={altText}
+            onChange={(e) => setAltText(e.target.value)}
+          />
+        </div>
+
         {/* Descripciones */}
         <div>
           <AdminFieldLabel htmlFor="desc-espanol-input">Descripción en Español</AdminFieldLabel>
@@ -599,29 +706,59 @@ export const AdminMediaUploadModal = ({
           />
         </div>
 
-        <div>
-          <AdminFieldLabel htmlFor="desc-namtrik-input">
-            Descripción / Glosa en Namtrik
-          </AdminFieldLabel>
-          <AdminTextarea
-            id="desc-namtrik-input"
-            rows={2}
-            placeholder="Namtrik wan wam..."
-            value={descripcionNamtrik}
-            onChange={(e) => setDescripcionNamtrik(e.target.value)}
-          />
+        <CampoNamtrik
+          id="desc-namtrik-input"
+          label="Descripción / Glosa en Namtrik"
+          multiline
+          rows={2}
+          placeholder="Namtrik wan wam..."
+          value={descripcionNamtrik}
+          onChange={setDescripcionNamtrik}
+        />
+
+        {/* Licencia y consentimiento comunitario */}
+        <div className="space-y-3">
+          <div>
+            <AdminFieldLabel htmlFor="licencia-input">Licencia Comunitaria Misak</AdminFieldLabel>
+            <AdminInput
+              id="licencia-input"
+              type="text"
+              value={licenciaComunitaria}
+              onChange={(e) => setLicenciaComunitaria(e.target.value)}
+            />
+          </div>
+
+          <label
+            htmlFor="consentimiento-comunitario-input"
+            className="flex items-start gap-2.5 p-3 rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)]/50 cursor-pointer"
+          >
+            <input
+              id="consentimiento-comunitario-input"
+              type="checkbox"
+              checked={consentimientoComunitario}
+              onChange={(e) => setConsentimientoComunitario(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-[#0055AA] shrink-0"
+            />
+            <span className="text-xs text-[var(--admin-text-secondary)]">
+              Confirmo que este recurso cuenta con consentimiento comunitario y autorización del
+              hablante o autor para su preservación y difusión cultural.
+            </span>
+          </label>
         </div>
 
-        {/* Licencia */}
-        <div>
-          <AdminFieldLabel htmlFor="licencia-input">Licencia Comunitaria Misak</AdminFieldLabel>
-          <AdminInput
-            id="licencia-input"
-            type="text"
-            value={licenciaComunitaria}
-            onChange={(e) => setLicenciaComunitaria(e.target.value)}
-          />
-        </div>
+        {uploadMutation.isPending && (
+          <output
+            aria-live="polite"
+            className="block p-3 rounded-xl border border-[#0055AA]/35 bg-[#0055AA]/10 text-xs font-semibold text-[#0055AA] dark:text-[#66B2FF]"
+          >
+            <span className="block mb-1.5">
+              Subiendo archivo y procesando variantes optimizadas...
+            </span>
+            <span className="block w-full h-1.5 rounded-full bg-[#0055AA]/20 overflow-hidden">
+              <span className="block h-full w-2/3 bg-[#0055AA] rounded-full animate-pulse" />
+            </span>
+          </output>
+        )}
 
         {/* Botones de acción (tap target >= 48px) */}
         <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-[var(--admin-border)]">

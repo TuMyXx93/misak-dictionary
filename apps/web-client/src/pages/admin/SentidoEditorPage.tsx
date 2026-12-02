@@ -53,6 +53,7 @@ import {
 } from '@/hooks/useAdmin';
 import { AdminApiError } from '@/services/adminHttp';
 import { useAuthStore } from '@/stores/authStore';
+import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
 
 interface FormaItemState {
   id?: string;
@@ -974,7 +975,7 @@ export function SentidoEditorPage() {
                       {item.tipo === 'audio' ? (
                         <AudioPlayButton
                           trackId={item.uuid}
-                          audioUrl={`/api/media/${item.uuid}/stream`}
+                          audioUrl={buildAdminMediaStreamUrl(item.id)}
                           lema={primaryLema || sentido?.codigo || ''}
                         />
                       ) : item.tipo === 'video' ? (
@@ -985,11 +986,12 @@ export function SentidoEditorPage() {
                           className="relative w-16 h-16 rounded-xl overflow-hidden border border-[var(--admin-control-border)] bg-black shrink-0 flex items-center justify-center group hover:scale-105 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] cursor-pointer"
                         >
                           {item.posterUuid && (
-                            <img
-                              src={`/api/media/${item.posterUuid}/stream`}
+                            <LazyImage
+                              src={buildAdminMediaStreamUrlByUuid(item.posterUuid)}
                               alt=""
                               aria-hidden="true"
-                              className="absolute inset-0 w-full h-full object-cover opacity-75 group-hover:opacity-90 transition-opacity"
+                              className="absolute inset-0 w-full h-full"
+                              imgClassName="opacity-75 group-hover:opacity-90 transition-opacity"
                             />
                           )}
                           <span className="relative z-10 w-8 h-8 rounded-full bg-[#E52D6D] text-white flex items-center justify-center shadow-md">
@@ -1011,7 +1013,7 @@ export function SentidoEditorPage() {
                           className="w-16 h-16 rounded-xl overflow-hidden border border-[var(--admin-control-border)] shrink-0 hover:scale-105 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0055AA] cursor-pointer"
                         >
                           <LazyImage
-                            src={`/api/media/${item.uuid}/stream`}
+                            src={buildAdminMediaStreamUrl(item.id)}
                             alt={item.descripcionEspanol ?? item.filename}
                             className="w-full h-full object-cover"
                           />
@@ -1064,7 +1066,7 @@ export function SentidoEditorPage() {
 
                     <div className="flex flex-wrap items-center gap-2 self-end sm:self-center shrink-0">
                       <a
-                        href={`${item.streamUrl ?? `/api/media/${item.uuid}/stream`}?download=1`}
+                        href={buildAdminMediaStreamUrl(item.id, { download: true })}
                         download={item.originalName ?? item.filename}
                         className="inline-flex items-center justify-center rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-text-secondary)] hover:text-[var(--admin-text)] hover:border-[#0055AA] transition-colors"
                       >

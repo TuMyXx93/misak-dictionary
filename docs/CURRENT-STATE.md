@@ -1,8 +1,8 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
-**Última Actualización**: 2026-11-30  
+**Última Actualización**: 2026-12-02  
 **Versión**: `v0.5.0-alpha.0`  
-**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 015` consolidadas; enmienda `Spec 015 v0.1.1` + `Spec 016` implementadas en `fix/015-navegacion-publica-scroll-determinista`)  
+**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 017` consolidadas; `Spec 017` implementada en `feat/017-gestion-visual-hero-taxonomia-dam`)  
 **Estado Operativo**: Plataforma funcional de extremo a extremo (Exploración Pública + Buscador Global Híbrido Multinivel con Deep Linking Anti-CLS + Catálogo Dinámico de Abreviaturas + Panel Editorial RBAC Endurecido con Máquina de Estados Editorial y Fuente Única de Rutas `ADMIN_ROUTE_POLICIES`)
 
 ---
@@ -11,7 +11,7 @@
 
 **Wamtɵrmarɵpik — Diccionario Misak** es la plataforma digital bilingüe (`Namtrik – Castellano`) del pueblo Misak. El sistema integra una aplicación web progresiva (**PWA**) de alto rendimiento visual y cultural con un servicio **API Clean Architecture** sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18**.
 
-### Hitos Consolidados (`Spec 001` – `Spec 016`)
+### Hitos Consolidados (`Spec 001` – `Spec 017`)
 
 1. **Gobernanza SDD y Ecosistema Multi-Agente (`Spec 001`, `ADR-0001`, `ADR-0002`)**: Constitución del proyecto, contratos EARS + Gherkin, sincronización determinista `.opencode/` → `.agents/` y gates de calidad (`/version-gate`, `/docs-gate`, `/merge-gate`).
 2. **Seguridad, Autenticación y RBAC (`Spec 002`, `Spec 008`, `ADR-0004`)**: Hashing primario **Argon2id** (`@node-rs/argon2`) con migración transparente de hashes heredados, `accessToken` JWT en memoria (`15m`), `refreshToken` opaco en cookie `HttpOnly` (`7d`) con rotación *single-flight*, bloqueo ante intentos fallidos, flujo forzoso de cambio de clave temporal y 6 roles con permisos granulares.
@@ -35,6 +35,11 @@
 11. **Ecosistema Bidireccional de Medios Culturales, Streaming Móvil RFC 9110 y Layout Responsivo (`Spec 014`, `ADR-0010`)**: Vinculación bidireccional DAM ↔ `SentidoEditorPage` sin duplicar binarios (`PATCH /api/admin/medios/:id`, `AdminMediaEditModal`, `AdminMediaLinkExistingModal`, rollback de huérfanos y sanitización SVG/CSP), streaming autenticado con cookie `misak_at` y cumplimiento RFC 9110 (`HEAD`, sufijo `bytes=-N`, `ETag`/`If-None-Match` `304`/`If-Range`, `proxy_buffering off` y `416 Content-Range: bytes */total`), aislamiento de cuotas (`stream`/`admin`/`public`/`global`, pool acotado `PrismaPg` y caché compartida `SystemSettingsService`), resiliencia de `AudioPlayerContext` en navegadores móviles + `CulturalVideoPlayer` (`preload="none"` y relación de aspecto dinámica) + caché Workbox sólo `status 200`, visor `CulturalMediaLightbox` sin recortes (`fit="contain"`, `92dvh`), regiones de tabla operables por teclado, filtros admin con `useDebounce`, `<dialog>` nativo sin atributos/listeners redundantes y sidebar administrativo con scroll independiente en `<nav>` y desbloqueo `inert` vía `matchMedia` (`R-015`).
 12. **Navegación Pública Fluida, Header GPU y Restauración Determinista de Scroll (`Spec 015` `v0.1.1`, `ADR-0011`)**: Adopción de desplazamiento único sobre el documento raíz sin `scroll-snap` ni scroller anidado (`MainLayout`, portada `HeroSection` en `min-h-svh` y capítulos `scroll-mt-16`), `RootLayout` con `<ScrollRestoration />` de React Router 7 + `HydrateFallback` y rutas `route.lazy`, shell público persistente (`PublicLayout` + `PublicShellContext` con `HomeHeader` aislado y live region fuera de `<main>`), scroll-spy multi-observador desacoplado de altura de sección (`Hero`, franja central `-38% 0px -54% 0px` y `#home-end-sentinel`) con bloqueo hasta `scrollend` y `navigate(..., { replace: true, preventScrollReset: true })`, `PublicHeader` con `inert` al ocultarse, píldora activa FLIP (`layoutId`) sin CLS horizontal y tap targets `>= 48px`, recuperación de foco programático en `<h1>` (`tabIndex={-1}`) tras carga asíncrona (`useRouteFocus`) suprimiendo el anillo UA en clic/redirección mediante `focus:outline-none focus-visible:outline-none` y regla `#main-content h1[tabindex='-1']:focus`, outlines magenta `#E52D6D` en `:focus-visible` para tarjetas `SubfieldCard`/`MicrofieldCard`, carga LCP prioritaria vía `LazyImage priority`, fachada ligera `youtube-nocookie.com` en `VideoSection` y deriva CSS compositor-only pausada fuera de viewport.
 13. **Endurecimiento del Buscador Global, Reducción de GPU y Modo Landscape (`Spec 016`)**: Clave compuesta determinista `resultKey` (`${tipoResultado}:${id}`) en `PalabraRepository.ts` con consulta taxonómica restringida a `page === 1`, más deduplicación por `getSearchResultKey` en `dictionaryApi.ts` y `SearchBox.tsx` eliminando colisiones de `key` en React; mitigación de consumo sostenido de GPU suprimiendo `backdrop-filter` apilados y `animate-pulse`, pausando animaciones de fondo y SVGs al abrir `<dialog>` (`body:has(dialog.misak-search-dialog[open])`), desactivando `<motion.div layout>` y `animated` en `CamposIndex.tsx`, extrayendo `StaticAbbreviationPill` + `MutationObserver` singleton en `AbbreviationBadge.tsx`, memoizando `SearchResultItem` y difiriendo escritura en `localStorage` durante arrastre en `DraggableSearchTrigger.tsx`; ergonomía móvil/landscape (`--vvh` mínimo `160px`, media queries por altura `500px`/`300px` con `safe-area-inset-*`, hints por `@media (hover: hover) and (pointer: fine)`, tarjetas verticales anti-aplastamiento y tap targets `>= 44px`/`48px`), `keepPreviousData` + `.trim()` en `useSearchTerms` y guardia IME en `Escape` sobre `GlobalSearchContext.tsx`.
+14. **Gestión Visual Administrable: Hero Multi-Imagen, Taxonomía DAM y Evolución Multimedia (`Spec 017`, `ADR-0012`)**:
+    - **Saneamiento P0 y Privacidad de Borradores**: Reconciliación incremental de `FormaNamtrik` sin borrado masivo; bloqueo estricto de `image/svg+xml` en el DAM; `/api/media/:uuid/stream` restringido a medios `ratificado` (`404` homogéneo para borradores); vistas previas admin autenticadas vía `/api/admin/medios/:id/stream` + cookie `HttpOnly` acotada y guardia Workbox anti-`no-store`; habilitación de `/admin/papelera` para `media_admin`; refactorización de `LazyImage`/`useLazyImage` ligada a `onLoad`/`onError` reales.
+    - **Pipeline WebP Cloud-Ready y Gobernanza OCC**: Incorporación de `sharp` (`ImageProcessingService`: stripping EXIF/GPS, `.rotate()`, 4 perfiles WebP `thumb_320`, `card_640`, `medium_1024`, `hero_1600`), refactor de `IStorageService` sobre claves POSIX (`StorageFactory`, almacenamiento local en `storage/media/`), tablas `medios_variantes`, `hero_slides` (con índice único parcial `uq_hero_slides_medio_active` en migración `0017` impidiendo duplicados activos por `medio_id`), `taxonomia_medios` (migración `0016`) y control de concurrencia optimista (`409 VERSION_CONFLICT` + `ConflictoVersionDialog`).
+    - **Hero Multi-Imagen `/admin/portada`, Taxonomía Visual y Curación Cruzada**: Retiro de dependencias externas (`lh3.googleusercontent.com` y `api.iconify.design`); consola `/admin/portada` con gestión de slides DAM, filtro *"Desde Taxonomía"*, badges de origen (`Campo`/`Subcampo`/`Microcampo` vs. `Directa`), `HOME_HERO_CONFIG` y `HomeSlots`; `HeroSection` adaptativo con autoplay determinista en móvil y escritorio (eliminando trampas `focusin`/`mouseenter` sobre el Hero completo y acotando pausa por puntero fino o teclado a `controlsRef`), controles minimalistas siempre visibles sin cápsula ni `backdrop-blur` (indicadores visibles en móvil y escritorio, targets `>= 44px`/`48px`, `priority` LCP acotado a slide `0`), y pausa automática por visibilidad/movimiento reducido/viewport; endpoint `?view=summary` liviano y `TaxonomyCoverImage` con exclusión estricta del emblema SVG cuando existe portada; galería/lightbox multi-ítem (`CulturalMediaLightbox`); gestión `TaxonomyMediaSection` en `TaxonomiaAdminPage` con curación bidireccional *"Mostrar en Hero"* / *"Quitar del Hero"* (`media:write`); modernización de modales DAM (`Drag & Drop`, `altText`, `consentimientoComunitario`, `CampoNamtrik`, `usos`) y cola de **Slides del Hero** en `RevisionPage`.
+    - **Seguridad HTTP, Accesibilidad y UX/RBAC Editorial (`R-019`, `R-021`..`R-023`)**: Endurecimiento CSP y cabeceras de seguridad en `apps/web-client/nginx.conf` (caché para `/brand/*`), refactor de `SymbolFlipCard.tsx` eliminando el anidamiento interactivo (`<article>` limpio + botón frontal nativo con retorno de foco), y saneamiento de permisos y microcopy administrativo (`AdminAccessNotice`, vistas de solo lectura limpias en `/admin/portada` y `/admin/ajustes`, mensajes `403` y UI libres de claves internas `resource:action`).
 
 ---
 
@@ -44,10 +49,10 @@
 
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
-| `apps/web-client` | `91` archivos | `672` tests | `100% PASS` |
-| `apps/backend-service` (unitarios) | `64` archivos | `501` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`155` archivos** | **`1.173` tests** | **`100% PASS`** |
-| `apps/backend-service` (integración) | Suite `integration` | PostgreSQL 18 real (`searchRankingMisak`: `13` tests PASS contra DB viva en puerto 5434) | `100% PASS` |
+| `apps/web-client` | `100` archivos | `710` tests | `100% PASS` |
+| `apps/backend-service` (unitarios / API) | `75` archivos | `570` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`175` archivos** | **`1.280` tests** | **`100% PASS`** |
+| `apps/backend-service` (integración PG) | `2` PASS / `3` FAIL | PostgreSQL 18 (`TaxonomyRepository` `5/5`, `searchRankingMisak` `13/13` PASS; resto requiere migrar esquema local) | `PARCIAL` |
 
 ### Corpus y Base de Datos
 
@@ -64,7 +69,7 @@
 
 - **Runtime**: Node.js `24.15.0` LTS · pnpm `10.20.0` · TypeScript `5.9.3` (`0` errores en `web-client` y `backend-service`).
 - **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sin advertencias ni errores).
-- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; chunks `admin`, `admin-editorial` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
+- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
 - **Infraestructura Contenedorizada**: `docker/compose.yml` (desarrollo) y `docker/compose.prod.yml` (producción endurecida con `read_only: true`, `cap_drop: ALL`, `media_data` persistente y proxy reverso Nginx) validados con `docker compose config`.
 
 ---

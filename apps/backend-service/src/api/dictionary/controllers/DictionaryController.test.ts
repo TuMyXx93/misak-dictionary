@@ -10,6 +10,7 @@ import type { GetHomeSlotsUseCase } from '../../../application/use-cases/diction
 import type { GetSemanticFieldsUseCase } from '../../../application/use-cases/dictionary/GetSemanticFieldsUseCase.js';
 import type { GetWordByIdUseCase } from '../../../application/use-cases/dictionary/GetWordByIdUseCase.js';
 import type { SearchWordsUseCase } from '../../../application/use-cases/dictionary/SearchWordsUseCase.js';
+import type { GetHomeHeroUseCase } from '../../../application/use-cases/home/GetHomeHeroUseCase.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { DictionaryController } from './DictionaryController.js';
 
@@ -19,8 +20,10 @@ describe('DictionaryController Integration Tests', () => {
   let mockGetWordByIdExecuteModelo1: ReturnType<typeof vi.fn>;
   let mockGetWordByIdExecuteModelo2: ReturnType<typeof vi.fn>;
   let mockGetSemanticFieldsExecute: ReturnType<typeof vi.fn>;
+  let mockGetSemanticFieldsSummaryExecute: ReturnType<typeof vi.fn>;
   let mockGetSemanticFieldsExecuteById: ReturnType<typeof vi.fn>;
   let mockGetHomeSlotsExecute: ReturnType<typeof vi.fn>;
+  let mockGetHomeHeroExecute: ReturnType<typeof vi.fn>;
 
   // ========== MOCK DATA ==========
 
@@ -155,8 +158,10 @@ describe('DictionaryController Integration Tests', () => {
     mockGetWordByIdExecuteModelo1 = vi.fn();
     mockGetWordByIdExecuteModelo2 = vi.fn();
     mockGetSemanticFieldsExecute = vi.fn();
+    mockGetSemanticFieldsSummaryExecute = vi.fn();
     mockGetSemanticFieldsExecuteById = vi.fn();
     mockGetHomeSlotsExecute = vi.fn();
+    mockGetHomeHeroExecute = vi.fn();
 
     // 2. Crear mock use cases
     const mockSearchWordsUseCase = {
@@ -168,11 +173,15 @@ describe('DictionaryController Integration Tests', () => {
     } as unknown as GetWordByIdUseCase;
     const mockGetSemanticFieldsUseCase = {
       execute: mockGetSemanticFieldsExecute,
+      executeSummary: mockGetSemanticFieldsSummaryExecute,
       executeById: mockGetSemanticFieldsExecuteById,
     } as unknown as GetSemanticFieldsUseCase;
     const mockGetHomeSlotsUseCase = {
       execute: mockGetHomeSlotsExecute,
     } as unknown as GetHomeSlotsUseCase;
+    const mockGetHomeHeroUseCase = {
+      execute: mockGetHomeHeroExecute,
+    } as unknown as GetHomeHeroUseCase;
 
     // 3. Crear controller con use cases mockeados
     const controller = new DictionaryController(
@@ -180,6 +189,7 @@ describe('DictionaryController Integration Tests', () => {
       mockGetWordByIdUseCase,
       mockGetSemanticFieldsUseCase,
       mockGetHomeSlotsUseCase,
+      mockGetHomeHeroUseCase,
     );
 
     // 4. Crear instancia Fastify y registrar rutas manualmente
@@ -190,6 +200,7 @@ describe('DictionaryController Integration Tests', () => {
     app.get('/semantic-fields', controller.getSemanticFields.bind(controller));
     app.get('/semantic-fields/:id', controller.getSemanticFieldById.bind(controller));
     app.get('/home-slots', controller.getHomeSlots.bind(controller));
+    app.get('/home-hero', controller.getHomeHero.bind(controller));
     await app.ready();
   });
 
@@ -294,6 +305,32 @@ describe('DictionaryController Integration Tests', () => {
       const body = JSON.parse(response.body);
       expect(body.error).toBe('Error interno del servidor');
     });
+
+    it('GET /semantic-fields?view=summary invoca executeSummary() sin devolver sentidos', async () => {
+      mockGetSemanticFieldsSummaryExecute.mockResolvedValue([
+        {
+          id: BigInt(1),
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          portada: null,
+          _count: { subcampos: 2 },
+        },
+      ]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockGetSemanticFieldsSummaryExecute).toHaveBeenCalledTimes(1);
+      expect(mockGetSemanticFieldsExecute).not.toHaveBeenCalled();
+      const body = JSON.parse(response.body);
+      expect(body[0].id).toBe('1');
+      expect(body[0].portada).toBeNull();
+    });
   });
 
   // ========== GET /words/modelo1/:id ==========
@@ -352,6 +389,32 @@ describe('DictionaryController Integration Tests', () => {
       expect(response.statusCode).toBe(500);
       const body = JSON.parse(response.body);
       expect(body.error).toBe('Error interno del servidor');
+    });
+
+    it('GET /semantic-fields?view=summary invoca executeSummary() sin devolver sentidos', async () => {
+      mockGetSemanticFieldsSummaryExecute.mockResolvedValue([
+        {
+          id: BigInt(1),
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          portada: null,
+          _count: { subcampos: 2 },
+        },
+      ]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockGetSemanticFieldsSummaryExecute).toHaveBeenCalledTimes(1);
+      expect(mockGetSemanticFieldsExecute).not.toHaveBeenCalled();
+      const body = JSON.parse(response.body);
+      expect(body[0].id).toBe('1');
+      expect(body[0].portada).toBeNull();
     });
   });
 
@@ -416,6 +479,32 @@ describe('DictionaryController Integration Tests', () => {
       const body = JSON.parse(response.body);
       expect(body.error).toBe('Error interno del servidor');
     });
+
+    it('GET /semantic-fields?view=summary invoca executeSummary() sin devolver sentidos', async () => {
+      mockGetSemanticFieldsSummaryExecute.mockResolvedValue([
+        {
+          id: BigInt(1),
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          portada: null,
+          _count: { subcampos: 2 },
+        },
+      ]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockGetSemanticFieldsSummaryExecute).toHaveBeenCalledTimes(1);
+      expect(mockGetSemanticFieldsExecute).not.toHaveBeenCalled();
+      const body = JSON.parse(response.body);
+      expect(body[0].id).toBe('1');
+      expect(body[0].portada).toBeNull();
+    });
   });
 
   // ========== GET /semantic-fields/:id ==========
@@ -452,8 +541,10 @@ describe('DictionaryController Integration Tests', () => {
       const body = JSON.parse(response.body);
       expect(body.id).toBe('1');
       expect(body.namtrikTermino).toBe('naturaleza');
+      expect(body.slug).toBe('naturaleza');
       expect(body.subcampos).toHaveLength(1);
       expect(body.subcampos[0].id).toBe('10');
+      expect(body.subcampos[0].slug).toBe('animales');
     });
   });
 
@@ -519,6 +610,93 @@ describe('DictionaryController Integration Tests', () => {
       expect(response.statusCode).toBe(500);
       const body = JSON.parse(response.body);
       expect(body.error).toBe('Error interno del servidor');
+    });
+
+    it('GET /semantic-fields?view=summary invoca executeSummary() sin devolver sentidos', async () => {
+      mockGetSemanticFieldsSummaryExecute.mockResolvedValue([
+        {
+          id: BigInt(1),
+          codigo: 'C1',
+          slug: 'ya',
+          namtrikTermino: 'Ya',
+          espanolTermino: 'La casa',
+          portada: null,
+          _count: { subcampos: 2 },
+        },
+      ]);
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockGetSemanticFieldsSummaryExecute).toHaveBeenCalledTimes(1);
+      expect(mockGetSemanticFieldsExecute).not.toHaveBeenCalled();
+      const body = JSON.parse(response.body);
+      expect(body[0].id).toBe('1');
+      expect(body[0].portada).toBeNull();
+    });
+  });
+
+  // ========== GET /home-hero ==========
+
+  describe('GET /home-hero', () => {
+    it('debería retornar 200 con ETag, Cache-Control público y payload de Hero', async () => {
+      mockGetHomeHeroExecute.mockResolvedValue({
+        config: {
+          autoRotateEnabled: true,
+          intervalSeconds: 8,
+          transitionDurationMs: 700,
+          transitionStyle: 'fade',
+          pauseOnHoverOrFocus: true,
+          showIndicators: true,
+          showCreditsChip: true,
+        },
+        slides: [],
+        etag: '"hero-abc123def456"',
+      });
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/home-hero',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['etag']).toBe('"hero-abc123def456"');
+      expect(response.headers['cache-control']).toBe(
+        'public, max-age=60, stale-while-revalidate=300',
+      );
+      const body = JSON.parse(response.body);
+      expect(body.slides).toEqual([]);
+      expect(body.config.intervalSeconds).toBe(8);
+    });
+
+    it('debería retornar 304 Not Modified cuando If-None-Match coincide con el ETag', async () => {
+      mockGetHomeHeroExecute.mockResolvedValue({
+        config: {
+          autoRotateEnabled: true,
+          intervalSeconds: 8,
+          transitionDurationMs: 700,
+          transitionStyle: 'fade',
+          pauseOnHoverOrFocus: true,
+          showIndicators: true,
+          showCreditsChip: true,
+        },
+        slides: [],
+        etag: '"hero-match123"',
+      });
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/home-hero',
+        headers: {
+          'if-none-match': '"hero-match123"',
+        },
+      });
+
+      expect(response.statusCode).toBe(304);
+      expect(response.headers['etag']).toBe('"hero-match123"');
     });
   });
 });

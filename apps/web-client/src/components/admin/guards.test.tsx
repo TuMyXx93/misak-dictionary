@@ -213,17 +213,18 @@ describe('Admin route guards (R-001, R-004, R-028)', () => {
         </MemoryRouter>,
       );
 
-      expect(screen.getByText('Sin permiso para acceder a esta sección')).toBeInTheDocument();
+      expect(screen.getByText('Acceso restringido a esta sección')).toBeInTheDocument();
+      expect(screen.queryByText(/users:manage/i)).not.toBeInTheDocument();
       expect(screen.queryByText('Datos Ultra Sensibles')).not.toBeInTheDocument();
       expect(spyChild).not.toHaveBeenCalled();
     });
 
-    it('muestra «Sin permiso» con indicación de rol cuando falta el rol requerido', () => {
+    it('muestra acceso restringido sin exponer claves internas cuando falta el rol requerido', () => {
       useAuthStore.getState().setSession(
         {
           userId: '3',
           username: 'editor',
-          roles: ['linguistic_editor'],
+          roles: ['content_admin'],
           permissions: [],
         },
         'token-editor',
@@ -238,8 +239,9 @@ describe('Admin route guards (R-001, R-004, R-028)', () => {
         </MemoryRouter>,
       );
 
-      expect(screen.getByText('Sin permiso para acceder a esta sección')).toBeInTheDocument();
-      expect(screen.getByText(/rol: super_admin/i)).toBeInTheDocument();
+      expect(screen.getByText('Acceso restringido a esta sección')).toBeInTheDocument();
+      expect(screen.getByText(/Editor de Contenido/i)).toBeInTheDocument();
+      expect(screen.queryByText(/rol: super_admin/i)).not.toBeInTheDocument();
       expect(screen.queryByText('Solo Superadmin')).not.toBeInTheDocument();
     });
 
