@@ -6,6 +6,8 @@
 
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { getRoleDisplayName } from '@/pages/admin/usuarios/roleCatalog';
+import { resolveFirstAllowedRoute } from '@/shared/adminRoutes';
 import { useAuthStore } from '@/stores/authStore';
 
 interface RequirePermissionProps {
@@ -30,13 +32,20 @@ export const RequirePermission = ({
   const authorized = hasRequiredPermission && (!role || hasRole(role));
 
   if (!authorized) {
+    const firstAllowedRoute = resolveFirstAllowedRoute(user);
+    const roleLabel = user
+      ? user.roles?.[0]
+        ? getRoleDisplayName(user.roles[0])
+        : (user.username ?? 'editorial')
+      : 'invitado';
+
     return (
       <div
         role="alert"
         aria-live="assertive"
-        className="p-8 max-w-lg mx-auto text-center bg-background-dark/50 border border-primary/20 rounded-2xl my-8 flex flex-col items-center gap-4"
+        className="p-8 max-w-lg mx-auto text-center bg-[var(--admin-surface)] border border-[var(--admin-border)] rounded-2xl shadow-sm my-8 flex flex-col items-center gap-4"
       >
-        <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+        <div className="w-12 h-12 rounded-full bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-700 dark:text-amber-300">
           <svg
             aria-hidden="true"
             className="w-6 h-6"
@@ -52,19 +61,18 @@ export const RequirePermission = ({
             <line x1="12" y1="16" x2="12.01" y2="16" />
           </svg>
         </div>
-        <h2 className="text-xl font-display font-bold text-white">
-          Sin permiso para acceder a esta sección
+        <h2 className="text-xl font-display font-bold text-[var(--admin-text)]">
+          Acceso restringido a esta sección
         </h2>
-        <p className="text-sm text-text-muted">
-          Tu cuenta ({user?.username ?? 'invitado'}) no cuenta con los privilegios necesarios
-          {permission ? ` (${permission})` : role ? ` (rol: ${role})` : ''} para gestionar este
-          recurso.
+        <p className="text-sm text-[var(--admin-text-secondary)] leading-relaxed">
+          Tu perfil actual ({roleLabel}) no incluye acceso a esta sección. Si necesitas habilitarla
+          para tu labor editorial, comunícate con un Administrador.
         </p>
         <Link
-          to="/admin"
-          className="inline-flex items-center justify-center px-4 py-2 rounded-xl text-sm font-semibold bg-primary text-background-dark hover:bg-primary-light transition-colors min-h-[44px]"
+          to={firstAllowedRoute}
+          className="inline-flex items-center justify-center px-4 py-2 rounded-xl text-sm font-semibold bg-[#0055AA] text-white hover:bg-[#004488] transition-colors min-h-[48px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D]"
         >
-          Volver al panel principal
+          Ir a mi sección principal
         </Link>
       </div>
     );

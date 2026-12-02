@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import { AdminAccessNotice } from '@/components/admin/AdminAccessNotice';
 import { AdminMediaUploadModal } from '@/components/admin/AdminMediaUploadModal';
 import { ConflictoVersionDialog } from '@/components/admin/ConflictoVersionDialog';
 import {
@@ -259,12 +260,10 @@ export function HeroSlidesManager({ canEdit, canRatify, config }: HeroSlidesMana
       <AdminSurface className="p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-[var(--admin-text)]">
-              Diapositivas del Carrusel Hero
-            </h2>
+            <h2 className="text-lg font-semibold text-[var(--admin-text)]">Imágenes de portada</h2>
             <p className="text-xs text-[var(--admin-text-muted)]">
-              Si no hay diapositivas activas y ratificadas, la portada pública muestra el lienzo
-              atmosférico limpio de la bandera Misak sin imágenes externas.
+              Si no hay imágenes activas y ratificadas, la portada pública muestra el fondo
+              institucional limpio de la bandera Misak.
             </p>
           </div>
 
@@ -291,13 +290,11 @@ export function HeroSlidesManager({ canEdit, canRatify, config }: HeroSlidesMana
         </div>
 
         {!canEdit && (
-          <div
-            role="note"
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800"
-          >
-            Solo puedes consultar o ratificar diapositivas según tus permisos; para agregar, editar
-            o reordenar se requiere <code className="font-mono">media:write</code>.
-          </div>
+          <AdminAccessNotice>
+            {canRatify
+              ? 'Tu perfil permite revisar y ratificar imágenes para su publicación. Para agregar, editar o reordenar fotografías, solicita apoyo a un Editor de Contenido o Gestor de Medios.'
+              : 'Vista de solo lectura. Para agregar, editar o reordenar fotografías de portada, solicita apoyo a un Editor de Contenido o Gestor de Medios.'}
+          </AdminAccessNotice>
         )}
 
         {feedback && (
@@ -314,19 +311,22 @@ export function HeroSlidesManager({ canEdit, canRatify, config }: HeroSlidesMana
         )}
 
         {isLoading ? (
-          <p className="text-sm text-[var(--admin-text-muted)]">Cargando diapositivas...</p>
+          <p className="text-sm text-[var(--admin-text-muted)]">Cargando imágenes de portada...</p>
         ) : slides.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-6 text-center space-y-2">
             <p className="text-sm font-medium text-[var(--admin-text)]">
-              Aún no hay diapositivas configuradas en el carrusel Hero
+              {canEdit
+                ? 'Aún no hay imágenes de portada'
+                : 'Aún no hay imágenes de portada registradas'}
             </p>
             <p className="text-xs text-[var(--admin-text-muted)]">
-              La portada pública mostrará el lienzo atmosférico limpio de 4 colores Misak hasta que
-              vincules y ratifiques al menos una imagen.
+              {canEdit
+                ? 'Mientras tanto, la portada pública muestra el fondo institucional de los cuatro colores Misak. Agrega una fotografía desde el catálogo o sube una nueva para enviarla a revisión cultural.'
+                : 'Mientras tanto, la portada pública muestra el fondo institucional de los cuatro colores Misak. Cuando el equipo editorial cargue nuevas fotografías, aparecerán aquí para su consulta y revisión.'}
             </p>
           </div>
         ) : (
-          <ol className="space-y-3" aria-label="Lista ordenada de diapositivas Hero">
+          <ol className="space-y-3" aria-label="Lista ordenada de imágenes de portada">
             {slides.map((slide, index) => {
               const title = resolveSlideLabel(slide, index);
               const vigencia = resolveVigenciaBadge(slide);
@@ -376,9 +376,9 @@ export function HeroSlidesManager({ canEdit, canRatify, config }: HeroSlidesMana
                       </div>
 
                       <p className="text-xs text-[var(--admin-text-muted)]">
-                        Scrim: <span className="font-medium">{slide.scrimIntensity}</span> · Foco
-                        Desktop ({slide.focalX}%, {slide.focalY}%) · Foco Móvil (
-                        {slide.mobileFocalX}%, {slide.mobileFocalY}%) · v{slide.version}
+                        Oscurecimiento: <span className="font-medium">{slide.scrimIntensity}</span>{' '}
+                        · Encuadre escritorio ({slide.focalX}%, {slide.focalY}%) · Encuadre móvil (
+                        {slide.mobileFocalX}%, {slide.mobileFocalY}%)
                       </p>
                     </div>
                   </div>

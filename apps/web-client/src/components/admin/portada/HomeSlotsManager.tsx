@@ -5,9 +5,9 @@
  */
 
 import { useEffect, useState } from 'react';
+import { AdminAccessNotice } from '@/components/admin/AdminAccessNotice';
 import { ConflictoVersionDialog } from '@/components/admin/ConflictoVersionDialog';
 import {
-  AdminBadge,
   AdminButton,
   AdminFieldLabel,
   AdminInput,
@@ -81,7 +81,7 @@ export function HomeSlotsManager({ canManageSettings }: HomeSlotsManagerProps) {
       setConflictState(null);
       setFeedback({
         type: 'success',
-        message: `Slot "${draft.etiqueta.trim()}" actualizado correctamente.`,
+        message: `Campo destacado "${draft.etiqueta.trim()}" actualizado correctamente.`,
       });
     } catch (err) {
       const detected = extractVersionConflict(err);
@@ -91,7 +91,8 @@ export function HomeSlotsManager({ canManageSettings }: HomeSlotsManagerProps) {
       }
       setFeedback({
         type: 'error',
-        message: err instanceof Error ? err.message : 'No fue posible actualizar el slot.',
+        message:
+          err instanceof Error ? err.message : 'No fue posible actualizar el campo destacado.',
       });
     } finally {
       setSavingId(null);
@@ -101,7 +102,9 @@ export function HomeSlotsManager({ canManageSettings }: HomeSlotsManagerProps) {
   if (isLoading && !data) {
     return (
       <AdminSurface className="p-6">
-        <p className="text-sm text-[var(--admin-text-muted)]">Cargando slots de portada...</p>
+        <p className="text-sm text-[var(--admin-text-muted)]">
+          Cargando campos destacados de la portada...
+        </p>
       </AdminSurface>
     );
   }
@@ -110,21 +113,20 @@ export function HomeSlotsManager({ canManageSettings }: HomeSlotsManagerProps) {
     <AdminSurface className="p-5 sm:p-6 space-y-5">
       <div>
         <h2 className="text-lg font-semibold text-[var(--admin-text)]">
-          Los 7 Campos Curatoriales de Portada
+          Los 7 campos destacados de la portada
         </h2>
         <p className="text-xs text-[var(--admin-text-muted)]">
-          Configura la etiqueta visible, orden y vínculo semántico de cada nodo del mapa en el Hero.
+          {canManageSettings
+            ? 'Configura la etiqueta visible, el orden y el campo semántico vinculado de cada acceso en la portada pública.'
+            : 'Consulta la etiqueta, posición y campo semántico asignado a cada acceso de la portada pública.'}
         </p>
       </div>
 
       {!canManageSettings && (
-        <div
-          role="note"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800"
-        >
-          Modo solo lectura: requieres el permiso <code className="font-mono">settings:manage</code>{' '}
-          para editar los slots de portada.
-        </div>
+        <AdminAccessNotice>
+          Vista de solo lectura. Los campos destacados de portada son administrados por el perfil de
+          Administrador.
+        </AdminAccessNotice>
       )}
 
       {feedback && (
@@ -140,124 +142,150 @@ export function HomeSlotsManager({ canManageSettings }: HomeSlotsManagerProps) {
         </div>
       )}
 
-      <div className="space-y-3">
-        {slots.map((slot) => {
-          const draft = drafts[slot.id] ?? {
-            etiqueta: slot.etiqueta,
-            posicion: slot.posicion,
-            campoSemanticoId: slot.campoSemanticoId ?? '',
-          };
-          const isDirty =
-            draft.etiqueta.trim() !== slot.etiqueta ||
-            draft.posicion !== slot.posicion ||
-            (draft.campoSemanticoId || '') !== (slot.campoSemanticoId ?? '');
-
-          return (
-            <div
+      {!canManageSettings ? (
+        <ul className="space-y-3" aria-label="Listado de campos destacados en solo lectura">
+          {slots.map((slot) => (
+            <li
               key={slot.id}
-              className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 space-y-3"
+              className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-semibold text-[var(--admin-text)]">
-                    {slot.clave}
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--admin-text-muted)]">
+                  Posición {slot.posicion}
+                </p>
+                <p className="text-base font-semibold text-[var(--admin-text)]" lang="gum">
+                  {slot.etiqueta}
+                </p>
+              </div>
+              <div className="text-xs text-[var(--admin-text-secondary)]">
+                {slot.campo ? (
+                  <span>
+                    Campo semántico:{' '}
+                    <strong className="text-[var(--admin-text)]" lang="gum">
+                      {slot.campo.namtrikTermino}
+                    </strong>{' '}
+                    ({slot.campo.espanolTermino})
                   </span>
-                  <AdminBadge tone="neutral">v{slot.version}</AdminBadge>
-                </div>
-                {slot.campo && (
-                  <span className="text-xs text-[var(--admin-text-muted)]">
-                    Vinculado: <span lang="gum">{slot.campo.namtrikTermino}</span> (
-                    {slot.campo.espanolTermino})
+                ) : (
+                  <span className="italic text-[var(--admin-text-muted)]">
+                    Sin campo semántico asignado
                   </span>
                 )}
               </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="space-y-3">
+          {slots.map((slot) => {
+            const draft = drafts[slot.id] ?? {
+              etiqueta: slot.etiqueta,
+              posicion: slot.posicion,
+              campoSemanticoId: slot.campoSemanticoId ?? '',
+            };
+            const isDirty =
+              draft.etiqueta.trim() !== slot.etiqueta ||
+              draft.posicion !== slot.posicion ||
+              (draft.campoSemanticoId || '') !== (slot.campoSemanticoId ?? '');
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                <div className="md:col-span-4">
-                  <AdminFieldLabel htmlFor={`slot-etiqueta-${slot.id}`}>
-                    Etiqueta del slot
-                  </AdminFieldLabel>
-                  <AdminInput
-                    id={`slot-etiqueta-${slot.id}`}
-                    disabled={!canManageSettings}
-                    value={draft.etiqueta}
-                    onChange={(e) =>
-                      setDrafts((prev) => ({
-                        ...prev,
-                        [slot.id]: { ...draft, etiqueta: e.target.value },
-                      }))
-                    }
-                  />
+            return (
+              <div
+                key={slot.id}
+                className="rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface-muted)] p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--admin-text-secondary)]">
+                    Posición #{slot.posicion}
+                  </span>
+                  {slot.campo && (
+                    <span className="text-xs text-[var(--admin-text-muted)]">
+                      Vinculado: <span lang="gum">{slot.campo.namtrikTermino}</span> (
+                      {slot.campo.espanolTermino})
+                    </span>
+                  )}
                 </div>
 
-                <div className="md:col-span-2">
-                  <AdminFieldLabel htmlFor={`slot-posicion-${slot.id}`}>Posición</AdminFieldLabel>
-                  <AdminInput
-                    id={`slot-posicion-${slot.id}`}
-                    type="number"
-                    min={0}
-                    disabled={!canManageSettings}
-                    value={draft.posicion}
-                    onChange={(e) =>
-                      setDrafts((prev) => ({
-                        ...prev,
-                        [slot.id]: {
-                          ...draft,
-                          posicion: Math.max(0, Number(e.target.value) || 0),
-                        },
-                      }))
-                    }
-                  />
-                </div>
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                  <div className="md:col-span-4">
+                    <AdminFieldLabel htmlFor={`slot-etiqueta-${slot.id}`}>
+                      Etiqueta visible
+                    </AdminFieldLabel>
+                    <AdminInput
+                      id={`slot-etiqueta-${slot.id}`}
+                      value={draft.etiqueta}
+                      onChange={(e) =>
+                        setDrafts((prev) => ({
+                          ...prev,
+                          [slot.id]: { ...draft, etiqueta: e.target.value },
+                        }))
+                      }
+                    />
+                  </div>
 
-                <div className="md:col-span-4">
-                  <AdminFieldLabel htmlFor={`slot-campo-${slot.id}`}>
-                    Campo semántico asignado
-                  </AdminFieldLabel>
-                  <AdminSelect
-                    id={`slot-campo-${slot.id}`}
-                    disabled={!canManageSettings}
-                    value={draft.campoSemanticoId}
-                    onChange={(e) =>
-                      setDrafts((prev) => ({
-                        ...prev,
-                        [slot.id]: { ...draft, campoSemanticoId: e.target.value },
-                      }))
-                    }
-                  >
-                    <option value="">Sin campo asignado</option>
-                    {campos.map((campo) => (
-                      <option key={campo.id} value={campo.id}>
-                        {campo.namtrikTermino} — {campo.espanolTermino}
-                      </option>
-                    ))}
-                  </AdminSelect>
-                </div>
+                  <div className="md:col-span-2">
+                    <AdminFieldLabel htmlFor={`slot-posicion-${slot.id}`}>Posición</AdminFieldLabel>
+                    <AdminInput
+                      id={`slot-posicion-${slot.id}`}
+                      type="number"
+                      min={0}
+                      value={draft.posicion}
+                      onChange={(e) =>
+                        setDrafts((prev) => ({
+                          ...prev,
+                          [slot.id]: {
+                            ...draft,
+                            posicion: Math.max(0, Number(e.target.value) || 0),
+                          },
+                        }))
+                      }
+                    />
+                  </div>
 
-                <div className="md:col-span-2 flex justify-end">
-                  <AdminButton
-                    variant="primary"
-                    size="lg"
-                    disabled={
-                      !canManageSettings ||
-                      !isDirty ||
-                      draft.etiqueta.trim().length === 0 ||
-                      savingId === slot.id
-                    }
-                    onClick={() => void handleSaveRow(slot, draft)}
-                  >
-                    {savingId === slot.id ? 'Guardando...' : 'Guardar'}
-                  </AdminButton>
+                  <div className="md:col-span-4">
+                    <AdminFieldLabel htmlFor={`slot-campo-${slot.id}`}>
+                      Campo semántico asignado
+                    </AdminFieldLabel>
+                    <AdminSelect
+                      id={`slot-campo-${slot.id}`}
+                      value={draft.campoSemanticoId}
+                      onChange={(e) =>
+                        setDrafts((prev) => ({
+                          ...prev,
+                          [slot.id]: { ...draft, campoSemanticoId: e.target.value },
+                        }))
+                      }
+                    >
+                      <option value="">Sin campo asignado</option>
+                      {campos.map((campo) => (
+                        <option key={campo.id} value={campo.id}>
+                          {campo.namtrikTermino} — {campo.espanolTermino}
+                        </option>
+                      ))}
+                    </AdminSelect>
+                  </div>
+
+                  <div className="md:col-span-2 flex justify-end">
+                    <AdminButton
+                      variant="primary"
+                      size="lg"
+                      disabled={
+                        !isDirty || draft.etiqueta.trim().length === 0 || savingId === slot.id
+                      }
+                      onClick={() => void handleSaveRow(slot, draft)}
+                    >
+                      {savingId === slot.id ? 'Guardando...' : 'Guardar'}
+                    </AdminButton>
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       <ConflictoVersionDialog
         isOpen={Boolean(conflictState)}
-        entityLabel="este slot de portada"
+        entityLabel="este campo destacado"
         serverVersion={conflictState?.conflict.serverVersion}
         serverData={conflictState?.conflict.serverData}
         onCancel={() => setConflictState(null)}

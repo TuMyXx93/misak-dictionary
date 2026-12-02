@@ -6,7 +6,7 @@ import { PERMISSIONS } from '@/shared/permissions';
 import { renderWithQueryClient } from '@/test/renderWithQueryClient';
 import { AdminPortadaPage } from './AdminPortadaPage';
 
-const mockUser = {
+const superAdminMockUser = {
   id: '1',
   username: 'superadmin',
   roles: ['super_admin'],
@@ -16,6 +16,13 @@ const mockUser = {
     PERMISSIONS.AJUSTES_GESTIONAR,
   ],
 };
+
+let currentMockUser: {
+  id: string;
+  username: string;
+  roles: string[];
+  permissions: string[];
+} = superAdminMockUser;
 
 const mockSlides = [
   {
@@ -114,9 +121,11 @@ const mockReorderMutate = vi.fn();
 const mockUpdateConfigMutate = vi.fn();
 const mockUpdateSlotMutate = vi.fn();
 
+let currentMockSlides = mockSlides;
+
 vi.mock('@/stores/authStore', () => ({
-  useAuthStore: (selector?: (state: { user: typeof mockUser }) => unknown) =>
-    selector ? selector({ user: mockUser }) : { user: mockUser },
+  useAuthStore: (selector?: (state: { user: typeof currentMockUser }) => unknown) =>
+    selector ? selector({ user: currentMockUser }) : { user: currentMockUser },
 }));
 
 vi.mock('@/hooks/useAdmin', async (importOriginal) => {
@@ -124,9 +133,9 @@ vi.mock('@/hooks/useAdmin', async (importOriginal) => {
   return {
     ...actual,
     useAdminHeroSlides: () => ({
-      data: mockSlides,
+      data: currentMockSlides,
       isLoading: false,
-      refetch: vi.fn().mockResolvedValue({ data: mockSlides }),
+      refetch: vi.fn().mockResolvedValue({ data: currentMockSlides }),
     }),
     useAdminMediaList: () => ({
       data: { items: [] },
@@ -164,6 +173,8 @@ vi.mock('@/hooks/useAdmin', async (importOriginal) => {
 describe('AdminPortadaPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    currentMockUser = superAdminMockUser;
+    currentMockSlides = mockSlides;
     mockReorderMutate.mockResolvedValue(mockSlides);
     mockUpdateConfigMutate.mockResolvedValue({ ...mockConfigResponse, version: 3 });
     mockUpdateSlotMutate.mockResolvedValue({ ...mockSlotsResponse.slots[0], version: 2 });
@@ -179,20 +190,20 @@ describe('AdminPortadaPage', () => {
   it('navega entre las 3 pestañas WAI-ARIA con teclado (ArrowRight/Left/Home/End)', () => {
     renderPage();
 
-    const slidesTab = screen.getByRole('tab', { name: 'Diapositivas Hero' });
-    const configTab = screen.getByRole('tab', { name: 'Configuración del Carrusel' });
-    const slotsTab = screen.getByRole('tab', { name: 'Slots de Portada' });
+    const slidesTab = screen.getByRole('tab', { name: 'Imágenes de portada' });
+    const configTab = screen.getByRole('tab', { name: 'Presentación y ritmo' });
+    const slotsTab = screen.getByRole('tab', { name: 'Campos destacados' });
 
     expect(slidesTab).toHaveAttribute('aria-selected', 'true');
     slidesTab.focus();
 
     fireEvent.keyDown(slidesTab, { key: 'ArrowRight' });
     expect(configTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('Comportamiento y Transiciones del Carrusel')).toBeInTheDocument();
+    expect(screen.getByText('Presentación y ritmo de transición')).toBeInTheDocument();
 
     fireEvent.keyDown(configTab, { key: 'End' });
     expect(slotsTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('Los 7 Campos Curatoriales de Portada')).toBeInTheDocument();
+    expect(screen.getByText('Los 7 campos destacados de la portada')).toBeInTheDocument();
 
     fireEvent.keyDown(slotsTab, { key: 'Home' });
     expect(slidesTab).toHaveAttribute('aria-selected', 'true');
@@ -226,7 +237,7 @@ describe('AdminPortadaPage', () => {
     );
 
     renderPage();
-    fireEvent.click(screen.getByRole('tab', { name: 'Configuración del Carrusel' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Presentación y ritmo' }));
 
     fireEvent.change(screen.getByLabelText(/Intervalo de rotación/i), {
       target: { value: '12' },
@@ -241,11 +252,11 @@ describe('AdminPortadaPage', () => {
     expect(screen.getByText(/guardado la configuración del Hero/i)).toBeInTheDocument();
   });
 
-  it('permite editar la etiqueta de un slot en Portada y guardarlo', async () => {
+  it('permite editar la etiqueta de un campo destacado en Portada y guardarlo', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('tab', { name: 'Slots de Portada' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Campos destacados' }));
 
-    const labelInput = screen.getByLabelText('Etiqueta del slot');
+    const labelInput = screen.getByLabelText('Etiqueta visible');
     fireEvent.change(labelInput, { target: { value: 'Ya (Casa)' } });
 
     const saveBtn = screen.getByRole('button', { name: 'Guardar' });
@@ -260,5 +271,74 @@ describe('AdminPortadaPage', () => {
         version: 1,
       });
     });
+  });
+
+  it('para Editor de Contenido oculta Presentación y ritmo, muestra Campos destacados en consulta limpia y no filtra permisos técnicos', () => {
+    currentMockUser = {
+      id: '2',
+      username: 'test.uno',
+      roles: ['content_admin'],
+      permissions: [PERMISSIONS.DICCIONARIO_ESCRIBIR, PERMISSIONS.MEDIOS_ESCRIBIR],
+    };
+
+    renderPage();
+
+    expect(screen.queryByRole('tab', { name: 'Presentación y ritmo' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Imágenes de portada' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Campos destacados' }));
+
+    expect(screen.getByText(/Vista de solo lectura/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull();
+    expect(screen.queryByText(/settings:manage/i)).toBeNull();
+    expect(screen.getAllByText('Ya').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('para Administrador abre directamente Presentación y ritmo y no muestra aviso de ratificación ni media:write en Imágenes', () => {
+    currentMockUser = {
+      id: '3',
+      username: 'test.dos',
+      roles: ['admin'],
+      permissions: [
+        PERMISSIONS.DICCIONARIO_ESCRIBIR,
+        PERMISSIONS.MEDIOS_LEER,
+        PERMISSIONS.AJUSTES_GESTIONAR,
+      ],
+    };
+    currentMockSlides = [];
+
+    renderPage();
+
+    expect(screen.getByRole('tab', { name: 'Presentación y ritmo' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Imágenes de portada' }));
+    expect(screen.queryByText(/media:write/i)).toBeNull();
+    expect(screen.getByText(/Vista de solo lectura/i)).toBeInTheDocument();
+    expect(screen.queryByText(/hasta que vincules/i)).toBeNull();
+  });
+
+  it('para Revisor Cultural muestra aviso de revisión sin jerga técnica ni estado vacío contradictorio', () => {
+    currentMockUser = {
+      id: '4',
+      username: 'test.tres',
+      roles: ['cultural_reviewer'],
+      permissions: [PERMISSIONS.TAXONOMIA_RATIFICAR, PERMISSIONS.MEDIOS_LEER],
+    };
+    currentMockSlides = [];
+
+    renderPage();
+
+    expect(screen.queryByRole('tab', { name: 'Presentación y ritmo' })).toBeNull();
+    expect(
+      screen.getByText(/Tu perfil permite revisar y ratificar imágenes para su publicación/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/media:write/i)).toBeNull();
+    expect(screen.queryByText(/hasta que vincules/i)).toBeNull();
   });
 });

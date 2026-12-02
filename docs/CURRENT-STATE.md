@@ -49,9 +49,9 @@
 
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
-| `apps/web-client` | `97` archivos | `695` tests | `100% PASS` |
+| `apps/web-client` | `97` archivos | `698` tests | `100% PASS` |
 | `apps/backend-service` (unitarios / API) | `75` archivos | `567` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`172` archivos** | **`1.262` tests** | **`100% PASS`** |
+| **Total Unitario Monorepo** | **`172` archivos** | **`1.265` tests** | **`100% PASS`** |
 | `apps/backend-service` (integración PG) | `2` PASS / `3` FAIL | PostgreSQL 18 (`TaxonomyRepository` `5/5`, `searchRankingMisak` `13/13` PASS; resto requiere migrar esquema local) | `PARCIAL` |
 
 ### Corpus y Base de Datos

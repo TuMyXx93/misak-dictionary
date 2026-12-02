@@ -19,12 +19,6 @@ import type { HomeHeroConfig } from '@/types/semanticField';
 
 type PortadaTabId = 'slides' | 'config' | 'slots';
 
-const TABS: ReadonlyArray<{ id: PortadaTabId; label: string }> = [
-  { id: 'slides', label: 'Diapositivas Hero' },
-  { id: 'config', label: 'Configuración del Carrusel' },
-  { id: 'slots', label: 'Slots de Portada' },
-];
-
 const FALLBACK_HERO_CONFIG: HomeHeroConfig = {
   autoRotateEnabled: true,
   intervalSeconds: 8,
@@ -37,18 +31,48 @@ const FALLBACK_HERO_CONFIG: HomeHeroConfig = {
 
 export function AdminPortadaPage() {
   const user = useAuthStore((state) => state.user);
-  const [activeTab, setActiveTab] = useState<PortadaTabId>('slides');
-  const tabRefs = useRef<Partial<Record<PortadaTabId, HTMLButtonElement | null>>>({});
 
   const canEditSlides = userHasPermission(user, PERMISSIONS.MEDIOS_ESCRIBIR);
   const canRatifySlides = userHasPermission(user, PERMISSIONS.TAXONOMIA_RATIFICAR);
   const canManageSettings = userHasPermission(user, PERMISSIONS.AJUSTES_GESTIONAR);
 
+  const visibleTabs: ReadonlyArray<{ id: PortadaTabId; label: string }> = [
+    { id: 'slides', label: 'Imágenes de portada' },
+    ...(canManageSettings ? [{ id: 'config' as const, label: 'Presentación y ritmo' }] : []),
+    { id: 'slots', label: 'Campos destacados' },
+  ];
+
+  const defaultTab: PortadaTabId =
+    !canEditSlides && !canRatifySlides && canManageSettings ? 'config' : 'slides';
+
+  const [activeTab, setActiveTab] = useState<PortadaTabId>(defaultTab);
+  const tabRefs = useRef<Partial<Record<PortadaTabId, HTMLButtonElement | null>>>({});
+
+  const safeActiveTab: PortadaTabId = visibleTabs.some((t) => t.id === activeTab)
+    ? activeTab
+    : (visibleTabs[0]?.id ?? 'slides');
+
   const { data: heroConfigData } = useAdminHomeHeroConfig(canManageSettings);
   const previewConfig = heroConfigData?.config ?? FALLBACK_HERO_CONFIG;
 
+  const headerDescription = (() => {
+    if (canManageSettings && canEditSlides) {
+      return 'Gestiona las fotografías principales de la portada, su ritmo de presentación y los 7 campos destacados del mapa cultural.';
+    }
+    if (canManageSettings) {
+      return 'Administra el ritmo de presentación y los 7 campos destacados de la portada pública, y consulta las fotografías vigentes.';
+    }
+    if (canEditSlides) {
+      return 'Gestiona las fotografías principales de la portada pública y consulta los 7 campos destacados vigentes.';
+    }
+    if (canRatifySlides) {
+      return 'Revisa y ratifica las fotografías principales pendientes de publicación y consulta los 7 campos destacados de la portada.';
+    }
+    return 'Consulta las fotografías principales y los 7 campos destacados de la portada pública.';
+  })();
+
   const focusTabAt = (index: number) => {
-    const nextTab = TABS[index];
+    const nextTab = visibleTabs[index];
     if (!nextTab) return;
     setActiveTab(nextTab.id);
     tabRefs.current[nextTab.id]?.focus();
@@ -57,33 +81,30 @@ export function AdminPortadaPage() {
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     if (event.key === 'ArrowRight') {
       event.preventDefault();
-      focusTabAt((currentIndex + 1) % TABS.length);
+      focusTabAt((currentIndex + 1) % visibleTabs.length);
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      focusTabAt((currentIndex - 1 + TABS.length) % TABS.length);
+      focusTabAt((currentIndex - 1 + visibleTabs.length) % visibleTabs.length);
     } else if (event.key === 'Home') {
       event.preventDefault();
       focusTabAt(0);
     } else if (event.key === 'End') {
       event.preventDefault();
-      focusTabAt(TABS.length - 1);
+      focusTabAt(visibleTabs.length - 1);
     }
   };
 
   return (
     <div className="space-y-6">
-      <AdminPageHeader
-        title="Portada y Carrusel Hero"
-        description="Administra las fotografías institucionales del Hero, sus parámetros globales de transición y los 7 campos curatoriales de la portada pública."
-      />
+      <AdminPageHeader title="Portada pública" description={headerDescription} />
 
       <div
         role="tablist"
         aria-label="Secciones de gestión de portada"
         className="flex flex-wrap gap-2 border-b border-[var(--admin-border)] pb-3"
       >
-        {TABS.map((tab, index) => {
-          const isSelected = activeTab === tab.id;
+        {visibleTabs.map((tab, index) => {
+          const isSelected = safeActiveTab === tab.id;
           return (
             <button
               key={tab.id}
@@ -111,19 +132,21 @@ export function AdminPortadaPage() {
       </div>
 
       <div
-        id={`portada-panel-${activeTab}`}
+        id={`portada-panel-${safeActiveTab}`}
         role="tabpanel"
-        aria-labelledby={`portada-tab-${activeTab}`}
+        aria-labelledby={`portada-tab-${safeActiveTab}`}
       >
-        {activeTab === 'slides' && (
+        {safeActiveTab === 'slides' && (
           <HeroSlidesManager
             canEdit={canEditSlides}
             canRatify={canRatifySlides}
             config={previewConfig}
           />
         )}
-        {activeTab === 'config' && <HeroConfigForm canManageSettings={canManageSettings} />}
-        {activeTab === 'slots' && <HomeSlotsManager canManageSettings={canManageSettings} />}
+        {safeActiveTab === 'config' && canManageSettings && (
+          <HeroConfigForm canManageSettings={canManageSettings} />
+        )}
+        {safeActiveTab === 'slots' && <HomeSlotsManager canManageSettings={canManageSettings} />}
       </div>
     </div>
   );
