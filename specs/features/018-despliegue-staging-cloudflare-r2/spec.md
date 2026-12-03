@@ -236,5 +236,5 @@ Escenario: Validación smoke test E2E en entorno staging publicado
 | R-010 | `apps/backend-service/src/{shared/http/clientIp.ts,shared/config/env.ts,presentation/middleware/edgeProxyGuard.ts,app.ts,shared/http/rateLimitPolicy.ts,presentation/routes/authRoutes.ts}`, `apps/backend-service/.env.example` | `edgeProxyGuard.test.ts`, `app.test.ts`, `env.test.ts`, `rateLimitPolicy.test.ts` |
 | R-011 | `apps/web-client/{scripts/generate-edge-files.mjs,package.json,nginx.conf}` | `scripts/generate-edge-files.test.ts` |
 | R-012 | `apps/web-client/src/{lib/queryRetry.ts,main.tsx,hooks/useDictionary.ts,components/ui/QueryBoundary.tsx,pages/CamposIndex.tsx,pages/CampoPage.tsx,pages/SubfieldPage.tsx,pages/MicrofieldPage.tsx}` | `queryRetry.test.ts`, `QueryBoundary.test.tsx` |
-| R-013 | | |
+| R-013 | `render.yaml`, `.env.staging.example`, `apps/web-client/.env.example`, `.github/workflows/backup-db.yml`, `.github/workflows/deploy-pages-staging.yml`, `specs/features/018-despliegue-staging-cloudflare-r2/runbook-staging.md` | Validación YAML + `securitySecretScanner.test.ts` + `pnpm run ci` (verificación live pendiente en `T-024`) |
 | R-014 | | |

@@ -34,6 +34,7 @@ build
 .env.*
 !.env.example
 !.env.docker.example
+!.env.staging.example
 
 # Editors
 .vscode/*
