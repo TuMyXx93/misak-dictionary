@@ -23,11 +23,10 @@ describe('Service Worker & Robots Isolation (R-023, R-024)', () => {
     // Code splitting admin (Rolldown codeSplitting.groups)
     expect(content).toContain("name: 'admin'");
 
-    // Precache de WebP y guard anti-no-store/private en runtimeCaching (Spec 017 R-002)
+    // Limpieza de cachés Workbox antiguos y aislamiento del bundle administrativo (Spec 018 R-007)
+    expect(content).toContain('cleanupOutdatedCaches: true');
     expect(content).toContain('webp');
-    expect(content).toContain('misak-cultural-media-v2');
-    expect(content).toContain('cacheWillUpdate');
-    expect(content).toContain('no-store');
-    expect(content).toContain('private');
+    expect(content).not.toContain('misak-cultural-media-v2');
+    expect(content).not.toMatch(/urlPattern:[^\n]*stream/i);
   });
 });

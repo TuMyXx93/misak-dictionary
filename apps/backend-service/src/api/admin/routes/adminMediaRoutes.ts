@@ -23,6 +23,8 @@ import {
 } from '../../../domain/entities/MedioCultural.js';
 import { PrismaMedioCulturalRepository } from '../../../infrastructure/repositories/MedioCulturalRepository.js';
 import {
+  buildContentDispositionAttachment,
+  sendMediaRedirectResponse,
   sendMediaStreamError,
   sendMediaStreamResponse,
 } from '../../../presentation/helpers/sendMediaStream.js';
@@ -200,6 +202,12 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
     const isDownload = parsedQuery.data.download === '1' || parsedQuery.data.download === 'true';
 
     const isHead = request.method === 'HEAD';
+    const canUsePresignedRedirect =
+      env.MEDIA_DELIVERY_MODE === 'redirect' &&
+      typeof storageService.getPresignedReadUrl === 'function' &&
+      !isHead &&
+      (!isDownload || env.MEDIA_DOWNLOAD_DELIVERY === 'redirect');
+
     const ifRangeHeader =
       typeof request.headers['if-range'] === 'string' ? request.headers['if-range'] : undefined;
     const ifNoneMatchHeader =
@@ -218,7 +226,36 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
         ...(ifRangeHeader ? { ifRangeHeader } : {}),
         ...(ifNoneMatchHeader ? { ifNoneMatchHeader } : {}),
         ...(isHead ? { headOnly: true } : {}),
+        ...(canUsePresignedRedirect ? { skipStreamOpen: true } : {}),
       });
+
+      if (result.notModified) {
+        return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
+          contentType: result.contentType,
+          etag: result.etag,
+          notModified: true,
+          lastModified: result.lastModified,
+          forcePrivateNoStore: true,
+        });
+      }
+
+      if (canUsePresignedRedirect && storageService.getPresignedReadUrl) {
+        const ttlSeconds = env.MEDIA_PRESIGN_ADMIN_TTL_SECONDS;
+        const signedUrl = await storageService.getPresignedReadUrl(result.objectKey, {
+          expiresInSeconds: ttlSeconds,
+          responseContentType: result.contentType,
+          responseCacheControl: 'private, no-store',
+          ...(isDownload
+            ? { responseContentDisposition: buildContentDispositionAttachment(result.medio) }
+            : {}),
+        });
+
+        return sendMediaRedirectResponse(reply, signedUrl, {
+          cacheControl: 'private, no-store',
+          etag: result.etag,
+          lastModified: result.lastModified,
+        });
+      }
 
       return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
         contentType: result.contentType,

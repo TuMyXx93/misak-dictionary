@@ -85,4 +85,51 @@ describe('envSchema y parseEnv (Spec 018 T-001)', () => {
     });
     expect(timeoutOutOfRange.success).toBe(false);
   });
+
+  it('aplica defaults R2/media y exige variables S3_* cuando STORAGE_DRIVER=s3', () => {
+    const defaultsResult = envSchema.parse(BASE_REQUIRED_ENV);
+    expect(defaultsResult.STORAGE_DRIVER).toBe('local');
+    expect(defaultsResult.MEDIA_DELIVERY_MODE).toBe('proxy');
+    expect(defaultsResult.MEDIA_DOWNLOAD_DELIVERY).toBe('redirect');
+    expect(defaultsResult.MEDIA_PRESIGN_PUBLIC_TTL_SECONDS).toBe(300);
+    expect(defaultsResult.MEDIA_PRESIGN_ADMIN_TTL_SECONDS).toBe(60);
+    expect(defaultsResult.S3_REGION).toBe('auto');
+    expect(defaultsResult.S3_FORCE_PATH_STYLE).toBe(true);
+
+    const incompleteS3 = envSchema.safeParse({
+      ...BASE_REQUIRED_ENV,
+      STORAGE_DRIVER: 's3',
+    });
+    expect(incompleteS3.success).toBe(false);
+    if (!incompleteS3.success) {
+      const fields = incompleteS3.error.issues.map((issue) => issue.path.join('.'));
+      expect(fields).toEqual(
+        expect.arrayContaining([
+          'S3_ENDPOINT',
+          'S3_BUCKET',
+          'S3_ACCESS_KEY_ID',
+          'S3_SECRET_ACCESS_KEY',
+        ]),
+      );
+    }
+
+    const validS3 = envSchema.parse({
+      ...BASE_REQUIRED_ENV,
+      STORAGE_DRIVER: 's3',
+      MEDIA_DELIVERY_MODE: 'redirect',
+      MEDIA_DOWNLOAD_DELIVERY: 'proxy',
+      MEDIA_PRESIGN_PUBLIC_TTL_SECONDS: '240',
+      MEDIA_PRESIGN_ADMIN_TTL_SECONDS: '45',
+      S3_ENDPOINT: 'https://account-id.r2.cloudflarestorage.com',
+      S3_BUCKET: 'misak-media-staging',
+      S3_ACCESS_KEY_ID: 'r2-access-key',
+      S3_SECRET_ACCESS_KEY: 'r2-secret-key',
+      S3_FORCE_PATH_STYLE: 'false',
+    });
+    expect(validS3.MEDIA_DELIVERY_MODE).toBe('redirect');
+    expect(validS3.MEDIA_DOWNLOAD_DELIVERY).toBe('proxy');
+    expect(validS3.MEDIA_PRESIGN_PUBLIC_TTL_SECONDS).toBe(240);
+    expect(validS3.MEDIA_PRESIGN_ADMIN_TTL_SECONDS).toBe(45);
+    expect(validS3.S3_FORCE_PATH_STYLE).toBe(false);
+  });
 });

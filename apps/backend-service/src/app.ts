@@ -50,8 +50,8 @@ export const buildApp = async (): Promise<FastifyInstance> => {
         defaultSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         scriptSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'https:'],
-        mediaSrc: ["'self'", 'blob:', 'data:', 'https:'],
+        imgSrc: ["'self'", 'data:', 'https:', 'https://*.r2.cloudflarestorage.com'],
+        mediaSrc: ["'self'", 'blob:', 'data:', 'https:', 'https://*.r2.cloudflarestorage.com'],
       },
     },
   });

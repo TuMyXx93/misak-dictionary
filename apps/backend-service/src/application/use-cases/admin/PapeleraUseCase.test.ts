@@ -338,5 +338,88 @@ describe('PapeleraUseCase', () => {
         'media/imagen/2026/12/uuid-99/card_640.webp',
       ]);
     });
+
+    it('reintenta una vez cuando deleteObjects falla transitoriamente con rechazo o fallo parcial (T-012 / R-008)', async () => {
+      const injectedDelete = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('R2 socket reset'))
+        .mockResolvedValueOnce({
+          deleted: ['media/imagen/2026/12/uuid-retry/original.jpg'],
+          failed: [{ objectKey: 'media/imagen/2026/12/uuid-retry/thumb_320.webp', reason: '503' }],
+        });
+
+      const retryUseCase = new PapeleraUseCase({
+        storageService: {
+          putObject: vi.fn(),
+          headObject: vi.fn(),
+          getObjectStream: vi.fn(),
+          deleteObjects: injectedDelete,
+        },
+        retryDelayMs: 0,
+      });
+
+      vi.mocked(prisma.medioCultural.findUnique).mockResolvedValue({
+        id: 77n,
+        uuid: 'uuid-retry',
+        filename: 'media/imagen/2026/12/uuid-retry/original.jpg',
+        deletedAt: new Date('2026-11-01T00:00:00Z'),
+        auditCode: 'MED-77',
+      } as never);
+      vi.mocked(prisma.medioVariante.findMany).mockResolvedValueOnce([
+        { objectKey: 'media/imagen/2026/12/uuid-retry/thumb_320.webp' },
+      ] as never);
+      vi.mocked(prisma.medioCultural.delete).mockResolvedValue({} as never);
+
+      await retryUseCase.purgar('medio', 77n, 'MED-77', superAdminActor);
+
+      expect(injectedDelete).toHaveBeenCalledTimes(2);
+      expect(injectedDelete).toHaveBeenNthCalledWith(1, [
+        'media/imagen/2026/12/uuid-retry/original.jpg',
+        'media/imagen/2026/12/uuid-retry/thumb_320.webp',
+      ]);
+      expect(injectedDelete).toHaveBeenNthCalledWith(2, [
+        'media/imagen/2026/12/uuid-retry/original.jpg',
+        'media/imagen/2026/12/uuid-retry/thumb_320.webp',
+      ]);
+
+      // Segundo caso: fallo parcial en primer intento reintenta solo la clave fallida y logra éxito
+      const partialRetryDelete = vi
+        .fn()
+        .mockResolvedValueOnce({
+          deleted: ['media/imagen/2026/12/uuid-p/original.jpg'],
+          failed: [{ objectKey: 'media/imagen/2026/12/uuid-p/thumb_320.webp', reason: '503' }],
+        })
+        .mockResolvedValueOnce({
+          deleted: ['media/imagen/2026/12/uuid-p/thumb_320.webp'],
+          failed: [],
+        });
+
+      const partialRetryUseCase = new PapeleraUseCase({
+        storageService: {
+          putObject: vi.fn(),
+          headObject: vi.fn(),
+          getObjectStream: vi.fn(),
+          deleteObjects: partialRetryDelete,
+        },
+        retryDelayMs: 0,
+      });
+
+      vi.mocked(prisma.medioCultural.findUnique).mockResolvedValue({
+        id: 78n,
+        uuid: 'uuid-p',
+        filename: 'media/imagen/2026/12/uuid-p/original.jpg',
+        deletedAt: new Date('2026-11-01T00:00:00Z'),
+        auditCode: 'MED-78',
+      } as never);
+      vi.mocked(prisma.medioVariante.findMany).mockResolvedValueOnce([
+        { objectKey: 'media/imagen/2026/12/uuid-p/thumb_320.webp' },
+      ] as never);
+
+      await partialRetryUseCase.purgar('medio', 78n, 'MED-78', superAdminActor);
+      expect(partialRetryDelete).toHaveBeenCalledTimes(2);
+      expect(partialRetryDelete).toHaveBeenNthCalledWith(2, [
+        'media/imagen/2026/12/uuid-p/thumb_320.webp',
+      ]);
+    });
   });
 });

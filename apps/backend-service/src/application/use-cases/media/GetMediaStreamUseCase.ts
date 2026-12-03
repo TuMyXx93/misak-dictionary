@@ -18,6 +18,7 @@ export interface GetMediaStreamInput {
   ifNoneMatchHeader?: string | undefined;
   canReadDrafts?: boolean | (() => Promise<boolean>) | undefined;
   headOnly?: boolean | undefined;
+  skipStreamOpen?: boolean | undefined;
   preloadedMedio?: MedioCultural | undefined;
 }
 
@@ -25,6 +26,8 @@ export interface GetMediaStreamOutput {
   streamResult: StreamFileResult;
   contentType: string;
   medio: MedioCultural;
+  objectKey: string;
+  sizeBytes: number;
   etag?: string | undefined;
   notModified?: boolean | undefined;
   lastModified?: Date | undefined;
@@ -158,8 +161,32 @@ export class GetMediaStreamUseCase {
         },
         contentType: targetMimeType,
         medio,
+        objectKey: targetObjectKey,
+        sizeBytes: targetTotalBytes,
         etag,
         notModified: true,
+        lastModified: defaultLastModified,
+        isImmutableCache,
+      };
+    }
+
+    if (input.skipStreamOpen) {
+      return {
+        streamResult: {
+          stream: Readable.from([]),
+          totalBytes: targetTotalBytes,
+          start: 0,
+          end: targetTotalBytes > 0 ? targetTotalBytes - 1 : 0,
+          contentLength: targetTotalBytes,
+          isPartial: false,
+          lastModified: defaultLastModified,
+        },
+        contentType: targetMimeType,
+        medio,
+        objectKey: targetObjectKey,
+        sizeBytes: targetTotalBytes,
+        ...(etag ? { etag } : {}),
+        notModified: false,
         lastModified: defaultLastModified,
         isImmutableCache,
       };
@@ -188,6 +215,8 @@ export class GetMediaStreamUseCase {
       streamResult,
       contentType: targetMimeType,
       medio,
+      objectKey: targetObjectKey,
+      sizeBytes: streamResult.totalBytes,
       ...(etag ? { etag } : {}),
       notModified: false,
       lastModified,

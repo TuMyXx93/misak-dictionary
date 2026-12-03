@@ -228,10 +228,10 @@ Escenario: Validación smoke test E2E en entorno staging publicado
 | R-002 | `apps/backend-service/src/shared/config/env.ts`, `apps/backend-service/src/shared/config/prisma.ts`, `apps/backend-service/src/app.ts`, `apps/backend-service/src/server.ts`, `apps/backend-service/.env.example` | `env.test.ts`, `app.test.ts` |
 | R-003 | `apps/backend-service/src/shared/config/env.ts`, `apps/backend-service/src/presentation/controllers/AuthController.ts`, `apps/backend-service/src/application/use-cases/auth/RootBootstrapService.ts` | `env.test.ts`, `AuthController.test.ts`, `RootBootstrapService.test.ts` |
 | R-004 | `data/lexicon/v1/lexico.yaml` (`C4.S6.E021`), `apps/backend-service/prisma/migrations/0018_users_profile_and_lockout/migration.sql`, `apps/backend-service/src/integration/editorialGovernance.integration.test.ts`, `apps/backend-service/src/shared/http/rateLimitPolicy.integration.test.ts` | `authMiddleware.test.ts`, `HeroSlideRepository.test.ts`, `RootBootstrapService.test.ts`, `adminHomeRoutes.test.ts`, `adminRoutes.test.ts`, `AdminPortadaPage.test.tsx`, 5 suites `test:integration` + `/docs-gate` |
-| R-005 | | |
-| R-006 | | |
-| R-007 | | |
-| R-008 | | |
+| R-005 | `apps/backend-service/src/shared/storage/{storage.service.ts,s3-storage.service.ts,storage.factory.ts}`, `env.ts`, `.env.example` | `s3-storage.service.test.ts`, `storage.factory.test.ts`, `env.test.ts` |
+| R-006 | `apps/backend-service/src/{application/use-cases/media/GetMediaStreamUseCase.ts,presentation/helpers/sendMediaStream.ts,presentation/routes/mediaRoutes.ts,api/admin/routes/adminMediaRoutes.ts,app.ts}` | `GetMediaStreamUseCase.test.ts`, `mediaRoutes.test.ts`, `adminMediaRoutes.test.ts` |
+| R-007 | `apps/web-client/{src/pages/admin/RevisionPage.tsx,vite.config.ts}`, `mediaRoutes.ts`, `adminMediaRoutes.ts`, `app.ts` | `serviceWorkerConfig.test.ts`, `streamCredentialsInvariant.test.ts`, `mediaRoutes.test.ts`, `adminMediaRoutes.test.ts` |
+| R-008 | `apps/backend-service/{src/application/use-cases/admin/PapeleraUseCase.ts,scripts/media-backfill-variants.ts}` | `PapeleraUseCase.test.ts` |
 | R-009 | | |
 | R-010 | | |
 | R-011 | | |

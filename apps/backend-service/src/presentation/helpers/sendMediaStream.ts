@@ -17,6 +17,53 @@ export interface SendMediaStreamOptions {
   lastModified?: Date | undefined;
 }
 
+export interface SendMediaRedirectOptions {
+  cacheControl: string;
+  etag?: string | undefined;
+  lastModified?: Date | undefined;
+}
+
+/**
+ * Calcula el `max-age` público para respuestas `302` hacia URL prefirmada,
+ * acotado a `<= 240 s` y `<= ttlSeconds - 60` para reutilizar caché sin expirar antes.
+ */
+export function computePublicRedirectMaxAge(ttlSeconds: number): number {
+  return Math.max(0, Math.min(240, Math.trunc(ttlSeconds) - 60));
+}
+
+/**
+ * Genera el valor de cabecera `Content-Disposition` seguro para descargas forzadas (`?download=1`).
+ */
+export function buildContentDispositionAttachment(
+  medio: Pick<MedioCultural, 'uuid' | 'originalName'>,
+): string {
+  const safeFilename = (medio.originalName || `${medio.uuid}.bin`).replace(/["\r\n]/g, '_');
+  return `attachment; filename="${safeFilename}"`;
+}
+
+/**
+ * Responde una redirección temporal `302 Found` hacia almacenamiento de objetos firmado (Cloudflare R2).
+ */
+export function sendMediaRedirectResponse(
+  reply: FastifyReply,
+  location: string,
+  options: SendMediaRedirectOptions,
+): FastifyReply {
+  reply.header('X-Content-Type-Options', 'nosniff');
+  reply.header('Cross-Origin-Resource-Policy', 'cross-origin');
+  reply.header('Vary', 'Accept');
+  reply.header('Cache-Control', options.cacheControl);
+
+  if (options.etag) {
+    reply.header('ETag', options.etag);
+  }
+  if (options.lastModified) {
+    reply.header('Last-Modified', options.lastModified.toUTCString());
+  }
+
+  return reply.code(302).header('Location', location).send();
+}
+
 export function sendMediaStreamResponse(
   reply: FastifyReply,
   streamResult: StreamFileResult,
@@ -35,7 +82,7 @@ export function sendMediaStreamResponse(
     reply.header('ETag', etag);
   }
 
-  const lastModified = options?.lastModified ?? streamResult.lastModified;
+  const lastModified = options?.lastModified ?? streamResult?.lastModified;
   if (lastModified) {
     reply.header('Last-Modified', lastModified.toUTCString());
   }
@@ -66,8 +113,7 @@ export function sendMediaStreamResponse(
   reply.header('Content-Type', resolvedContentType);
 
   if (isDownload) {
-    const safeFilename = (medio.originalName || `${medio.uuid}.bin`).replace(/["\r\n]/g, '_');
-    reply.header('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    reply.header('Content-Disposition', buildContentDispositionAttachment(medio));
   }
 
   if (streamResult.isPartial) {

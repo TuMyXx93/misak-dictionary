@@ -81,6 +81,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,webp,svg,woff,woff2}'],
         globIgnores: ['**/admin*.js', '**/assets/admin*.js', '**/stats.html'],
         runtimeCaching: [
@@ -112,38 +113,9 @@ export default defineConfig({
               },
             },
           },
-          {
-            // Medios culturales públicos: streaming de pronunciación e ilustraciones ratificadas (Spec 007 + Spec 017 R-002)
-            urlPattern: /\/api\/media\/[a-f0-9-]+\/stream/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'misak-cultural-media-v2',
-              expiration: {
-                maxEntries: 150, // 100 audios + 50 imágenes
-                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 días
-              },
-              cacheableResponse: {
-                // Solo cachear respuestas completas 200 (evita corromper CacheFirst con 206 parciales o 0 opacos)
-                statuses: [200],
-              },
-              plugins: [
-                {
-                  cacheWillUpdate: async ({ response }) => {
-                    if (!response || response.status !== 200) {
-                      return null;
-                    }
-                    const cacheControl = (
-                      response.headers.get('cache-control') || ''
-                    ).toLowerCase();
-                    if (cacheControl.includes('no-store') || cacheControl.includes('private')) {
-                      return null;
-                    }
-                    return response;
-                  },
-                },
-              ],
-            },
-          },
+          // /api/media/*/stream y /api/admin/medios/*/stream se excluyen explícitamente
+          // de Workbox runtimeCaching (Spec 018 R-007) para evitar bloqueos connect-src al
+          // seguir redirecciones 302 hacia R2 e interferencias Range 206 en Safari.
         ],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],

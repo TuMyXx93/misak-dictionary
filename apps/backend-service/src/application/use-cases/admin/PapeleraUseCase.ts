@@ -10,6 +10,7 @@ import { AuditService } from '../../../shared/audit/AuditService.js';
 import { prisma } from '../../../shared/config/prisma.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { createStorageService } from '../../../shared/storage/storage.factory.js';
+import type { IStorageService } from '../../../shared/storage/storage.service.js';
 
 export const NIVELES_PAPELERA = ['campo', 'subcampo', 'microcampo', 'sentido', 'medio'] as const;
 export type NivelPapelera = (typeof NIVELES_PAPELERA)[number];
@@ -31,7 +32,26 @@ export interface ActorAuditoria {
 }
 
 const auditService = new AuditService();
-const storageService = createStorageService();
+const DEFAULT_STORAGE_DELETE_RETRY_DELAY_MS = 250;
+
+export interface PapeleraUseCaseOptions {
+  storageService?: IStorageService | undefined;
+  retryDelayMs?: number | undefined;
+}
+
+function isPapeleraOptions(value: unknown): value is PapeleraUseCaseOptions {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    ('storageService' in value || 'retryDelayMs' in value)
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
 
 export interface ListPapeleraOptions {
   soloMedios?: boolean;
@@ -61,6 +81,95 @@ function buildMediaCascadeWhere(nivel: Exclude<NivelPapelera, 'medio'>, id: bigi
 }
 
 export class PapeleraUseCase {
+  private readonly injectedStorageService?: IStorageService | undefined;
+  private readonly retryDelayMs: number;
+  private lazyStorageService?: IStorageService | undefined;
+
+  constructor(
+    dbOrOptions?: typeof prisma | PapeleraUseCaseOptions,
+    maybeOptions?: PapeleraUseCaseOptions,
+  ) {
+    const resolvedOptions = isPapeleraOptions(dbOrOptions) ? dbOrOptions : maybeOptions;
+    this.injectedStorageService = resolvedOptions?.storageService;
+    this.retryDelayMs = resolvedOptions?.retryDelayMs ?? DEFAULT_STORAGE_DELETE_RETRY_DELAY_MS;
+  }
+
+  private getStorageService(): IStorageService {
+    if (this.injectedStorageService) {
+      return this.injectedStorageService;
+    }
+    this.lazyStorageService ??= createStorageService();
+    return this.lazyStorageService;
+  }
+
+  private async deleteStorageObjectsWithRetry(
+    nivel: NivelPapelera,
+    id: bigint,
+    objectKeys: string[],
+  ): Promise<void> {
+    const storage = this.getStorageService();
+    let pendingKeys = objectKeys;
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0 && this.retryDelayMs > 0) {
+        await sleep(this.retryDelayMs);
+      }
+      try {
+        const result = await storage.deleteObjects(pendingKeys);
+        if (result.failed.length === 0) {
+          return;
+        }
+        if (attempt === 0) {
+          pendingKeys = result.failed
+            .map((item) => item.objectKey)
+            .filter((k) => k.trim().length > 0);
+          if (pendingKeys.length === 0) {
+            for (const failedItem of result.failed) {
+              console.error(
+                JSON.stringify({
+                  event: 'PAPELERA_PURGE_STORAGE_DELETE_FAILED',
+                  nivel,
+                  id: id.toString(),
+                  objectKey: failedItem.objectKey,
+                  error: failedItem.reason,
+                }),
+              );
+            }
+            return;
+          }
+          continue;
+        }
+
+        for (const failedItem of result.failed) {
+          console.error(
+            JSON.stringify({
+              event: 'PAPELERA_PURGE_STORAGE_DELETE_FAILED',
+              nivel,
+              id: id.toString(),
+              objectKey: failedItem.objectKey,
+              error: failedItem.reason,
+            }),
+          );
+        }
+        return;
+      } catch (storageErr: unknown) {
+        lastError = storageErr;
+      }
+    }
+
+    if (lastError !== undefined) {
+      console.error(
+        JSON.stringify({
+          event: 'PAPELERA_PURGE_STORAGE_DELETE_FAILED',
+          nivel,
+          id: id.toString(),
+          error: lastError instanceof Error ? lastError.message : String(lastError),
+        }),
+      );
+    }
+  }
+
   async listar(options?: ListPapeleraOptions): Promise<ElementoPapelera[]> {
     const soloMedios = Boolean(options?.soloMedios);
     const [campos, subcampos, microcampos, sentidos, medios] = await Promise.all([
@@ -352,29 +461,7 @@ export class PapeleraUseCase {
     });
 
     if (archivosAPurgar.length > 0) {
-      try {
-        const result = await storageService.deleteObjects(archivosAPurgar);
-        for (const failedItem of result.failed) {
-          console.error(
-            JSON.stringify({
-              event: 'PAPELERA_PURGE_STORAGE_DELETE_FAILED',
-              nivel,
-              id: id.toString(),
-              objectKey: failedItem.objectKey,
-              error: failedItem.reason,
-            }),
-          );
-        }
-      } catch (storageErr: unknown) {
-        console.error(
-          JSON.stringify({
-            event: 'PAPELERA_PURGE_STORAGE_DELETE_FAILED',
-            nivel,
-            id: id.toString(),
-            error: storageErr instanceof Error ? storageErr.message : String(storageErr),
-          }),
-        );
-      }
+      await this.deleteStorageObjectsWithRetry(nivel, id, archivosAPurgar);
     }
   }
 
