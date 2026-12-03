@@ -10,17 +10,17 @@ export const BRAND_ASSETS = {
   BANDERA_PNG: '/brand/bandera-misak.png',
   ESCUDO_WEBP: '/brand/escudo-misak.webp',
   ESCUDO_PNG: '/brand/escudo-misak.png',
+  EQUIPO_LINGUISTICO_SVG: '/brand/equipo-linguistico-misak.svg',
 } as const;
 
 // Imágenes
 export const IMAGES = {
-  HERO: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBSdhbfCazOBXFzZm4PsqrwqTzb4rEonWiFtWYx6Afm4cnFGmiM0s9bp3EWGJcWj4jgVYGGexcZ-Hif8XiYmzI8tIAtG0RPsYYrqkcxCKC4ZeEzx8gVl3kbbE2phAz5jEAiX9XbJ8qov7UHyQOZzp1zqgJ0k_35AzULyoWpNoY2Xq-J-GFhgGOUedy4LvxdNGHzq_RXuWXi_wiCrL8nHSVYOA-hlcJ4XavdC0rVb6VnI-x25cZbq-9iSpXuYAhEOmMXOdeabG61Hfo',
   GALLERY: {
     BANDERA_MISAK: BRAND_ASSETS.BANDERA_WEBP,
     BANDERA_MISAK_FALLBACK: BRAND_ASSETS.BANDERA_PNG,
     ESCUDO_MISAK: BRAND_ASSETS.ESCUDO_WEBP,
     ESCUDO_MISAK_FALLBACK: BRAND_ASSETS.ESCUDO_PNG,
-    LINGUISTIC_TEAM_TEMP: 'https://api.iconify.design/mdi/book-open-variant.svg?color=%23E52D6D',
+    LINGUISTIC_TEAM_TEMP: BRAND_ASSETS.EQUIPO_LINGUISTICO_SVG,
   },
 } as const;
 

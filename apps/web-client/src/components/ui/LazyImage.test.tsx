@@ -148,4 +148,23 @@ describe('LazyImage', () => {
     expect(img).toHaveAttribute('width', '640');
     expect(img).toHaveAttribute('height', '640');
   });
+
+  it('soporta priority=true para imagen LCP sin skeleton, con fetchpriority="high" y sin loading="lazy" (R-008)', () => {
+    const { container } = render(
+      <LazyImage
+        priority
+        src="hero-lcp.webp"
+        alt="Territorio prioritario"
+        width={1920}
+        height={1080}
+        loading="lazy"
+      />,
+    );
+
+    const img = screen.getByAltText('Territorio prioritario');
+    expect(img).toHaveAttribute('src', 'hero-lcp.webp');
+    expect(img).toHaveAttribute('fetchpriority', 'high');
+    expect(img).not.toHaveAttribute('loading', 'lazy');
+    expect(container.querySelector('.animate-pulse')).toBeNull();
+  });
 });

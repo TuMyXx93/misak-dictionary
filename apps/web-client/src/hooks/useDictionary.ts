@@ -4,23 +4,37 @@
  * Capa react-query sobre el cliente de API. Los tests mockean el cliente.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { SearchResponse, SemanticFieldContent } from '@/services/dictionaryApi';
 import {
+  fetchHomeHero,
   fetchHomeSlots,
   fetchSearch,
   fetchSemanticFieldBySlug,
   fetchSemanticFields,
+  fetchSemanticFieldsSummary,
   toSemanticField,
 } from '@/services/dictionaryApi';
 
 const dictionaryKeys = {
   all: ['dictionary'] as const,
   fields: () => [...dictionaryKeys.all, 'fields'] as const,
+  fieldsSummary: () => [...dictionaryKeys.fields(), 'summary'] as const,
   field: (slug: string) => [...dictionaryKeys.fields(), slug] as const,
   homeSlots: () => [...dictionaryKeys.all, 'home-slots'] as const,
+  homeHero: () => [...dictionaryKeys.all, 'home-hero'] as const,
   search: (q: string) => [...dictionaryKeys.all, 'search', q] as const,
 };
+
+/** Spec 017 R-010: Configuración y slides ratificados/vigentes del Hero */
+export function useHomeHero() {
+  return useQuery({
+    queryKey: dictionaryKeys.homeHero(),
+    queryFn: ({ signal }) => fetchHomeHero(signal),
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
 
 /** Spec 004 R-013: Slots persistidos del Home */
 export function useHomeSlots() {
@@ -39,6 +53,14 @@ export function useSemanticFields() {
   });
 }
 
+/** Spec 017 (T-026): Vista ligera (?view=summary) para /campos sin léxico completo */
+export function useSemanticFieldsSummary() {
+  return useQuery({
+    queryKey: dictionaryKeys.fieldsSummary(),
+    queryFn: ({ signal }) => fetchSemanticFieldsSummary(signal),
+  });
+}
+
 /** Un campo por slug con jerarquía completa (null si no existe → estado no-encontrado) */
 export function useSemanticField(slug: string | undefined) {
   return useQuery({
@@ -51,10 +73,12 @@ export function useSemanticField(slug: string | undefined) {
 
 /** Búsqueda de términos (habilitada desde 1 carácter para soportar monografemas Namtrik como "ú") */
 export function useSearchTerms(query: string) {
+  const normalizedQuery = query.trim();
   return useQuery<SearchResponse>({
-    queryKey: dictionaryKeys.search(query),
-    queryFn: ({ signal }) => fetchSearch(query, signal),
-    enabled: query.trim().length >= 1,
+    queryKey: dictionaryKeys.search(normalizedQuery),
+    queryFn: ({ signal }) => fetchSearch(normalizedQuery, signal),
+    enabled: normalizedQuery.length >= 1,
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -63,7 +63,10 @@ describe('requirePermission', () => {
     const response = await app.inject({ method: 'GET', url: '/diccionario' });
 
     expect(response.statusCode).toBe(403);
-    expect(JSON.parse(response.body).error).toBe('Forbidden');
+    const body = JSON.parse(response.body);
+    expect(body.error).toBe('Forbidden');
+    expect(body.message).toBe('No cuentas con autorización para realizar esta acción.');
+    expect(body.message).not.toContain(':');
   });
 
   it('permite el acceso cuando la base reporta el permiso', async () => {
@@ -143,7 +146,10 @@ describe('requireAnyPermission', () => {
     const response = await app.inject({ method: 'GET', url: '/cola-revision' });
 
     expect(response.statusCode).toBe(403);
-    expect(JSON.parse(response.body).error).toBe('Forbidden');
+    const body = JSON.parse(response.body);
+    expect(body.error).toBe('Forbidden');
+    expect(body.message).toBe('No cuentas con autorización para realizar esta acción.');
+    expect(body.message).not.toContain(':');
   });
 
   it('permite el acceso cuando el usuario tiene al menos uno de los permisos', async () => {

@@ -58,10 +58,10 @@ export function AjustesPage() {
   if (!canManageSettings) {
     return (
       <div role="alert" className={cn('p-6 rounded-2xl border', errorAlertClasses)}>
-        <h2 className="text-lg font-bold mb-1">Acceso Denegado</h2>
+        <h2 className="text-lg font-bold mb-1">Acceso restringido</h2>
         <p className="text-sm">
-          Esta sección de ajustes globales requiere el permiso{' '}
-          <span className="font-mono font-semibold">settings:manage</span> (Spec 013 R-008).
+          Los ajustes globales de la plataforma están reservados para el perfil de Administrador. Si
+          requieres modificar una preferencia general, comunícate con un Administrador.
         </p>
       </div>
     );
@@ -97,7 +97,7 @@ export function AjustesPage() {
       setPublicOnlyRatified(nextVal);
       setFeedback({
         type: 'success',
-        text: `Bandera PUBLIC_ONLY_RATIFIED actualizada a ${nextVal ? 'Activada' : 'Desactivada'}.`,
+        text: `Política de visibilidad pública actualizada a ${nextVal ? 'Activada' : 'Desactivada'}.`,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al guardar configuración.';

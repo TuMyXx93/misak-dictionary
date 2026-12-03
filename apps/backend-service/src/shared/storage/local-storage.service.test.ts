@@ -1,215 +1,173 @@
-import { promises as fs } from 'node:fs';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AppError, RangeNotSatisfiableError } from '../errors/AppError.js';
-import { LocalStorageService } from './local-storage.service.js';
+import { RangeNotSatisfiableError } from '../errors/AppError.js';
+import { LocalStorageAdapter } from './local-storage.service.js';
+import { normalizeObjectKey } from './storage.service.js';
 
-describe('LocalStorageService', () => {
-  const testBaseDir = path.join('/tmp', `misak-media-test-${Date.now()}`);
-  let storageService: LocalStorageService;
+describe('LocalStorageAdapter', () => {
+  let storageAdapter: LocalStorageAdapter;
+  let testBaseDir: string;
 
-  beforeEach(() => {
-    storageService = new LocalStorageService(testBaseDir);
+  beforeEach(async () => {
+    testBaseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'misak-storage-test-'));
+    storageAdapter = new LocalStorageAdapter(testBaseDir);
   });
 
   afterEach(async () => {
-    try {
-      await fs.rm(testBaseDir, { recursive: true, force: true });
-    } catch {
-      // Ignorar si no existe
-    }
+    await fs.rm(testBaseDir, { recursive: true, force: true });
   });
 
-  it('guarda un archivo de audio en el subdirectorio audios y calcula SHA-256', async () => {
-    const buffer = Buffer.from('AUDIO_TEST_PAYLOAD');
-    const result = await storageService.save({
+  it('normaliza objectKey POSIX y bloquea path traversal', () => {
+    expect(normalizeObjectKey('/media/imagen/2026/12/uuid/original.jpg')).toBe(
+      'media/imagen/2026/12/uuid/original.jpg',
+    );
+    expect(() => normalizeObjectKey('../secret.txt')).toThrow(/inválido/i);
+    expect(() => normalizeObjectKey('media/../../etc/passwd')).toThrow(/inválido/i);
+    expect(() => normalizeObjectKey('/')).toThrow(/vacío/i);
+  });
+
+  it('almacena un objeto con clave POSIX, calcula SHA-256 y no expone absolutePath', async () => {
+    const buffer = Buffer.from('AUDIO_BUFFER_DATA');
+    const result = await storageAdapter.putObject({
+      objectKey: 'media/audio/2026/12/uuid-1/original.mp3',
       buffer,
-      filename: 'sample-uuid.mp3',
-      mimetype: 'audio/mpeg',
+      mimeType: 'audio/mpeg',
     });
 
-    expect(result.relativePath).toBe(path.join('audios', 'sample-uuid.mp3'));
+    expect(result.objectKey).toBe('media/audio/2026/12/uuid-1/original.mp3');
     expect(result.sizeBytes).toBe(buffer.length);
-    expect(result.hashSha256).toBeDefined();
-    expect(result.hashSha256.length).toBe(64);
+    expect(result.hashSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.mimeType).toBe('audio/mpeg');
+    expect('absolutePath' in result).toBe(false);
 
-    const exists = await storageService.exists(result.relativePath);
-    expect(exists).toBe(true);
+    const head = await storageAdapter.headObject('media/audio/2026/12/uuid-1/original.mp3');
+    expect(head).not.toBeNull();
+    expect(head?.sizeBytes).toBe(buffer.length);
+    expect(head?.etag).toBeTruthy();
+    expect(head?.lastModified).toBeInstanceOf(Date);
   });
 
-  it('guarda un archivo de imagen en el subdirectorio imagenes', async () => {
-    const buffer = Buffer.from('IMAGE_TEST_PAYLOAD');
-    const result = await storageService.save({
-      buffer,
-      filename: 'sample-uuid.webp',
-      mimetype: 'image/webp',
+  it('devuelve null en headObject cuando el archivo no existe', async () => {
+    const head = await storageAdapter.headObject('media/imagen/2026/12/no-existe/thumb_320.webp');
+    expect(head).toBeNull();
+  });
+
+  it('obtiene un stream completo y lastModified de un objeto existente', async () => {
+    const content = Buffer.from('stream-content-hello-world');
+    await storageAdapter.putObject({
+      objectKey: 'media/video/2026/12/vid-1/original.mp4',
+      buffer: content,
+      mimeType: 'video/mp4',
     });
 
-    expect(result.relativePath).toBe(path.join('imagenes', 'sample-uuid.webp'));
-    const exists = await storageService.exists(result.relativePath);
-    expect(exists).toBe(true);
-  });
-
-  it('guarda un archivo de video en el subdirectorio videos cuando mimetype comienza por video/', async () => {
-    const buffer = Buffer.from('VIDEO_TEST_PAYLOAD');
-    const result = await storageService.save({
-      buffer,
-      filename: 'sample-uuid.mp4',
-      mimetype: 'video/mp4',
-    });
-
-    expect(result.relativePath).toBe(path.join('videos', 'sample-uuid.mp4'));
-    const exists = await storageService.exists(result.relativePath);
-    expect(exists).toBe(true);
-  });
-
-  it('bloquea intentos de Path Traversal', () => {
-    expect(() => {
-      storageService.getAbsolutePath('../../../../etc/passwd');
-    }).toThrow('Path Traversal detectado');
-  });
-
-  it('obtiene un stream completo de un archivo existente', async () => {
-    const buffer = Buffer.from('CONTENIDO_COMPLETO_PARA_STREAM');
-    const saved = await storageService.save({
-      buffer,
-      filename: 'stream-test.mp3',
-      mimetype: 'audio/mpeg',
-    });
-
-    const streamResult = await storageService.getStream(saved.relativePath, 'audio/mpeg');
+    const streamResult = await storageAdapter.getObjectStream(
+      'media/video/2026/12/vid-1/original.mp4',
+    );
     expect(streamResult.isPartial).toBe(false);
-    expect(streamResult.totalSize).toBe(buffer.length);
-    expect(streamResult.start).toBe(0);
-    expect(streamResult.end).toBe(buffer.length - 1);
-
-    // Leer el stream y comprobar contenido
-    const chunks: Buffer[] = [];
-    for await (const chunk of streamResult.stream) {
-      chunks.push(chunk as Buffer);
-    }
-    const readBuffer = Buffer.concat(chunks);
-    expect(readBuffer.toString('utf8')).toBe('CONTENIDO_COMPLETO_PARA_STREAM');
-  });
-
-  it('obtiene un stream parcial (HTTP Range 206) con los bytes solicitados', async () => {
-    const buffer = Buffer.from('0123456789ABCDEF'); // 16 bytes
-    const saved = await storageService.save({
-      buffer,
-      filename: 'range-test.mp3',
-      mimetype: 'audio/mpeg',
-    });
-
-    const streamResult = await storageService.getStream(saved.relativePath, 'audio/mpeg', {
-      start: 4,
-      end: 9,
-    });
-
-    expect(streamResult.isPartial).toBe(true);
-    expect(streamResult.totalSize).toBe(16);
-    expect(streamResult.start).toBe(4);
-    expect(streamResult.end).toBe(9);
+    expect(streamResult.totalBytes).toBe(content.length);
+    expect(streamResult.contentLength).toBe(content.length);
+    expect(streamResult.lastModified).toBeInstanceOf(Date);
 
     const chunks: Buffer[] = [];
     for await (const chunk of streamResult.stream) {
-      chunks.push(chunk as Buffer);
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     }
-    const readBuffer = Buffer.concat(chunks);
-    expect(readBuffer.toString('utf8')).toBe('456789'); // Bytes del 4 al 9
+    expect(Buffer.concat(chunks).toString()).toBe('stream-content-hello-world');
   });
 
-  it('elimina un archivo correctamente', async () => {
-    const buffer = Buffer.from('BORRAME');
-    const saved = await storageService.save({
-      buffer,
-      filename: 'delete-me.mp3',
-      mimetype: 'audio/mpeg',
+  it('obtiene stream parcial (HTTP Range 206) y rangos sufijo RFC 9110', async () => {
+    const content = Buffer.from('0123456789ABCDEF');
+    const key = 'media/audio/2026/12/aud-range/original.mp3';
+    await storageAdapter.putObject({
+      objectKey: key,
+      buffer: content,
+      mimeType: 'audio/mpeg',
     });
 
-    expect(await storageService.exists(saved.relativePath)).toBe(true);
-    await storageService.delete(saved.relativePath);
-    expect(await storageService.exists(saved.relativePath)).toBe(false);
-  });
+    const partial = await storageAdapter.getObjectStream(key, { start: 2, end: 5 });
+    expect(partial.isPartial).toBe(true);
+    expect(partial.start).toBe(2);
+    expect(partial.end).toBe(5);
+    expect(partial.totalBytes).toBe(16);
+    expect(partial.contentLength).toBe(4);
 
-  it('resuelve rangos sufijo RFC 9110 (bytes=-N) correctamente desde el final del archivo', async () => {
-    const buffer = Buffer.from('0123456789ABCDEF'); // 16 bytes
-    const saved = await storageService.save({
-      buffer,
-      filename: 'suffix-test.mp3',
-      mimetype: 'audio/mpeg',
-    });
-
-    const streamResult = await storageService.getStream(saved.relativePath, 'audio/mpeg', {
-      suffixLength: 6,
-    });
-
-    expect(streamResult.isPartial).toBe(true);
-    expect(streamResult.totalSize).toBe(16);
-    expect(streamResult.start).toBe(10);
-    expect(streamResult.end).toBe(15);
-
-    const chunks: Buffer[] = [];
-    for await (const chunk of streamResult.stream) {
-      chunks.push(chunk as Buffer);
+    const pChunks: Buffer[] = [];
+    for await (const chunk of partial.stream) {
+      pChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     }
-    expect(Buffer.concat(chunks).toString('utf8')).toBe('ABCDEF');
-  });
+    expect(Buffer.concat(pChunks).toString()).toBe('2345');
 
-  it('recorta rango sufijo si suffixLength excede totalSize', async () => {
-    const buffer = Buffer.from('0123456789ABCDEF'); // 16 bytes
-    const saved = await storageService.save({
-      buffer,
-      filename: 'suffix-overflow.mp3',
-      mimetype: 'audio/mpeg',
-    });
-
-    const streamResult = await storageService.getStream(saved.relativePath, 'audio/mpeg', {
-      suffixLength: 100,
-    });
-
-    expect(streamResult.start).toBe(0);
-    expect(streamResult.end).toBe(15);
-  });
-
-  it('lanza RangeNotSatisfiableError (HTTP 416) con totalSize cuando el rango es inválido o está fuera de límites', async () => {
-    const buffer = Buffer.from('0123456789ABCDEF'); // 16 bytes
-    const saved = await storageService.save({
-      buffer,
-      filename: 'range-oob.mp3',
-      mimetype: 'audio/mpeg',
-    });
-
-    let caughtError: unknown;
-    try {
-      await storageService.getStream(saved.relativePath, 'audio/mpeg', { start: 32, end: 64 });
-    } catch (err) {
-      caughtError = err;
+    const suffix = await storageAdapter.getObjectStream(key, { suffixLength: 4 });
+    expect(suffix.isPartial).toBe(true);
+    expect(suffix.start).toBe(12);
+    expect(suffix.end).toBe(15);
+    const sChunks: Buffer[] = [];
+    for await (const chunk of suffix.stream) {
+      sChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     }
+    expect(Buffer.concat(sChunks).toString()).toBe('CDEF');
 
-    expect(caughtError).toBeInstanceOf(RangeNotSatisfiableError);
-    expect(caughtError).toBeInstanceOf(AppError);
-    expect((caughtError as RangeNotSatisfiableError).statusCode).toBe(416);
-    expect((caughtError as RangeNotSatisfiableError).totalSize).toBe(16);
+    const overflowSuffix = await storageAdapter.getObjectStream(key, { suffixLength: 500 });
+    expect(overflowSuffix.start).toBe(0);
+    expect(overflowSuffix.end).toBe(15);
+    overflowSuffix.stream.destroy();
   });
 
-  it('soporta headOnly sin leer el cuerpo del archivo y preservando totalSize', async () => {
-    const buffer = Buffer.from('0123456789ABCDEF');
-    const saved = await storageService.save({
-      buffer,
-      filename: 'head-only.mp3',
-      mimetype: 'audio/mpeg',
+  it('lanza RangeNotSatisfiableError (416) cuando el rango excede totalBytes o es inválido', async () => {
+    const key = 'media/audio/2026/12/aud-416/original.mp3';
+    await storageAdapter.putObject({
+      objectKey: key,
+      buffer: Buffer.from('ABCDE'),
+      mimeType: 'audio/mpeg',
     });
 
-    const streamResult = await storageService.getStream(saved.relativePath, 'audio/mpeg', {
-      headOnly: true,
+    await expect(storageAdapter.getObjectStream(key, { start: 20, end: 30 })).rejects.toMatchObject(
+      {
+        name: 'RangeNotSatisfiableError',
+        statusCode: 416,
+        totalSize: 5,
+      },
+    );
+    await expect(
+      storageAdapter.getObjectStream(key, { invalidRange: true }),
+    ).rejects.toBeInstanceOf(RangeNotSatisfiableError);
+  });
+
+  it('soporta headOnly sin leer cuerpo y eliminacion batch idempotente con deleteObjects', async () => {
+    const k1 = 'media/imagen/2026/12/img-1/original.jpg';
+    const k2 = 'media/imagen/2026/12/img-1/thumb_320.webp';
+    await storageAdapter.putObject({
+      objectKey: k1,
+      buffer: Buffer.from('RAW1'),
+      mimeType: 'image/jpeg',
+    });
+    await storageAdapter.putObject({
+      objectKey: k2,
+      buffer: Buffer.from('WEBP1'),
+      mimeType: 'image/webp',
     });
 
-    expect(streamResult.totalSize).toBe(16);
-    expect(streamResult.isPartial).toBe(false);
-    const chunks: Buffer[] = [];
-    for await (const chunk of streamResult.stream) {
-      chunks.push(chunk as Buffer);
+    const headStream = await storageAdapter.getObjectStream(k1, { headOnly: true });
+    expect(headStream.totalBytes).toBe(4);
+    const hChunks: Buffer[] = [];
+    for await (const c of headStream.stream) {
+      hChunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
     }
-    expect(Buffer.concat(chunks)).toHaveLength(0);
+    expect(hChunks).toHaveLength(0);
+
+    const res = await storageAdapter.deleteObjects([
+      k1,
+      k2,
+      'media/imagen/2026/12/img-1/missing.webp',
+      '../bad',
+    ]);
+    expect(res.deleted).toEqual(
+      expect.arrayContaining([k1, k2, 'media/imagen/2026/12/img-1/missing.webp']),
+    );
+    expect(res.failed).toHaveLength(1);
+    expect(res.failed[0]?.objectKey).toBe('../bad');
+    expect(await storageAdapter.headObject(k1)).toBeNull();
   });
 });

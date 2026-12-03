@@ -15,6 +15,7 @@ const mockGetMediaStreamExecute = vi.fn();
 const mockObtenerArbol = vi.fn();
 const mockSearchSentidosExecute = vi.fn();
 const mockFindById = vi.fn();
+const mockFindByUuid = vi.fn();
 const mockUpdateMetadata = vi.fn();
 
 vi.mock('../../../application/use-cases/media/ListMediaUseCase.js', () => ({
@@ -62,17 +63,19 @@ vi.mock('../../../application/use-cases/admin/ListSentidosAdminUseCase.js', () =
 vi.mock('../../../infrastructure/repositories/MedioCulturalRepository.js', () => ({
   PrismaMedioCulturalRepository: class {
     findById = mockFindById;
+    findByUuid = mockFindByUuid;
     updateMetadata = mockUpdateMetadata;
   },
 }));
 
-vi.mock('../../../shared/storage/local-storage.service.js', () => ({
-  LocalStorageService: class {},
+vi.mock('../../../shared/storage/storage.factory.js', () => ({
+  createStorageService: () => ({}),
 }));
 
 vi.mock('../../../shared/audit/AuditService.js', () => ({
   AuditService: class {
     record = vi.fn();
+    recordInTx = vi.fn();
   },
 }));
 
@@ -92,8 +95,8 @@ vi.mock('../../../infrastructure/repositories/UserRepository.js', () => ({
   },
 }));
 
-vi.mock('../../../presentation/middleware/authMiddleware.js', () => ({
-  authMiddleware: async (req: { user?: unknown }) => {
+const { mockAuthHandler } = vi.hoisted(() => ({
+  mockAuthHandler: async (req: { user?: unknown }) => {
     req.user = {
       userId: BigInt(1),
       username: 'admin_test',
@@ -101,6 +104,11 @@ vi.mock('../../../presentation/middleware/authMiddleware.js', () => ({
       roles: ['media_admin'],
     };
   },
+}));
+
+vi.mock('../../../presentation/middleware/authMiddleware.js', () => ({
+  authMiddleware: mockAuthHandler,
+  authMiddlewareAllowMediaCookie: mockAuthHandler,
 }));
 
 describe('Admin Media Routes (adminMediaRoutes)', () => {
@@ -150,6 +158,24 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
       const json = response.json();
       expect(json.success).toBe(true);
       expect(json.data).toHaveLength(1);
+    });
+
+    it('reenvía el filtro origen=taxonomia a ListMediaUseCase (R-023)', async () => {
+      mockUserPermissions = [PERMISSIONS.MEDIOS_LEER];
+      mockListMediaExecute.mockResolvedValue({ items: [], total: 0 });
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/?tipo=imagen&origen=taxonomia',
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(mockListMediaExecute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tipo: 'imagen',
+          origen: 'taxonomia',
+        }),
+      );
     });
 
     it('deniega acceso con 403 Forbidden si el usuario carece de permiso media:read', async () => {
@@ -337,6 +363,63 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
           posterUuid: '11111111-2222-4333-8444-555555555555',
           metadata: { capitulos: 2 },
         }),
+        undefined,
+      );
+    });
+
+    it('reenvía version, altText y consentimiento en PATCH /:id/metadatos y version en POST /:id/ratificar', async () => {
+      mockUserPermissions = [PERMISSIONS.MEDIOS_ESCRIBIR, PERMISSIONS.TAXONOMIA_RATIFICAR];
+      mockFindById.mockResolvedValue({
+        id: BigInt(6),
+        uuid: 'uuid-6',
+        tipo: 'imagen',
+        estado: 'borrador',
+        version: 2,
+      });
+      mockUpdateMetadata.mockResolvedValue({
+        id: BigInt(6),
+        uuid: 'uuid-6',
+        tipo: 'imagen',
+        estado: 'borrador',
+        version: 3,
+        altText: 'Tejido ancestral',
+        consentimientoComunitario: true,
+        consentimientoVerificado: true,
+      });
+
+      const patchRes = await app.inject({
+        method: 'PATCH',
+        url: '/6/metadatos',
+        payload: {
+          version: 2,
+          altText: 'Tejido ancestral',
+          consentimientoComunitario: true,
+          consentimientoVerificado: true,
+        },
+      });
+      expect(patchRes.statusCode).toBe(200);
+      expect(mockUpdateMetadata).toHaveBeenCalledWith(
+        BigInt(6),
+        expect.objectContaining({
+          altText: 'Tejido ancestral',
+          consentimientoComunitario: true,
+          consentimientoVerificado: true,
+        }),
+        2,
+      );
+
+      mockRatifyMediaExecute.mockResolvedValue({ id: BigInt(6), estado: 'ratificado', version: 4 });
+      const ratifyRes = await app.inject({
+        method: 'POST',
+        url: '/6/ratificar',
+        payload: { version: 3 },
+      });
+      expect(ratifyRes.statusCode).toBe(200);
+      expect(mockRatifyMediaExecute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: BigInt(6),
+          expectedVersion: 3,
+        }),
       );
     });
 
@@ -484,17 +567,19 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
       mockGetMediaStreamExecute.mockResolvedValue({
         streamResult: {
           stream: Readable.from(['STREAM_BYTES']),
-          totalSize: 12,
+          totalBytes: 12,
           start: 0,
           end: 11,
+          contentLength: 12,
           isPartial: false,
-          contentType: 'audio/webm',
         },
+        contentType: 'audio/webm',
         medio: {
           id: BigInt(5),
           uuid: 'uuid-draft-5',
           originalName: 'grabacion.webm',
           estado: 'borrador',
+          mimetype: 'audio/webm',
         },
       });
 
@@ -502,14 +587,16 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
       expect(res.statusCode).toBe(200);
       expect(res.headers['content-disposition']).toBe('attachment; filename="grabacion.webm"');
       expect(res.headers['cache-control']).toBe('private, no-store');
-      expect(mockGetMediaStreamExecute).toHaveBeenCalledWith({
-        uuid: 'uuid-draft-5',
-        rangeHeader: undefined,
-        canReadDrafts: true,
-        preloadedMedio: expect.objectContaining({
+      expect(mockGetMediaStreamExecute).toHaveBeenCalledWith(
+        expect.objectContaining({
           uuid: 'uuid-draft-5',
+          rangeHeader: undefined,
+          canReadDrafts: true,
+          preloadedMedio: expect.objectContaining({
+            uuid: 'uuid-draft-5',
+          }),
         }),
-      });
+      );
     });
 
     it('propaga 409 SELF_RATIFICATION_FORBIDDEN al intentar autorratificar un medio', async () => {
@@ -560,6 +647,7 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
           ratificadoPorId: null,
           ratificadoAt: null,
         }),
+        undefined,
       );
     });
 
@@ -584,17 +672,19 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
       mockGetMediaStreamExecute.mockResolvedValueOnce({
         streamResult: {
           stream: Readable.from([]),
-          totalSize: 4096,
+          totalBytes: 4096,
           start: 0,
           end: 4095,
+          contentLength: 4096,
           isPartial: false,
-          contentType: 'audio/mpeg',
         },
+        contentType: 'audio/mpeg',
         medio: {
           id: BigInt(5),
           uuid: 'uuid-draft-5',
           originalName: 'grabacion.mp3',
           estado: 'borrador',
+          mimetype: 'audio/mpeg',
         },
       });
 
@@ -602,6 +692,45 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
       expect(resHead.statusCode).toBe(200);
       expect(resHead.headers['content-length']).toBe('4096');
       expect(resHead.body).toBe('');
+    });
+
+    it('fuerza Cache-Control: private, no-store en /uuid/:uuid/stream y /:id/stream?v=thumb_320 incluso para medios ratificados (Spec 017 R-002)', async () => {
+      mockUserPermissions = [PERMISSIONS.MEDIOS_LEER];
+      const medioRatificado = {
+        id: BigInt(12),
+        uuid: '11111111-2222-4333-8444-555555555555',
+        originalName: 'portada.webp',
+        estado: 'ratificado',
+        mimetype: 'image/webp',
+      };
+      mockFindByUuid.mockResolvedValue(medioRatificado);
+      mockGetMediaStreamExecute.mockResolvedValue({
+        streamResult: {
+          stream: Readable.from(['WEBP_DATA']),
+          totalBytes: 9,
+          start: 0,
+          end: 8,
+          contentLength: 9,
+          isPartial: false,
+        },
+        contentType: 'image/webp',
+        medio: medioRatificado,
+      });
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/uuid/11111111-2222-4333-8444-555555555555/stream?v=thumb_320',
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['cache-control']).toBe('private, no-store');
+      expect(res.headers['content-type']).toBe('image/webp');
+      expect(mockGetMediaStreamExecute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: 'thumb_320',
+          canReadDrafts: true,
+        }),
+      );
     });
   });
 });

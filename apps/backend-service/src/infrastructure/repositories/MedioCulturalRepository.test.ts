@@ -7,6 +7,7 @@ vi.mock('../../shared/config/prisma.js', () => ({
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       count: vi.fn(),
     },
   },
@@ -23,6 +24,7 @@ describe('PrismaMedioCulturalRepository', () => {
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       count: vi.fn(),
     },
   };
@@ -55,7 +57,13 @@ describe('PrismaMedioCulturalRepository', () => {
     descripcionEspanol: 'Pronunciación estándar del término mɵrɵk',
     descripcionNamtrik: 'Mɵrɵk wam',
     licenciaComunitaria: 'Propiedad Intelectual Colectiva del Pueblo Misak',
+    altText: null,
+    consentimientoComunitario: false,
+    consentimientoVerificado: false,
+    version: 1,
     subidoPorId: BigInt(5),
+    ultimoEditorId: null,
+    ultimoEditorAt: null,
     ratificadoPorId: null,
     ratificadoAt: null,
     createdAt: new Date('2026-10-17T00:00:00Z'),
@@ -165,7 +173,10 @@ describe('PrismaMedioCulturalRepository', () => {
     expect(mockDb.medioCultural.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: BigInt(10) },
-        data: { hablanteAutor: 'Mama Rosa' },
+        data: {
+          hablanteAutor: 'Mama Rosa',
+          version: { increment: 1 },
+        },
       }),
     );
   });
@@ -251,6 +262,7 @@ describe('PrismaMedioCulturalRepository', () => {
       data: {
         subcampoSemanticoId: BigInt(8),
         metadata: Prisma.JsonNull,
+        version: { increment: 1 },
       },
       include: expect.any(Object),
     });
@@ -302,5 +314,76 @@ describe('PrismaMedioCulturalRepository', () => {
         }),
       }),
     );
+  });
+
+  it('mapea usos de HeroSlide/TaxonomiaMedio, persiste variantes y lanza 409 VERSION_CONFLICT en updateMetadata OCC', async () => {
+    mockDb.medioCultural.create.mockResolvedValue({
+      ...mockMedio,
+      tipo: 'imagen',
+      heroSlides: [{ id: 1n }],
+      taxonomiaMedios: [{ rol: 'portada' }, { rol: 'galeria' }],
+      variantes: [
+        {
+          id: 21n,
+          medioId: 10n,
+          perfil: 'thumb_320',
+          formato: 'webp',
+          objectKey: 'media/imagen/2026/12/uuid/thumb_320.webp',
+          mimeType: 'image/webp',
+          anchoPx: 320,
+          altoPx: 240,
+          sizeBytes: 4200,
+          hashSha256: 'a'.repeat(64),
+          createdAt: new Date('2026-12-01T00:00:00Z'),
+        },
+      ],
+    });
+
+    const created = await repository.create({
+      uuid: mockMedio.uuid,
+      tipo: 'imagen',
+      proposito: 'fotografia_territorio',
+      filename: 'media/imagen/2026/12/uuid/original.jpg',
+      originalName: 'territorio.jpg',
+      mimetype: 'image/jpeg',
+      sizeBytes: 120000n,
+      hashSha256: mockMedio.hashSha256,
+      altText: 'Paisaje del resguardo',
+      consentimientoComunitario: true,
+      consentimientoVerificado: true,
+      variantes: [
+        {
+          perfil: 'thumb_320',
+          formato: 'webp',
+          objectKey: 'media/imagen/2026/12/uuid/thumb_320.webp',
+          mimeType: 'image/webp',
+          anchoPx: 320,
+          altoPx: 240,
+          sizeBytes: 4200,
+          hashSha256: 'a'.repeat(64),
+        },
+      ],
+    });
+
+    expect(created.usos).toEqual({
+      heroSlides: 1,
+      taxonomiaPortadas: 1,
+      taxonomiaGalerias: 1,
+    });
+    expect(created.variantes).toHaveLength(1);
+
+    mockDb.medioCultural.updateMany.mockResolvedValue({ count: 0 });
+    mockDb.medioCultural.findFirst.mockResolvedValue({ ...mockMedio, version: 3 });
+
+    await expect(
+      repository.updateMetadata(BigInt(10), { hablanteAutor: 'Otro' }, 1),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'VERSION_CONFLICT',
+      details: {
+        serverVersion: 3,
+        serverData: expect.objectContaining({ version: 3 }),
+      },
+    });
   });
 });

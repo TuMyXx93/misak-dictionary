@@ -53,7 +53,7 @@ function getCookieOptions() {
 }
 
 function getMediaCookieOptions(maxAgeSeconds: number) {
-  return buildCookieOptions('/api/media', maxAgeSeconds);
+  return buildCookieOptions('/api/admin/medios', maxAgeSeconds);
 }
 
 export class AuthController {
@@ -352,6 +352,7 @@ export class AuthController {
 
       if (isCookieMode) {
         reply.clearCookie(COOKIE_NAME, { path: '/auth' });
+        reply.clearCookie(MEDIA_COOKIE_NAME, { path: '/api/admin/medios' });
         reply.clearCookie(MEDIA_COOKIE_NAME, { path: '/api/media' });
       }
 

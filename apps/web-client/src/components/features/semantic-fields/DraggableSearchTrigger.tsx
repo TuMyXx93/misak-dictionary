@@ -265,7 +265,7 @@ const DraggableSearchTriggerContent = ({ pathname }: DraggableSearchTriggerConte
    * actualizando el ancla canónica en memoria y en localStorage de forma inmediata.
    */
   const commitUserPosition = useCallback(
-    (next: Position) => {
+    (next: Position, persist = true) => {
       const { width, height } = getViewportDimensions();
       stableViewportRef.current = { width, height };
       sharedPreModalViewport = { width, height };
@@ -273,7 +273,9 @@ const DraggableSearchTriggerContent = ({ pathname }: DraggableSearchTriggerConte
       anchorRef.current = nextAnchor;
       const resolved = { x: nextAnchor.x, y: nextAnchor.y };
       updateVisualPosition(resolved);
-      persistAnchorToStorage(nextAnchor);
+      if (persist) {
+        persistAnchorToStorage(nextAnchor);
+      }
     },
     [updateVisualPosition],
   );
@@ -411,7 +413,7 @@ const DraggableSearchTriggerContent = ({ pathname }: DraggableSearchTriggerConte
       }
 
       const nextPos = clampToViewport(dragState.initialX + deltaX, dragState.initialY + deltaY);
-      commitUserPosition(nextPos);
+      commitUserPosition(nextPos, false);
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
@@ -510,7 +512,7 @@ const DraggableSearchTriggerContent = ({ pathname }: DraggableSearchTriggerConte
     }
 
     const nextPos = clampToViewport(dragState.initialX + deltaX, dragState.initialY + deltaY);
-    commitUserPosition(nextPos);
+    commitUserPosition(nextPos, false);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -615,8 +617,8 @@ const DraggableSearchTriggerContent = ({ pathname }: DraggableSearchTriggerConte
         userSelect: 'none',
       }}
       className={`fixed z-[45] w-13 h-13 rounded-full flex items-center justify-center
-        bg-black/85 hover:bg-[#0055AA] active:scale-95 text-white border-2 border-[#0055AA]/80 hover:border-[#E52D6D]
-        shadow-2xl backdrop-blur-md cursor-grab active:cursor-grabbing transition-transform select-none
+        bg-[#070b12]/95 hover:bg-[#0055AA] active:scale-95 text-white border-2 border-[#0055AA]/80 hover:border-[#E52D6D]
+        shadow-2xl cursor-grab active:cursor-grabbing transition-transform select-none
         focus:outline-none focus-visible:ring-4 focus-visible:ring-[#E52D6D]/50`}
     >
       <svg

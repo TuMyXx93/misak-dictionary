@@ -28,7 +28,8 @@ import { useAuthStore } from '@/stores/authStore';
 export function PapeleraPage() {
   const { hasRole, hasPermission } = useAuthStore();
   const isSuperAdmin = hasRole('super_admin');
-  const canDelete = hasPermission(PERMISSIONS.DICCIONARIO_BORRAR);
+  const canDeleteDict = hasPermission(PERMISSIONS.DICCIONARIO_BORRAR);
+  const canDeleteMedia = hasPermission(PERMISSIONS.MEDIOS_BORRAR);
 
   const { data, isLoading, isError, error } = usePapelera();
   const restaurarMutation = useRestaurarPapelera();
@@ -205,6 +206,9 @@ export function PapeleraPage() {
                   {filteredItems.map((item) => {
                     const dias = getDiasEliminado(item.deletedAt);
                     const canPurgeItem = isSuperAdmin && dias >= 30;
+                    const itemLevel = item.nivel ?? item.tipo;
+                    const canRestoreItem =
+                      itemLevel === 'medio' ? canDeleteDict || canDeleteMedia : canDeleteDict;
 
                     return (
                       <tr
@@ -250,7 +254,7 @@ export function PapeleraPage() {
                           className="px-4 py-3.5 whitespace-nowrap text-right text-sm font-medium"
                         >
                           <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                            {canDelete && (
+                            {canRestoreItem && (
                               <AdminButton
                                 variant="secondary"
                                 size="md"

@@ -7,6 +7,7 @@
 
 import { TermList } from '@components/features/semantic-fields/TermList';
 import { SectionMediaShowcase } from '@/components/media/CulturalResourceRegistry';
+import { TaxonomyCoverImage } from '@/components/ui/TaxonomyCoverImage';
 import { type Microfield, resolveBilingualTitle } from '@/types/semanticField';
 
 export interface MicrofieldSubnivelProps {
@@ -49,11 +50,22 @@ export const MicrofieldSubnivel = ({ microfield, nivel }: MicrofieldSubnivelProp
         </p>
       ) : null}
 
+      {microfield.portada && (
+        <div className="mb-4 max-w-2xl overflow-hidden rounded-2xl border border-[#0055AA]/45">
+          <TaxonomyCoverImage
+            media={microfield.portada}
+            aspectClass="aspect-[16/9]"
+            sizes="(min-width: 768px) 672px, 100vw"
+          />
+        </div>
+      )}
+
       <SectionMediaShowcase
         title={title}
         namtrikAudio={microfield.namtrikAudio}
         espanolAudio={microfield.espanolAudio}
-        imagen={microfield.imagen}
+        imagen={microfield.portada ? null : microfield.imagen}
+        galeria={microfield.galeria}
         medios={microfield.medios}
         className="mb-4 mt-2"
       />

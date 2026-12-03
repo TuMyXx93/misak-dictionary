@@ -49,7 +49,10 @@ describe('AjustesPage (T-050, R-026)', () => {
 
     render(<AjustesPage />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/acceso denegado/i);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/acceso restringido/i);
+    expect(alert).not.toHaveTextContent(/settings:manage/i);
+    expect(alert).not.toHaveTextContent(/Spec 013/i);
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 

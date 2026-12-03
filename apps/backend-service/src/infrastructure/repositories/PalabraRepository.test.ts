@@ -683,6 +683,178 @@ describe('PalabraRepository', () => {
       expect(termHit?.ubicacion?.ruta).toBe('/campos/ya-tul/medicina/plantas-medicinales#term-812');
       expect(termHit?.ubicacion?.microcampoNombre).toBe('Plantas frías');
     });
+
+    it('emite resultKey únicas entre tablas con IDs colisionantes ("8" y "9") y omite taxonomy_nodes cuando page > 1 (Spec 016 R-001)', async () => {
+      vi.mocked(prisma.palabraModelo1.findFirst).mockResolvedValue(null);
+      vi.mocked(prisma.$queryRaw)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ count: BigInt(0) }])
+        .mockResolvedValueOnce([
+          {
+            sentido_id: BigInt(8),
+            best_nivel: 1,
+            match_source: 'lema',
+            termino_equivalente: null,
+            max_peso_eq: 0,
+            max_sim: 1,
+            max_sim_lema: 1,
+            max_sim_glosa: 0,
+            max_sim_eq: 0,
+            rrf_score: 0.03,
+            total_count: BigInt(2),
+          },
+          {
+            sentido_id: BigInt(9),
+            best_nivel: 3,
+            match_source: 'lema',
+            termino_equivalente: null,
+            max_peso_eq: 0,
+            max_sim: 0.9,
+            max_sim_lema: 0.9,
+            max_sim_glosa: 0,
+            max_sim_eq: 0,
+            rrf_score: 0.02,
+            total_count: BigInt(2),
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            tipo_resultado: 'campo',
+            nivel_jerarquico: 1,
+            id: BigInt(8),
+            codigo: 'C1',
+            slug: 'ya',
+            namtrik_termino: 'Ya',
+            espanol_termino: 'La casa',
+            namtrik_descripcion: null,
+            espanol_descripcion: null,
+            imagen: null,
+            campo_slug: 'ya',
+            campo_nombre: 'Ya',
+            subcampo_slug: null,
+            subcampo_nombre: null,
+            microcampo_slug: null,
+            microcampo_nombre: null,
+            ruta: '/campos/ya',
+            total_terminos: 42,
+            match_level: 1,
+          },
+          {
+            tipo_resultado: 'subcampo',
+            nivel_jerarquico: 2,
+            id: BigInt(8),
+            codigo: 'C1.S8',
+            slug: 'ya-sub',
+            namtrik_termino: 'Ya sub',
+            espanol_termino: 'Subcampo Ya',
+            namtrik_descripcion: null,
+            espanol_descripcion: null,
+            imagen: null,
+            campo_slug: 'ya',
+            campo_nombre: 'Ya',
+            subcampo_slug: 'ya-sub',
+            subcampo_nombre: 'Ya sub',
+            microcampo_slug: null,
+            microcampo_nombre: null,
+            ruta: '/campos/ya/ya-sub',
+            total_terminos: 12,
+            match_level: 3,
+          },
+          {
+            tipo_resultado: 'microcampo',
+            nivel_jerarquico: 3,
+            id: BigInt(9),
+            codigo: 'C1.S1.M9',
+            slug: 'ya-micro',
+            namtrik_termino: 'Ya micro',
+            espanol_termino: 'Microcampo Ya',
+            namtrik_descripcion: null,
+            espanol_descripcion: null,
+            imagen: null,
+            campo_slug: 'ya',
+            campo_nombre: 'Ya',
+            subcampo_slug: 'nakchak',
+            subcampo_nombre: 'Nakchak',
+            microcampo_slug: 'ya-micro',
+            microcampo_nombre: 'Ya micro',
+            ruta: '/campos/ya/nakchak/ya-micro',
+            total_terminos: 5,
+            match_level: 3,
+          },
+        ]);
+
+      vi.mocked(prisma.sentidoLexico.findMany).mockResolvedValue([
+        {
+          id: BigInt(8),
+          codigo: 'C1.S1.E008',
+          estado: 'ratificado',
+          espanolGlosa: 'Casa palabra',
+          espanolExplicacion: null,
+          namtrikContexto: null,
+          nombreCientifico: null,
+          formas: [{ lema: 'Ya impak', categoriaGramatical: 'loc. nom.', medios: [] }],
+          medios: [],
+          ubicaciones: [],
+        },
+        {
+          id: BigInt(9),
+          codigo: 'C2.S1.E009',
+          estado: 'ratificado',
+          espanolGlosa: 'Yacuma',
+          espanolExplicacion: null,
+          namtrikContexto: null,
+          nombreCientifico: null,
+          formas: [{ lema: 'Yalɵmɵ', categoriaGramatical: 's.', medios: [] }],
+          medios: [],
+          ubicaciones: [],
+        },
+      ] as unknown as NonNullable<Awaited<ReturnType<typeof prisma.sentidoLexico.findMany>>>);
+
+      const page1 = await repository.searchModelo1({ query: 'ya', page: 1, limit: 10 });
+      const keysPage1 = page1.data.map((d) => d.resultKey);
+      expect(keysPage1).toHaveLength(5);
+      expect(new Set(keysPage1).size).toBe(5);
+      expect(keysPage1).toEqual(
+        expect.arrayContaining(['campo:8', 'subcampo:8', 'microcampo:9', 'termino:8', 'termino:9']),
+      );
+
+      // En page > 1 no debe volver a consultar taxonomy_nodes (solo sentidos_lexicos)
+      vi.mocked(prisma.$queryRaw).mockClear();
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+        {
+          sentido_id: BigInt(9),
+          best_nivel: 3,
+          match_source: 'lema',
+          termino_equivalente: null,
+          max_peso_eq: 0,
+          max_sim: 0.9,
+          max_sim_lema: 0.9,
+          max_sim_glosa: 0,
+          max_sim_eq: 0,
+          rrf_score: 0.02,
+          total_count: BigInt(2),
+        },
+      ]);
+      vi.mocked(prisma.sentidoLexico.findMany).mockResolvedValue([
+        {
+          id: BigInt(9),
+          codigo: 'C2.S1.E009',
+          estado: 'ratificado',
+          espanolGlosa: 'Yacuma',
+          espanolExplicacion: null,
+          namtrikContexto: null,
+          nombreCientifico: null,
+          formas: [{ lema: 'Yalɵmɵ', categoriaGramatical: 's.', medios: [] }],
+          medios: [],
+          ubicaciones: [],
+        },
+      ] as unknown as NonNullable<Awaited<ReturnType<typeof prisma.sentidoLexico.findMany>>>);
+
+      const page2 = await repository.searchModelo1({ query: 'ya', page: 2, limit: 10 });
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(page2.data).toHaveLength(1);
+      expect(page2.data[0]?.resultKey).toBe('termino:9');
+    });
   });
 
   // ========== Utilidades de normalización, escape Regex POSIX y extracto (Enmienda 0.4.0) ==========

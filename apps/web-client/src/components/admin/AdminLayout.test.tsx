@@ -199,7 +199,7 @@ describe('AdminLayout (R-005, R-021, R-024, Spec 014 R-015)', () => {
     });
   });
 
-  it('acota altura y habilita scroll independiente en el sidebar de escritorio con los 9 módulos >= 48px (Spec 014 R-015)', () => {
+  it('acota altura y habilita scroll independiente en el sidebar de escritorio con los 10 módulos >= 48px (Spec 014 R-015)', () => {
     useAuthStore.getState().setSession(
       {
         userId: '1',
@@ -246,7 +246,7 @@ describe('AdminLayout (R-005, R-021, R-024, Spec 014 R-015)', () => {
     expect(footerBadge).toHaveClass('shrink-0');
 
     const navLinks = within(desktopNav).getAllByRole('link');
-    expect(navLinks).toHaveLength(9);
+    expect(navLinks).toHaveLength(10);
     for (const link of navLinks) {
       expect(link.className).toMatch(/min-h-\[48px\]/);
     }

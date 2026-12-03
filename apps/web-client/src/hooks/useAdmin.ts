@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ABREVIATURAS_OFICIALES, setDynamicAbreviaturasCatalog } from '@/constants/abreviaturas';
 import { AdminApiError, adminHttp } from '@/services/adminHttp';
 import { useAuthStore } from '@/stores/authStore';
+import type { HeroScrimIntensity, HomeHeroConfig } from '@/types/semanticField';
 
 export interface AdminSentidosParams {
   nodo?: string;
@@ -403,6 +404,17 @@ export function useDeleteAbreviatura() {
 
 // ========== 1c. Gestión de Taxonomía y Jerarquías (Spec 012 / R-012, R-014) ==========
 
+export interface AdminTaxonomyPortada {
+  vinculoId: string;
+  medioId: string;
+  uuid: string;
+  altText: string;
+  estado: string;
+  focalX: number;
+  focalY: number;
+  thumbUrl: string;
+}
+
 export interface AdminTaxonomyNode {
   id: string;
   codigo: string;
@@ -416,6 +428,9 @@ export interface AdminTaxonomyNode {
   espanolAudio?: string | null;
   posicion: number;
   nivel: 'campo' | 'subcampo' | 'microcampo' | 'subnivel';
+  estado?: 'borrador' | 'ratificado' | string;
+  version?: number;
+  portada?: AdminTaxonomyPortada | null;
   totalTerminos: number;
   totalHijos: number;
   hijos?: AdminTaxonomyNode[];
@@ -457,6 +472,8 @@ export function useUpdateCampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -501,6 +518,8 @@ export function useUpdateSubcampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -545,6 +564,38 @@ export function useUpdateMicrocampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useRatificarNodo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      nivel,
+      id,
+      version,
+    }: {
+      nivel: 'campo' | 'subcampo' | 'microcampo' | 'subnivel';
+      id: string;
+      version: number;
+    }) => {
+      const apiNivel = nivel === 'subnivel' ? 'microcampo' : nivel;
+      return adminHttp<{ success: boolean; data: unknown }>(
+        `/api/admin/governance/nodos/${apiNivel}/${id}/ratificar`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ version }),
+        },
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'governance'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -1092,6 +1143,14 @@ export function useUpdateSystemSettings() {
 
 export type AdminMediaTipo = 'audio' | 'imagen' | 'video';
 
+export interface AdminTaxonomyOriginSummary {
+  nivel: 'campo' | 'subcampo' | 'microcampo';
+  nodoId: string;
+  nombreNamtrik: string | null;
+  nombreEspanol: string;
+  rol: 'portada' | 'galeria';
+}
+
 export interface AdminMediaItem {
   id: string;
   uuid: string;
@@ -1118,7 +1177,25 @@ export interface AdminMediaItem {
   varianteDialectal?: string | null;
   descripcionEspanol?: string | null;
   descripcionNamtrik?: string | null;
+  altText?: string | null;
   licenciaComunitaria: string;
+  consentimientoComunitario?: boolean | null;
+  consentimientoVerificado?: boolean;
+  version?: number;
+  usos?: {
+    heroSlides: number;
+    taxonomiaPortadas: number;
+    taxonomiaGalerias: number;
+  };
+  taxonomiaUsos?: AdminTaxonomyOriginSummary[];
+  heroSlideId?: string | null;
+  variantes?: Array<{
+    proposito: string;
+    mime: string;
+    anchoPx: number | null;
+    altoPx: number | null;
+    sizeBytes: string;
+  }>;
   subidoPorId?: string | null;
   ratificadoPorId?: string | null;
   ratificadoAt?: string | null;
@@ -1190,6 +1267,7 @@ export interface AdminMediaItem {
 export interface AdminMediaListParams {
   tipo?: AdminMediaTipo;
   estado?: 'borrador' | 'ratificado';
+  origen?: 'taxonomia' | 'directo';
   sentidoId?: string;
   formaId?: string;
   campoSemanticoId?: string;
@@ -1218,6 +1296,7 @@ export function useAdminMediaList(
       const query = new URLSearchParams();
       if (params.tipo) query.set('tipo', params.tipo);
       if (params.estado) query.set('estado', params.estado);
+      if (params.origen) query.set('origen', params.origen);
       if (params.sentidoId) query.set('sentidoId', params.sentidoId);
       if (params.formaId) query.set('formaId', params.formaId);
       if (params.campoSemanticoId) query.set('campoSemanticoId', params.campoSemanticoId);
@@ -1358,6 +1437,563 @@ export function useAdminMediaSentidoSearch(query: string, enabled = true, limit 
         `/api/admin/medios/buscar-sentidos?${params.toString()}`,
       );
       return res.data ?? [];
+    },
+  });
+}
+
+// =============================================================================
+// Spec 017 (T-021) — Gestión de Portada: Carrusel Hero, HOME_HERO_CONFIG y Slots
+// =============================================================================
+
+export interface VersionConflictDetails {
+  serverVersion: number;
+  serverData?: {
+    lema?: string;
+    glosa?: string;
+    version?: number;
+    updatedAt?: string;
+    [key: string]: unknown;
+  };
+}
+
+/**
+ * Extrae metadatos de conflicto de concurrencia (HTTP 409 VERSION_CONFLICT)
+ * desde un AdminApiError para alimentar ConflictoVersionDialog.
+ */
+export function extractVersionConflict(err: unknown): VersionConflictDetails | null {
+  if (!(err instanceof AdminApiError) || err.statusCode !== 409) {
+    return null;
+  }
+  const details = err.details;
+  if (!details || typeof details !== 'object') {
+    return { serverVersion: 1 };
+  }
+
+  const record = details as Record<string, unknown>;
+  const serverVersionRaw = record.serverVersion;
+  const serverVersion = typeof serverVersionRaw === 'number' ? serverVersionRaw : 1;
+  const rawServerData = record.serverData;
+  const serverData =
+    rawServerData && typeof rawServerData === 'object'
+      ? (rawServerData as VersionConflictDetails['serverData'])
+      : undefined;
+
+  return {
+    serverVersion,
+    serverData,
+  };
+}
+
+export interface AdminHeroSlideItem {
+  id: string;
+  uuid: string;
+  medioId: string;
+  orden: number;
+  activo: boolean;
+  tituloCortoNamtrik?: string | null;
+  tituloCortoEspanol?: string | null;
+  altTextOverride?: string | null;
+  scrimIntensity: HeroScrimIntensity;
+  focalX: number;
+  focalY: number;
+  mobileFocalX: number;
+  mobileFocalY: number;
+  vigenteDesde?: string | null;
+  vigenteHasta?: string | null;
+  estado: 'borrador' | 'ratificado' | string;
+  version: number;
+  creadoPorId?: string | null;
+  ultimoEditorId?: string | null;
+  ultimoEditorAt?: string | null;
+  ratificadoPorId?: string | null;
+  ratificadoAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  medio?: AdminMediaItem | null;
+  origenTaxonomia?: AdminTaxonomyOriginSummary[];
+}
+
+export interface CreateHeroSlideInput {
+  medioId: string;
+  orden?: number;
+  activo?: boolean;
+  tituloCortoNamtrik?: string | null;
+  tituloCortoEspanol?: string | null;
+  altTextOverride?: string | null;
+  scrimIntensity?: HeroScrimIntensity;
+  focalX?: number;
+  focalY?: number;
+  mobileFocalX?: number;
+  mobileFocalY?: number;
+  vigenteDesde?: string | null;
+  vigenteHasta?: string | null;
+}
+
+export interface UpdateHeroSlideInput {
+  id: string;
+  version: number;
+  orden?: number;
+  activo?: boolean;
+  tituloCortoNamtrik?: string | null;
+  tituloCortoEspanol?: string | null;
+  altTextOverride?: string | null;
+  scrimIntensity?: HeroScrimIntensity;
+  focalX?: number;
+  focalY?: number;
+  mobileFocalX?: number;
+  mobileFocalY?: number;
+  vigenteDesde?: string | null;
+  vigenteHasta?: string | null;
+}
+
+export function useAdminHeroSlides(enabled = true) {
+  return useQuery({
+    queryKey: ['admin', 'home', 'hero-slides'],
+    enabled,
+    queryFn: async () => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem[] }>(
+        '/api/admin/home/hero-slides',
+      );
+      return res.data ?? [];
+    },
+  });
+}
+
+export function useCreateHeroSlide() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CreateHeroSlideInput) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem }>(
+        '/api/admin/home/hero-slides',
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export function useUpdateHeroSlide() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: UpdateHeroSlideInput) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem }>(
+        `/api/admin/home/hero-slides/${id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export function useRatifyHeroSlide() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, version }: { id: string; version: number }) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem }>(
+        `/api/admin/home/hero-slides/${id}/ratificar`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ version }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export function useReorderHeroSlides() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (items: Array<{ id: string; orden: number; version: number }>) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHeroSlideItem[] }>(
+        '/api/admin/home/hero-slides/reordenar',
+        {
+          method: 'PUT',
+          body: JSON.stringify({ items }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export function useDeleteHeroSlide() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, version }: { id: string; version?: number }) => {
+      await adminHttp<void>(`/api/admin/home/hero-slides/${id}`, {
+        method: 'DELETE',
+        body: version !== undefined ? JSON.stringify({ version }) : undefined,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+    },
+  });
+}
+
+export interface AdminHomeHeroConfigResponse {
+  config: HomeHeroConfig;
+  version: number;
+  updatedAt: string;
+}
+
+export function useAdminHomeHeroConfig(enabled = true) {
+  return useQuery({
+    queryKey: ['admin', 'settings', 'home-hero'],
+    enabled,
+    queryFn: async () => {
+      return adminHttp<AdminHomeHeroConfigResponse>('/api/admin/settings/home-hero');
+    },
+  });
+}
+
+export function useUpdateAdminHomeHeroConfig() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: Partial<HomeHeroConfig> & { version: number }) => {
+      return adminHttp<AdminHomeHeroConfigResponse>('/api/admin/settings/home-hero', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'settings', 'home-hero'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export interface AdminHomeSlotSemanticField {
+  id: string;
+  codigo: string;
+  slug: string;
+  namtrikTermino: string;
+  espanolTermino: string;
+  estado: 'borrador' | 'ratificado' | string;
+}
+
+export interface AdminHomeSlotItem {
+  id: string;
+  clave: string;
+  etiqueta: string;
+  posicion: number;
+  campoSemanticoId?: string | null;
+  version: number;
+  updatedAt: string;
+  campo?: AdminHomeSlotSemanticField | null;
+}
+
+export interface AdminHomeSlotsResponse {
+  slots: AdminHomeSlotItem[];
+  campos: AdminHomeSlotSemanticField[];
+}
+
+export function useAdminHomeSlots(enabled = true) {
+  return useQuery({
+    queryKey: ['admin', 'home', 'slots'],
+    enabled,
+    queryFn: async () => {
+      const res = await adminHttp<{ success: boolean; data: AdminHomeSlotsResponse }>(
+        '/api/admin/home/slots',
+      );
+      return res.data;
+    },
+  });
+}
+
+export function useUpdateAdminHomeSlot() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      etiqueta,
+      posicion,
+      campoSemanticoId,
+      version,
+    }: {
+      id: string;
+      etiqueta?: string;
+      posicion?: number;
+      campoSemanticoId?: string | null;
+      version: number;
+    }) => {
+      const res = await adminHttp<{ success: boolean; data: AdminHomeSlotItem }>(
+        `/api/admin/home/slots/${id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            etiqueta,
+            posicion,
+            campoSemanticoId,
+            version,
+          }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-slots'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+// =============================================================================
+// Spec 017 (T-029) — Gestión de Medios Culturales por Nodo Taxonómico
+// =============================================================================
+
+export interface TaxonomyMediaLinkItem {
+  id: string;
+  uuid: string;
+  medioId: string;
+  rol: 'portada' | 'galeria';
+  orden: number;
+  focalX: number;
+  focalY: number;
+  caption: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  heroSlide?: {
+    id: string;
+    activo: boolean;
+    estado: 'borrador' | 'ratificado' | string;
+    orden: number;
+    version: number;
+  } | null;
+  medio: {
+    id: string;
+    uuid: string;
+    tipo: AdminMediaTipo;
+    estado: 'borrador' | 'ratificado' | string;
+    altText: string | null;
+    descripcionEspanol: string | null;
+    descripcionNamtrik: string | null;
+    hablanteAutor: string | null;
+    licenciaComunitaria: string;
+    anchoPx: number | null;
+    altoPx: number | null;
+    adminStreamUrl: string;
+    thumbUrl: string;
+  };
+}
+
+export interface TaxonomyMediaCollection {
+  portada: TaxonomyMediaLinkItem | null;
+  galeria: TaxonomyMediaLinkItem[];
+}
+
+export type TaxonomyApiNivel = 'campo' | 'subcampo' | 'microcampo';
+
+export function normalizeTaxonomyApiNivel(nivel: AdminTaxonomyNode['nivel']): TaxonomyApiNivel {
+  return nivel === 'subnivel' ? 'microcampo' : nivel;
+}
+
+export function useTaxonomiaMedios(
+  nivel: AdminTaxonomyNode['nivel'] | undefined,
+  id: string | undefined,
+  enabled = true,
+) {
+  const apiNivel = nivel ? normalizeTaxonomyApiNivel(nivel) : undefined;
+  return useQuery({
+    queryKey: ['admin', 'taxonomia', 'medios', apiNivel, id],
+    enabled: enabled && Boolean(apiNivel && id),
+    queryFn: async () => {
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios`,
+      );
+      return res.data;
+    },
+  });
+}
+
+export function useAssignTaxonomiaMedio() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      nivel,
+      id,
+      medioId,
+      rol,
+      focalX,
+      focalY,
+      caption,
+      orden,
+      nodeVersion,
+    }: {
+      nivel: AdminTaxonomyNode['nivel'];
+      id: string;
+      medioId: string;
+      rol: 'portada' | 'galeria';
+      focalX?: number;
+      focalY?: number;
+      caption?: string | null;
+      orden?: number;
+      nodeVersion?: number;
+    }) => {
+      const apiNivel = normalizeTaxonomyApiNivel(nivel);
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            medioId,
+            rol,
+            focalX,
+            focalY,
+            caption,
+            orden,
+            nodeVersion,
+          }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useUpdateTaxonomiaMedio() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      nivel,
+      id,
+      vinculoId,
+      rol,
+      focalX,
+      focalY,
+      caption,
+      version,
+    }: {
+      nivel: AdminTaxonomyNode['nivel'];
+      id: string;
+      vinculoId: string;
+      rol?: 'portada' | 'galeria';
+      focalX?: number;
+      focalY?: number;
+      caption?: string | null;
+      version: number;
+    }) => {
+      const apiNivel = normalizeTaxonomyApiNivel(nivel);
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios/${vinculoId}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ rol, focalX, focalY, caption, version }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useReorderTaxonomiaGaleria() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      nivel,
+      id,
+      items,
+    }: {
+      nivel: AdminTaxonomyNode['nivel'];
+      id: string;
+      items: Array<{ id: string; orden: number; version: number }>;
+    }) => {
+      const apiNivel = normalizeTaxonomyApiNivel(nivel);
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios/reordenar`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ items }),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useUnlinkTaxonomiaMedio() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      nivel,
+      id,
+      vinculoId,
+      version,
+    }: {
+      nivel: AdminTaxonomyNode['nivel'];
+      id: string;
+      vinculoId: string;
+      version?: number;
+    }) => {
+      const apiNivel = normalizeTaxonomyApiNivel(nivel);
+      const res = await adminHttp<{ success: boolean; data: TaxonomyMediaCollection }>(
+        `/api/admin/dictionary/taxonomia/${apiNivel}/${id}/medios/${vinculoId}`,
+        {
+          method: 'DELETE',
+          body: JSON.stringify(version !== undefined ? { version } : {}),
+        },
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }

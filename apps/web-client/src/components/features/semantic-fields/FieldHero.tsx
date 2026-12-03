@@ -9,14 +9,18 @@
 import { SemanticFieldIcon } from '@components/features/semantic-fields/SemanticFieldIcon';
 import { cn } from '@utils/cn';
 import { motion, useReducedMotion } from 'framer-motion';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SectionMediaShowcase } from '@/components/media/CulturalResourceRegistry';
+import { CulturalMediaLightbox } from '@/components/ui/CulturalMediaLightbox';
+import { TaxonomyCoverImage } from '@/components/ui/TaxonomyCoverImage';
 import {
   type CulturalMediaSummary,
+  type PublicVisualMedia,
   resolveBilingualTitle,
   type SemanticFieldIconKey,
 } from '@/types/semanticField';
+import { publicVisualMediaToLightboxItem } from '@/utils/mediaUrl';
 
 interface FieldHeroProps {
   /** Main title (displayed in h1) */
@@ -37,6 +41,8 @@ interface FieldHeroProps {
   namtrikAudio?: string | null;
   espanolAudio?: string | null;
   imagen?: string | null;
+  portada?: PublicVisualMedia | null;
+  galeria?: PublicVisualMedia[];
   medios?: CulturalMediaSummary[];
   /** Optional breadcrumb navigation (replaces redundant backLink when present) */
   children?: ReactNode;
@@ -53,14 +59,22 @@ export const FieldHero = ({
   namtrikAudio,
   espanolAudio,
   imagen,
+  portada,
+  galeria = [],
   medios,
   children,
 }: FieldHeroProps) => {
   const prefersReducedMotion = useReducedMotion();
+  const [isCoverLightboxOpen, setIsCoverLightboxOpen] = useState(false);
+  const coverTriggerRef = useRef<HTMLButtonElement>(null);
+
   const { title: resolvedTitle, subtitle: resolvedSubtitle } = resolveBilingualTitle(
     title,
     subtitle,
   );
+  const coverLightboxItems = portada
+    ? [portada, ...galeria].map((img) => publicVisualMediaToLightboxItem(img, resolvedTitle))
+    : [];
 
   return (
     <div className="relative overflow-hidden border-b border-white/10">
@@ -99,8 +113,32 @@ export const FieldHero = ({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, delay: 0.05, ease: 'easeOut' }}
         >
+          {portada && (
+            <div className="mb-5">
+              <button
+                ref={coverTriggerRef}
+                type="button"
+                onClick={() => setIsCoverLightboxOpen(true)}
+                aria-label={`Ampliar portada de ${resolvedTitle}: ${portada.altText || resolvedTitle}`}
+                className="group relative block w-full overflow-hidden rounded-2xl border border-[#0055AA]/50 hover:border-[#E52D6D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] cursor-pointer text-left"
+              >
+                <TaxonomyCoverImage
+                  media={portada}
+                  aspectClass="aspect-[16/9] sm:aspect-[21/9]"
+                  priority
+                  sizes="(min-width: 1024px) 896px, 100vw"
+                />
+                {portada.creditos.autor && (
+                  <span className="absolute bottom-3 left-3 z-10 rounded-full bg-black/65 px-3 py-1 text-xs text-white/90 border border-white/10">
+                    Foto: {portada.creditos.autor}
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-row items-center gap-4 sm:gap-5 mb-5">
-            {iconKey && (
+            {!portada && iconKey && (
               <div className="misak-hero-emblem w-[clamp(3.75rem,5.5vw+2.25rem,5.25rem)] h-[clamp(3.75rem,5.5vw+2.25rem,5.25rem)] aspect-square rounded-2xl bg-gradient-to-br from-[#0055AA]/35 via-[#081b38]/80 to-[#E52D6D]/25 flex items-center justify-center shrink-0 border border-[#0055AA]/65 shadow-[0_0_24px_rgba(0,85,170,0.28)] ring-1 ring-inset ring-white/10">
                 <SemanticFieldIcon
                   iconKey={iconKey}
@@ -110,7 +148,7 @@ export const FieldHero = ({
             )}
             <div className="min-w-0 flex-1">
               <h1
-                className="text-fluid-h1 font-bold font-display tracking-tight text-white break-words"
+                className="text-fluid-h1 font-bold font-display tracking-tight text-white break-words focus:outline-none focus-visible:outline-none"
                 tabIndex={-1}
               >
                 {resolvedTitle}
@@ -139,9 +177,21 @@ export const FieldHero = ({
             title={resolvedTitle}
             namtrikAudio={namtrikAudio}
             espanolAudio={espanolAudio}
-            imagen={imagen}
+            imagen={portada ? null : imagen}
+            galeria={galeria}
             medios={medios}
           />
+
+          {portada && (
+            <CulturalMediaLightbox
+              isOpen={isCoverLightboxOpen}
+              onClose={() => setIsCoverLightboxOpen(false)}
+              media={coverLightboxItems[0] ?? null}
+              items={coverLightboxItems}
+              initialIndex={0}
+              triggerRef={coverTriggerRef}
+            />
+          )}
 
           {badge && (
             <div className="mt-5 inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/15 bg-black/60">

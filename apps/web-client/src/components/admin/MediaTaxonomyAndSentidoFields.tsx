@@ -401,6 +401,19 @@ export const MediaTaxonomyAndSentidoFields = ({
             </AdminSelect>
           </div>
         </div>
+
+        {(microcampoId || subcampoSemanticoId || campoSemanticoId) && (
+          <p className="mt-2.5 text-[11px] text-[var(--admin-text-secondary)]">
+            Destino taxonómico único que se guardará:{' '}
+            <strong className="text-[var(--admin-text)]">
+              {microcampoId
+                ? `Microcampo (${catalog.microcampos.find((m) => m.id === microcampoId)?.codigo ?? `#${microcampoId}`})`
+                : subcampoSemanticoId
+                  ? `Subcampo (${catalog.subcampos.find((s) => s.id === subcampoSemanticoId)?.codigo ?? `#${subcampoSemanticoId}`})`
+                  : `Campo (${catalog.campos.find((c) => c.id === campoSemanticoId)?.codigo ?? `#${campoSemanticoId}`})`}
+            </strong>
+          </p>
+        )}
       </details>
     </div>
   );

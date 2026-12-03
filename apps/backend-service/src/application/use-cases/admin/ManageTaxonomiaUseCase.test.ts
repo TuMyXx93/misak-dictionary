@@ -574,4 +574,105 @@ describe('ManageTaxonomiaUseCase (Spec 012 v0.2.0 - Protección Jerárquica 409)
       });
     });
   });
+
+  describe('Spec 017 T-025 — OCC 409 y reversión R-010 al editar nodos ratificados', () => {
+    it('revierte campo ratificado a borrador cuando cambia contenido editorial con versión coincidente', async () => {
+      const updateManyMock = vi.fn().mockResolvedValue({ count: 1 });
+      const txPrisma = {
+        ...mockPrisma,
+        $transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(txPrisma)),
+        campoSemantico: {
+          ...mockPrisma.campoSemantico,
+          findUnique: vi
+            .fn()
+            .mockResolvedValueOnce({
+              id: 1n,
+              codigo: 'C1',
+              estado: 'ratificado',
+              version: 3,
+              namtrikTermino: 'Ya',
+              espanolTermino: 'La casa',
+              deletedAt: null,
+            })
+            .mockResolvedValueOnce({
+              id: 1n,
+              codigo: 'C1',
+              estado: 'borrador',
+              version: 4,
+              namtrikTermino: 'Ya',
+              espanolTermino: 'Hogar Misak',
+              deletedAt: null,
+            }),
+          updateMany: updateManyMock,
+        },
+      };
+      const txAudit = {
+        record: vi.fn(),
+        recordInTx: vi.fn().mockResolvedValue(undefined),
+      };
+      const txUseCase = new ManageTaxonomiaUseCase(
+        txPrisma as unknown as PrismaClient,
+        txAudit as unknown as AuditService,
+      );
+
+      const updated = await txUseCase.actualizarCampo(
+        '1',
+        { espanolTermino: 'Hogar Misak', version: 3 },
+        mockActor,
+      );
+
+      expect(updated.estado).toBe('borrador');
+      expect(updateManyMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 1n, version: 3, deletedAt: null },
+          data: expect.objectContaining({ estado: 'borrador', ratificadoPorId: null }),
+        }),
+      );
+      expect(txAudit.recordInTx).toHaveBeenCalledWith(
+        txPrisma,
+        expect.objectContaining({
+          action: 'update',
+          entity: 'campo_semantico',
+          newData: expect.objectContaining({ revertedToDraft: true }),
+        }),
+      );
+    });
+
+    it('lanza 409 VERSION_CONFLICT cuando version no coincide', async () => {
+      const txPrisma = {
+        ...mockPrisma,
+        $transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(txPrisma)),
+        campoSemantico: {
+          ...mockPrisma.campoSemantico,
+          findUnique: vi
+            .fn()
+            .mockResolvedValueOnce({
+              id: 1n,
+              codigo: 'C1',
+              estado: 'borrador',
+              version: 5,
+              deletedAt: null,
+            })
+            .mockResolvedValueOnce({
+              id: 1n,
+              codigo: 'C1',
+              version: 5,
+              updatedAt: new Date('2026-12-01T12:00:00.000Z'),
+            }),
+          updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        },
+      };
+      const txUseCase = new ManageTaxonomiaUseCase(
+        txPrisma as unknown as PrismaClient,
+        mockAuditService as unknown as AuditService,
+      );
+
+      await expect(
+        txUseCase.actualizarCampo('1', { espanolTermino: 'Cambio', version: 2 }, mockActor),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'VERSION_CONFLICT',
+      });
+    });
+  });
 });

@@ -29,6 +29,7 @@ interface NavItem {
   label: string;
   to: string;
   permission?: string;
+  anyOfPermissions?: readonly string[];
   role?: string;
   iconPath: string;
 }
@@ -62,6 +63,18 @@ const NAV_ITEMS: NavItem[] = [
       'M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z',
   },
   {
+    label: 'Portada y Hero',
+    to: '/admin/portada',
+    permission: PERMISSIONS.MEDIOS_ESCRIBIR,
+    anyOfPermissions: [
+      PERMISSIONS.MEDIOS_ESCRIBIR,
+      PERMISSIONS.AJUSTES_GESTIONAR,
+      PERMISSIONS.TAXONOMIA_RATIFICAR,
+    ],
+    iconPath:
+      'M4 5a1 1 0 011-1h14a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h6a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM16 14h4M16 18h4',
+  },
+  {
     label: 'Cola de Revisión',
     to: '/admin/revision',
     permission: PERMISSIONS.TAXONOMIA_RATIFICAR,
@@ -71,6 +84,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Papelera',
     to: '/admin/papelera',
     permission: PERMISSIONS.DICCIONARIO_BORRAR,
+    anyOfPermissions: [PERMISSIONS.DICCIONARIO_BORRAR, PERMISSIONS.MEDIOS_BORRAR],
     iconPath:
       'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16',
   },
@@ -204,7 +218,12 @@ const AdminLayoutShell = ({ children, title = 'Panel Editorial Misak' }: AdminLa
     if (user) {
       return canAccessAdminPath(user, item.to);
     }
-    if (item.permission && !hasPermission(item.permission)) return false;
+    if (item.anyOfPermissions && !item.anyOfPermissions.some((p) => hasPermission(p))) {
+      return false;
+    }
+    if (!item.anyOfPermissions && item.permission && !hasPermission(item.permission)) {
+      return false;
+    }
     if (item.role && !hasRole(item.role)) return false;
     return true;
   });

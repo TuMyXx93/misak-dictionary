@@ -6,6 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../../../generated/prisma/client.js';
 
+const mockDeleteObjects = vi.hoisted(() => vi.fn().mockResolvedValue({ deleted: [], failed: [] }));
+
 vi.mock('../../../shared/audit/AuditService.js', () => ({
   AuditService: class {
     record = vi.fn().mockResolvedValue(undefined);
@@ -13,10 +15,10 @@ vi.mock('../../../shared/audit/AuditService.js', () => ({
   },
 }));
 
-vi.mock('../../../shared/storage/local-storage.service.js', () => ({
-  LocalStorageService: class {
-    delete = vi.fn().mockResolvedValue(undefined);
-  },
+vi.mock('../../../shared/storage/storage.factory.js', () => ({
+  createStorageService: () => ({
+    deleteObjects: mockDeleteObjects,
+  }),
 }));
 
 vi.mock('../../../shared/config/prisma.js', () => ({
@@ -55,6 +57,10 @@ vi.mock('../../../shared/config/prisma.js', () => ({
       update: vi.fn(),
       findMany: vi.fn(),
       delete: vi.fn(),
+      count: vi.fn(),
+    },
+    medioVariante: {
+      findMany: vi.fn().mockResolvedValue([]),
     },
     sentidoUbicacion: { count: vi.fn() },
   },
@@ -224,6 +230,8 @@ describe('PapeleraUseCase', () => {
       } as never);
 
       vi.mocked(prisma.sentidoLexico.delete).mockResolvedValue({} as never);
+      vi.mocked(prisma.medioCultural.count).mockResolvedValue(0);
+      vi.mocked(prisma.medioCultural.findMany).mockResolvedValue([]);
 
       await useCase.purgar('sentido', 20n, 'C1.S1.M1.E002', superAdminActor);
 
@@ -276,6 +284,59 @@ describe('PapeleraUseCase', () => {
       vi.mocked(prisma.medioCultural.delete).mockResolvedValue({} as never);
       await useCase.purgar('medio', 42n, 'MED-42', superAdminActor);
       expect(prisma.medioCultural.delete).toHaveBeenCalledWith({ where: { id: 42n } });
+    });
+
+    it('soporta listar({ soloMedios: true }), bloquea 409 con medios activos y borra archivos en cascada (Spec 017 R-001, R-005)', async () => {
+      vi.mocked(prisma.medioCultural.findMany).mockResolvedValue([
+        {
+          id: 7n,
+          uuid: '77777777-7777-4777-8777-777777777777',
+          originalName: 'foto.webp',
+          descripcionEspanol: 'Foto paisaje',
+          descripcionNamtrik: null,
+          hablanteAutor: null,
+          deletedAt: new Date('2026-10-01'),
+        } as never,
+      ]);
+
+      const soloMedios = await useCase.listar({ soloMedios: true });
+      expect(soloMedios).toHaveLength(1);
+      expect(soloMedios[0]?.nivel).toBe('medio');
+      expect(prisma.campoSemantico.findMany).not.toHaveBeenCalled();
+
+      const fechaVieja = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
+      vi.mocked(prisma.sentidoLexico.findUnique).mockResolvedValue({
+        id: 21n,
+        codigo: 'C1.S1.M1.E010',
+        deletedAt: fechaVieja,
+      } as never);
+      vi.mocked(prisma.medioCultural.count).mockResolvedValueOnce(1);
+
+      await expect(
+        useCase.purgar('sentido', 21n, 'C1.S1.M1.E010', superAdminActor),
+      ).rejects.toMatchObject({ statusCode: 409 });
+
+      vi.mocked(prisma.medioCultural.count).mockResolvedValueOnce(0);
+      vi.mocked(prisma.medioCultural.findMany).mockResolvedValueOnce([
+        {
+          id: 99n,
+          uuid: 'uuid-99',
+          filename: 'media/imagen/2026/12/uuid-99/original.jpg',
+          variantes: [
+            { objectKey: 'media/imagen/2026/12/uuid-99/thumb_320.webp' },
+            { objectKey: 'media/imagen/2026/12/uuid-99/card_640.webp' },
+          ],
+        } as never,
+      ]);
+      vi.mocked(prisma.sentidoLexico.delete).mockResolvedValue({} as never);
+
+      await useCase.purgar('sentido', 21n, 'C1.S1.M1.E010', superAdminActor);
+      expect(prisma.sentidoLexico.delete).toHaveBeenCalledWith({ where: { id: 21n } });
+      expect(mockDeleteObjects).toHaveBeenCalledWith([
+        'media/imagen/2026/12/uuid-99/original.jpg',
+        'media/imagen/2026/12/uuid-99/thumb_320.webp',
+        'media/imagen/2026/12/uuid-99/card_640.webp',
+      ]);
     });
   });
 });
