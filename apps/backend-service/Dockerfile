@@ -22,7 +22,7 @@ COPY apps/backend-service/package.json apps/backend-service/
 COPY apps/backend-service/prisma ./apps/backend-service/prisma
 COPY apps/backend-service/prisma.config.ts ./apps/backend-service/prisma.config.ts
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --ignore-scripts
+    pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm/store
 # prisma.config.ts (Prisma 7) resuelve DATABASE_URL al cargar la config,
 # incluso para generate: se provee un valor dummy de build
 ARG DATABASE_URL='postgresql://build:build@localhost:5432/build'
@@ -41,8 +41,8 @@ RUN pnpm --filter @misak/backend-service exec tsc -p tsconfig.build.json
 
 # ─── deploy-deps: solo dependencias de producción ───
 FROM deps AS deploy-deps
-COPY apps/backend-service/package.json apps/backend-service/
-RUN pnpm --filter @misak/backend-service deploy --legacy --prod /deploy
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm --filter @misak/backend-service deploy --legacy --prod --ignore-scripts --store-dir /pnpm/store /deploy
 
 # ─── migrate: one-shot de migraciones ───
 FROM deps AS migrate
