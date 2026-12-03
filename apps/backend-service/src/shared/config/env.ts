@@ -11,22 +11,51 @@ import { z } from 'zod';
 dotenv.config();
 
 /**
+ * Parsea variables booleanas sin caer en Boolean('false') === true.
+ */
+function booleanEnv(defaultValue: boolean) {
+  return z.preprocess((value) => {
+    if (value === undefined || value === null) return defaultValue;
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === '') return defaultValue;
+      if (normalized === 'true' || normalized === '1') return true;
+      if (normalized === 'false' || normalized === '0') return false;
+    }
+    return value;
+  }, z.boolean());
+}
+
+/**
  * Schema de validación para variables de entorno
  */
-const envSchema = z.object({
+export const envSchema = z.object({
   // Server
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.string().default('3000').transform(Number).pipe(z.number().min(1).max(65535)),
   HOST: z.string().default('0.0.0.0'),
+  TRUST_PROXY_HOPS: z.string().default('1').transform(Number).pipe(z.number().int().min(0).max(10)),
 
   // Database
   DATABASE_URL: z.string().url().min(1),
+  PG_POOL_MAX: z.string().default('15').transform(Number).pipe(z.number().int().min(1).max(50)),
+  PG_CONNECT_TIMEOUT_MS: z
+    .string()
+    .default('5000')
+    .transform(Number)
+    .pipe(z.number().int().min(1000).max(60000)),
+  FAIL_ON_DB_STARTUP_ERROR: booleanEnv(false),
 
   // JWT
   JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().default('15m'),
   JWT_REFRESH_SECRET: z.string().min(32),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+  COOKIE_SAME_SITE: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim().toLowerCase() : undefined),
+    z.enum(['lax', 'strict', 'none']).default('lax'),
+  ),
 
   // Security — Argon2id (Spec 002) defaults alineados a OWASP Password Storage
   ARGON2_MEMORY_KIB: z.string().default('65536').transform(Number).pipe(z.number().min(19456)),
@@ -54,14 +83,19 @@ const envSchema = z.object({
   ),
   ROOT_BOOTSTRAP_PASSWORD: z.preprocess(
     (v) => (v === '' ? undefined : v),
-    z.string().min(12).optional(),
+    z.string().min(15).optional(),
   ),
 
   // Logging
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
-  // Almacenamiento de medios (DAM)
+  // Almacenamiento y carga de medios (DAM)
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  MAX_VIDEO_UPLOAD_MB: z
+    .string()
+    .default('100')
+    .transform(Number)
+    .pipe(z.number().int().min(1).max(100)),
   MEDIA_STORAGE_DIR: z.preprocess(
     (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
     z.string().min(1).optional(),
@@ -90,8 +124,8 @@ export type Env = z.infer<typeof envSchema>;
 /**
  * Validar y parsear variables de entorno
  */
-const parseEnv = (): Env => {
-  const result = envSchema.safeParse(process.env);
+export const parseEnv = (source: Record<string, string | undefined> = process.env): Env => {
+  const result = envSchema.safeParse(source);
 
   if (!result.success) {
     console.error('❌ Error validando variables de entorno:');

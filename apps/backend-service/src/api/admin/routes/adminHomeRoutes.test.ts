@@ -206,4 +206,55 @@ describe('adminHomeRoutes (app.inject)', () => {
     expect(conflictPatch.statusCode).toBe(409);
     expect(JSON.parse(conflictPatch.payload).details.serverVersion).toBe(2);
   });
+
+  it('permite GET /hero-slides a MEDIOS_LEER, AJUSTES_GESTIONAR y TAXONOMIA_RATIFICAR y bloquea mutaciones sin MEDIOS_ESCRIBIR', async () => {
+    for (const perm of [
+      PERMISSIONS.MEDIOS_LEER,
+      PERMISSIONS.AJUSTES_GESTIONAR,
+      PERMISSIONS.TAXONOMIA_RATIFICAR,
+    ]) {
+      mockUserPermissions = [perm];
+      mockSlidesList.mockResolvedValueOnce([]);
+      const listRes = await app.inject({
+        method: 'GET',
+        url: '/api/admin/home/hero-slides',
+        headers: { authorization: 'Bearer editor-token' },
+      });
+      expect(listRes.statusCode).toBe(200);
+    }
+
+    mockUserPermissions = [PERMISSIONS.MEDIOS_LEER, PERMISSIONS.AJUSTES_GESTIONAR];
+
+    const resPost = await app.inject({
+      method: 'POST',
+      url: '/api/admin/home/hero-slides',
+      headers: { authorization: 'Bearer editor-token' },
+      payload: { medioId: '10' },
+    });
+    expect(resPost.statusCode).toBe(403);
+
+    const resReorder = await app.inject({
+      method: 'PUT',
+      url: '/api/admin/home/hero-slides/reordenar',
+      headers: { authorization: 'Bearer editor-token' },
+      payload: { items: [{ id: '1', orden: 0, version: 1 }] },
+    });
+    expect(resReorder.statusCode).toBe(403);
+
+    const resPatch = await app.inject({
+      method: 'PATCH',
+      url: '/api/admin/home/hero-slides/1',
+      headers: { authorization: 'Bearer editor-token' },
+      payload: { activo: false, version: 1 },
+    });
+    expect(resPatch.statusCode).toBe(403);
+
+    const resDelete = await app.inject({
+      method: 'DELETE',
+      url: '/api/admin/home/hero-slides/1',
+      headers: { authorization: 'Bearer editor-token' },
+      payload: { version: 1 },
+    });
+    expect(resDelete.statusCode).toBe(403);
+  });
 });

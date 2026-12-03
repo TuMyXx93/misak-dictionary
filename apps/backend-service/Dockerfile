@@ -56,8 +56,8 @@ RUN apt-get update -y && apt-get install -y --no-install-recommends \
 WORKDIR /app
 RUN groupadd --system --gid 1001 nodejs \
     && useradd --system --uid 1001 --gid nodejs nodejs \
-    && mkdir -p /app/uploads/media \
-    && chown -R nodejs:nodejs /app/uploads
+    && mkdir -p /app/uploads/media /app/storage/media \
+    && chown -R nodejs:nodejs /app/uploads /app/storage
 COPY --from=deploy-deps --chown=nodejs:nodejs /deploy ./
 COPY --from=build --chown=nodejs:nodejs /app/apps/backend-service/dist ./dist
 # prisma-client generator emite a src/generated: se copia explícitamente
@@ -67,6 +67,9 @@ COPY --from=build --chown=nodejs:nodejs /app/apps/backend-service/prisma ./prism
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOST=0.0.0.0
+# Contención de fragmentos de arena glibc para libvips/sharp en 512 MB RAM;
+# NODE_OPTIONS (ej. --max-old-space-size=256) se inyecta en runtime sin fijarlo en imagen.
+ENV MALLOC_ARENA_MAX=2
 USER nodejs
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

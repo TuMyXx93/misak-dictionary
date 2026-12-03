@@ -7,6 +7,7 @@
  * correctamente, rechazando peticiones sin token o con token inválido.
  */
 
+import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,7 +30,7 @@ vi.mock('../../infrastructure/auth/TokenService.js', () => {
   return { TokenService: MockTokenService };
 });
 
-import { authMiddleware } from './authMiddleware.js';
+import { authMiddleware, authMiddlewareAllowMediaCookie } from './authMiddleware.js';
 
 // ========== TEST DATA ==========
 
@@ -215,5 +216,121 @@ describe('authMiddleware', () => {
     // Assert
     expect(mockVerifyAccessToken).toHaveBeenCalledTimes(1);
     expect(mockVerifyAccessToken).toHaveBeenCalledWith(specificToken);
+  });
+});
+
+describe('authMiddlewareAllowMediaCookie', () => {
+  let app: FastifyInstance;
+
+  beforeEach(async () => {
+    app = Fastify({ logger: false });
+    await app.register(cookie);
+    app.addHook('preHandler', authMiddlewareAllowMediaCookie);
+    app.get('/stream', async (request) => {
+      return { user: request.user };
+    });
+    await app.ready();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('acepta Authorization Bearer válido y omite lectura de cookie', async () => {
+    mockVerifyAccessToken.mockReturnValue(validTokenPayload);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/stream',
+      headers: {
+        authorization: 'Bearer bearer-token-1',
+        cookie: 'misak_at=cookie-token-ignored',
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(mockVerifyAccessToken).toHaveBeenCalledWith('bearer-token-1');
+    expect(JSON.parse(response.body).user.username).toBe('testuser');
+  });
+
+  it('rechaza formato Authorization inválido incluso si hay cookie misak_at', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/stream',
+      headers: {
+        authorization: 'Basic nope',
+        cookie: 'misak_at=valid-cookie-token',
+      },
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(JSON.parse(response.body).message).toBe('Invalid authorization header format');
+  });
+
+  it('autentica con cookie HttpOnly misak_at válida cuando falta header Authorization', async () => {
+    mockVerifyAccessToken.mockReturnValue(validTokenPayload);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/stream',
+      headers: {
+        cookie: 'misak_at=cookie-token-2',
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(mockVerifyAccessToken).toHaveBeenCalledWith('cookie-token-2');
+    expect(JSON.parse(response.body).user.roles).toEqual(['admin']);
+  });
+
+  it('retorna 401 cuando faltan tanto Authorization como cookie misak_at o la cookie está vacía', async () => {
+    const missingBoth = await app.inject({
+      method: 'GET',
+      url: '/stream',
+    });
+    expect(missingBoth.statusCode).toBe(401);
+    expect(JSON.parse(missingBoth.body).message).toBe('Authentication token is missing');
+
+    const emptyCookie = await app.inject({
+      method: 'GET',
+      url: '/stream',
+      headers: {
+        cookie: 'misak_at=   ',
+      },
+    });
+    expect(emptyCookie.statusCode).toBe(401);
+    expect(JSON.parse(emptyCookie.body).message).toBe('Authentication token is missing');
+  });
+
+  it('retorna 401 cuando el token de la cookie misak_at es inválido o expirado', async () => {
+    mockVerifyAccessToken.mockReturnValue(null);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/stream',
+      headers: {
+        cookie: 'misak_at=expired-cookie-token',
+      },
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(JSON.parse(response.body).message).toBe('Invalid or expired token');
+  });
+
+  it('retorna 401 cuando verifyAccessToken lanza una excepción en modo cookie', async () => {
+    mockVerifyAccessToken.mockImplementation(() => {
+      throw new Error('JWT failure');
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/stream',
+      headers: {
+        cookie: 'misak_at=broken-token',
+      },
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(JSON.parse(response.body).message).toBe('Authentication failed');
   });
 });

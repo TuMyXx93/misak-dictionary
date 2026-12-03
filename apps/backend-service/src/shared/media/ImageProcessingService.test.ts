@@ -105,6 +105,18 @@ describe('ImageProcessingService (real sharp pipeline)', () => {
     expect(byProfile.get('hero_1600')?.anchoPx).toBe(500);
   });
 
+  it('mantiene deshabilitada la caché de sharp y concurrencia = 1 para acotar memoria en 512 MB RAM', () => {
+    const cacheInfo = sharp.cache() as {
+      memory?: { max?: number };
+      files?: { max?: number };
+      items?: { max?: number };
+    };
+    expect(cacheInfo.memory?.max).toBe(0);
+    expect(cacheInfo.files?.max).toBe(0);
+    expect(cacheInfo.items?.max).toBe(0);
+    expect(sharp.concurrency()).toBe(1);
+  });
+
   it('rechaza con AppError 400 INVALID_IMAGE cuando el binario está corrupto', async () => {
     const corrupt = Buffer.from('NOT_A_REAL_IMAGE_BINARY_DATA');
 

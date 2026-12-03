@@ -34,16 +34,18 @@ function validateOrigin(request: FastifyRequest): boolean {
   return corsOrigins.includes(origin);
 }
 
-function buildCookieOptions(path: string, maxAge: number) {
-  const sameSiteEnv = (process.env['COOKIE_SAME_SITE'] || 'lax').toLowerCase();
-  const sameSite: 'lax' | 'strict' | 'none' =
-    sameSiteEnv === 'strict' ? 'strict' : sameSiteEnv === 'none' ? 'none' : 'lax';
-
+function buildBaseCookieOptions(path: string) {
   return {
     httpOnly: true,
     path,
-    sameSite,
+    sameSite: env.COOKIE_SAME_SITE,
     secure: env.NODE_ENV === 'production',
+  };
+}
+
+function buildCookieOptions(path: string, maxAge: number) {
+  return {
+    ...buildBaseCookieOptions(path),
     maxAge,
   };
 }
@@ -351,9 +353,9 @@ export class AuthController {
       }
 
       if (isCookieMode) {
-        reply.clearCookie(COOKIE_NAME, { path: '/auth' });
-        reply.clearCookie(MEDIA_COOKIE_NAME, { path: '/api/admin/medios' });
-        reply.clearCookie(MEDIA_COOKIE_NAME, { path: '/api/media' });
+        reply.clearCookie(COOKIE_NAME, buildBaseCookieOptions('/auth'));
+        reply.clearCookie(MEDIA_COOKIE_NAME, buildBaseCookieOptions('/api/admin/medios'));
+        reply.clearCookie(MEDIA_COOKIE_NAME, buildBaseCookieOptions('/api/media'));
       }
 
       return reply.code(200).send({

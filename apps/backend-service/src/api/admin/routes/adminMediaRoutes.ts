@@ -36,6 +36,7 @@ import {
 } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { AuditService } from '../../../shared/audit/AuditService.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
+import { env } from '../../../shared/config/env.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { ImageProcessingService } from '../../../shared/media/ImageProcessingService.js';
 import { createStorageService } from '../../../shared/storage/storage.factory.js';
@@ -301,13 +302,21 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
         }
 
         if (data.file.truncated) {
-          throw new AppError('El archivo excede el límite máximo permitido de 100 MB', 400);
+          const maxUploadMb = Math.max(10, env.MAX_VIDEO_UPLOAD_MB);
+          throw new AppError(
+            `El archivo excede el límite máximo permitido de ${maxUploadMb} MB`,
+            400,
+          );
         }
 
         const buffer = await data.toBuffer();
 
         if (data.file.truncated) {
-          throw new AppError('El archivo excede el límite máximo permitido de 100 MB', 400);
+          const maxUploadMb = Math.max(10, env.MAX_VIDEO_UPLOAD_MB);
+          throw new AppError(
+            `El archivo excede el límite máximo permitido de ${maxUploadMb} MB`,
+            400,
+          );
         }
 
         // Mitigación temprana de memoria: audios e imágenes no deben superar 10 MB
