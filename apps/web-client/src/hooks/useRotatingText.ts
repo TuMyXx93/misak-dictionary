@@ -5,6 +5,8 @@ interface UseRotatingTextOptions {
   texts: string[];
   intervalMs?: number;
   fadeDurationMs?: number;
+  paused?: boolean;
+  reducedMotionIndex?: number;
 }
 
 interface UseRotatingTextReturn {
@@ -13,39 +15,67 @@ interface UseRotatingTextReturn {
 }
 
 export const useRotatingText = (options: UseRotatingTextOptions): UseRotatingTextReturn => {
-  const { texts, intervalMs = 4000, fadeDurationMs = 400 } = options;
+  const {
+    texts,
+    intervalMs = 4000,
+    fadeDurationMs = 400,
+    paused = false,
+    reducedMotionIndex = 0,
+  } = options;
   const prefersReducedMotion = useReducedMotion() ?? false;
 
-  const [index, setIndex] = useState(0);
+  const resolvedReducedIndex =
+    reducedMotionIndex >= 0 && reducedMotionIndex < texts.length ? reducedMotionIndex : 0;
+
+  const [index, setIndex] = useState(() => (prefersReducedMotion ? resolvedReducedIndex : 0));
   const [isVisible, setIsVisible] = useState(true);
 
   useEffect(() => {
-    if (prefersReducedMotion) {
-      setIndex(0);
+    if (prefersReducedMotion || texts.length <= 1) {
+      setIndex(resolvedReducedIndex);
       setIsVisible(true);
       return;
     }
 
-    const fadeInTimeout = setTimeout(() => {
+    if (paused) {
       setIsVisible(true);
-    }, fadeDurationMs);
+      return;
+    }
+
+    setIsVisible(true);
+    let swapTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const interval = setInterval(() => {
       setIsVisible(false);
-      setTimeout(() => {
+      if (swapTimeout !== null) {
+        clearTimeout(swapTimeout);
+      }
+      swapTimeout = setTimeout(() => {
         setIndex((prev) => (prev + 1) % texts.length);
         setIsVisible(true);
+        swapTimeout = null;
       }, fadeDurationMs);
     }, intervalMs);
 
     return () => {
       clearInterval(interval);
-      clearTimeout(fadeInTimeout);
+      if (swapTimeout !== null) {
+        clearTimeout(swapTimeout);
+      }
     };
-  }, [prefersReducedMotion, intervalMs, fadeDurationMs, texts.length]);
+  }, [
+    prefersReducedMotion,
+    paused,
+    intervalMs,
+    fadeDurationMs,
+    texts.length,
+    resolvedReducedIndex,
+  ]);
+
+  const effectiveIndex = prefersReducedMotion ? resolvedReducedIndex : index;
 
   return {
-    displayText: texts[index] ?? texts[0],
+    displayText: texts[effectiveIndex] ?? texts[0] ?? '',
     isVisible,
   };
 };

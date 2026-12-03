@@ -199,4 +199,50 @@ describe('PapeleraPage (T-047, R-016, R-017)', () => {
       });
     });
   });
+
+  it('permite a media_admin (solo media:delete) restaurar medios sin mostrar Restaurar en entidades del diccionario (Spec 017 R-005)', () => {
+    useAuthStore.getState().setSession(
+      {
+        userId: 'media-admin',
+        email: 'media@namtrik.org',
+        roles: ['media_admin'],
+        permissions: ['media:read', 'media:write', 'media:delete'],
+      },
+      'token-media',
+    );
+
+    vi.mocked(useAdminModule.usePapelera).mockReturnValue({
+      data: {
+        items: [
+          {
+            id: 'med-9',
+            codigo: 'MED-9',
+            tipo: 'medio',
+            nivel: 'medio',
+            lema: 'kɵtɵ.mp3',
+            glosa: 'Pronunciación de casa tradicional',
+            deletedAt: date40DaysAgo,
+          },
+          {
+            id: 'sen-1',
+            codigo: 'C1.E001',
+            tipo: 'sentido',
+            nivel: 'sentido',
+            lema: 'ya',
+            glosa: 'casa',
+            deletedAt: date40DaysAgo,
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useAdminModule.usePapelera>);
+
+    render(<PapeleraPage />);
+
+    const restoreButtons = screen.getAllByRole('button', { name: /^restaurar$/i });
+    expect(restoreButtons).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /^purgar$/i })).toBeNull();
+  });
 });

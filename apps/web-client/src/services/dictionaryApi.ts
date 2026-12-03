@@ -9,7 +9,10 @@ import type {
   CulturalMediaSummary,
   CulturalMediaType,
   EstadoSentido,
+  HomeHeroConfig,
   Microfield,
+  PublicHeroSlide,
+  PublicVisualMedia,
   SemanticField,
   Term,
 } from '@/types/semanticField';
@@ -107,6 +110,8 @@ export interface ApiMicrofield {
   sentidos?: ApiSentido[];
   palabrasM1?: Array<{ palabra: ApiTerm }>;
   subniveles?: ApiMicrofield[];
+  portada?: PublicVisualMedia | null;
+  galeria?: PublicVisualMedia[];
 }
 
 export interface ApiSubfield {
@@ -117,6 +122,8 @@ export interface ApiSubfield {
   namtrikDescripcion: string | null;
   espanolDescripcion: string | null;
   imagen?: string | null;
+  portada?: PublicVisualMedia | null;
+  galeria?: PublicVisualMedia[];
   namtrikAudio?: string | null;
   espanolAudio?: string | null;
   medios?: ApiCulturalMedia[];
@@ -133,12 +140,31 @@ export interface ApiSemanticField {
   namtrikDescripcion: string | null;
   espanolDescripcion: string | null;
   imagen?: string | null;
+  portada?: PublicVisualMedia | null;
+  galeria?: PublicVisualMedia[];
   namtrikAudio?: string | null;
   espanolAudio?: string | null;
   medios?: ApiCulturalMedia[];
   slug: string;
   sentidos?: ApiSentido[];
   subcampos: ApiSubfield[];
+}
+
+export interface ApiSemanticFieldSummary {
+  id: string;
+  codigo?: string;
+  slug: string;
+  namtrikTermino: string;
+  espanolTermino: string;
+  namtrikDescripcion: string | null;
+  espanolDescripcion: string | null;
+  imagen?: string | null;
+  posicion: number;
+  estado?: string;
+  _count: {
+    subcampos: number;
+  };
+  portada: PublicVisualMedia | null;
 }
 
 export interface SearchResultLocation {
@@ -153,6 +179,7 @@ export interface SearchResultLocation {
 
 export interface SearchResultWord {
   id: string;
+  resultKey?: string;
   codigo?: string;
   namtrikTermino: string;
   espanolTermino: string;
@@ -197,6 +224,11 @@ export interface SearchResponse {
     total: number;
     totalPages: number;
   };
+}
+
+export interface ApiHomeHero {
+  config: HomeHeroConfig;
+  slides: PublicHeroSlide[];
 }
 
 export interface ApiHomeSlot {
@@ -266,8 +298,18 @@ export function fetchSemanticFields(signal?: AbortSignal): Promise<ApiSemanticFi
   return getJson<ApiSemanticField[]>('/api/dictionary/semantic-fields', signal);
 }
 
+export function fetchSemanticFieldsSummary(
+  signal?: AbortSignal,
+): Promise<ApiSemanticFieldSummary[]> {
+  return getJson<ApiSemanticFieldSummary[]>('/api/dictionary/semantic-fields?view=summary', signal);
+}
+
 export function fetchHomeSlots(signal?: AbortSignal): Promise<ApiHomeSlot[]> {
   return getJson<ApiHomeSlot[]>('/api/dictionary/home-slots', signal);
+}
+
+export function fetchHomeHero(signal?: AbortSignal): Promise<ApiHomeHero> {
+  return getJson<ApiHomeHero>('/api/dictionary/home-hero', signal);
 }
 
 export function fetchSemanticFieldBySlug(
@@ -278,6 +320,15 @@ export function fetchSemanticFieldBySlug(
     `/api/dictionary/semantic-fields/slug/${encodeURIComponent(slug)}`,
     signal,
   );
+}
+
+export function getSearchResultKey(
+  word: Pick<SearchResultWord, 'id' | 'resultKey' | 'tipoResultado' | 'codigo' | 'ubicacion'>,
+): string {
+  if (word.resultKey) return word.resultKey;
+  const entityType = word.tipoResultado ?? 'termino';
+  const discriminator = word.codigo || word.ubicacion?.ruta || '';
+  return discriminator ? `${entityType}:${word.id}:${discriminator}` : `${entityType}:${word.id}`;
 }
 
 export async function fetchSearch(query: string, signal?: AbortSignal): Promise<SearchResponse> {
@@ -328,8 +379,20 @@ export async function fetchSearch(query: string, signal?: AbortSignal): Promise<
       }
     }
 
+    const rawResultKey = item.resultKey ?? item.result_key;
+    const resultKey =
+      typeof rawResultKey === 'string' && rawResultKey.trim()
+        ? rawResultKey
+        : getSearchResultKey({
+            id,
+            tipoResultado,
+            codigo: item.codigo,
+            ubicacion,
+          });
+
     return {
       id,
+      resultKey,
       codigo: item.codigo,
       namtrikTermino,
       espanolTermino,
@@ -458,6 +521,8 @@ export function toMicrofield(api: ApiMicrofield): Microfield {
     description: api.espanolDescripcion ?? api.namtrikDescripcion ?? '',
     descriptionMisak: api.namtrikDescripcion ?? undefined,
     imagen: api.imagen ?? null,
+    portada: api.portada ?? null,
+    galeria: api.galeria ?? [],
     namtrikAudio: api.namtrikAudio ?? null,
     espanolAudio: api.espanolAudio ?? null,
     medios: medios && medios.length > 0 ? medios : undefined,
@@ -479,6 +544,8 @@ export function toSemanticField(api: ApiSemanticField): SemanticFieldContent {
     longDescription: api.espanolDescripcion ?? api.namtrikDescripcion ?? '',
     descriptionMisak: api.namtrikDescripcion ?? undefined,
     imagen: api.imagen ?? null,
+    portada: api.portada ?? null,
+    galeria: api.galeria ?? [],
     namtrikAudio: api.namtrikAudio ?? null,
     espanolAudio: api.espanolAudio ?? null,
     medios: fieldMedios && fieldMedios.length > 0 ? fieldMedios : undefined,
@@ -495,6 +562,8 @@ export function toSemanticField(api: ApiSemanticField): SemanticFieldContent {
         description: sub.espanolDescripcion ?? sub.namtrikDescripcion ?? '',
         descriptionMisak: sub.namtrikDescripcion ?? undefined,
         imagen: sub.imagen ?? null,
+        portada: sub.portada ?? null,
+        galeria: sub.galeria ?? [],
         namtrikAudio: sub.namtrikAudio ?? null,
         espanolAudio: sub.espanolAudio ?? null,
         medios: subMedios && subMedios.length > 0 ? subMedios : undefined,

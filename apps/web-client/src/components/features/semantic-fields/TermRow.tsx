@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/CulturalMediaLightbox';
 import { LazyImage } from '@/components/ui/LazyImage';
 import type { CulturalMediaSummary, FormaNamtrik, Term } from '@/types/semanticField';
+import { buildPublicMediaStreamUrl } from '@/utils/mediaUrl';
 
 interface TermRowProps {
   term: Term;
@@ -269,7 +270,7 @@ export const TermRow = ({ term }: TermRowProps) => {
             className="relative shrink-0 aspect-square w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-black/55 border border-[#0055AA]/50 hover:border-[#E52D6D] transition-all shadow-md group focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
           >
             <LazyImage
-              src={img.streamUrl ?? `/api/media/${img.uuid}/stream`}
+              src={buildPublicMediaStreamUrl(img.uuid, { variant: 'thumb_320' })}
               alt={img.descripcionEspanol ?? `Miniatura ${idx + 1} de ${term.misak}`}
               width={img.anchoPx ?? undefined}
               height={img.altoPx ?? undefined}

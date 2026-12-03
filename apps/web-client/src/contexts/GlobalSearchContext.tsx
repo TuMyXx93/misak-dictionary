@@ -136,14 +136,14 @@ export const GlobalSearchProvider = ({ children }: { children: ReactNode }) => {
         return;
       }
 
-      if (event.key === 'Escape' && isOpen) {
-        setIsOpen(false);
+      if (event.key === 'Escape' && isOpen && !event.isComposing && event.keyCode !== 229) {
+        closeSearch();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, closeSearch]);
 
   return (
     <GlobalSearchContext.Provider

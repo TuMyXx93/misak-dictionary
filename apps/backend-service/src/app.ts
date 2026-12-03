@@ -13,6 +13,7 @@ import type { FastifyError, FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import { TokenService } from './infrastructure/auth/TokenService.js';
 import { APP_VERSION, corsOrigins, env, isDevelopment, logConfig } from './shared/config/env.js';
+import { AppError } from './shared/errors/AppError.js';
 import { createRateLimitPluginOptions } from './shared/http/rateLimitPolicy.js';
 
 /**
@@ -252,6 +253,14 @@ export const buildApp = async (): Promise<FastifyInstance> => {
   });
 
   /**
+   * Admin Home Routes (Protected API — slides del Hero y HomeSlots, Spec 017)
+   */
+  const { adminHomeRoutes } = await import('./api/admin/routes/adminHomeRoutes.js');
+  await app.register(adminHomeRoutes, {
+    prefix: '/api/admin/home',
+  });
+
+  /**
    * Cabecera Cache-Control: no-store en rutas autenticadas y administrativas (R-024)
    * Previene almacenamiento en cachés intermedias, proxies o historial de navegación.
    */
@@ -311,11 +320,13 @@ export const buildApp = async (): Promise<FastifyInstance> => {
 
     // Error HTTP del plugin sensible o AppError con código tipado
     if (error.statusCode) {
+      const details = error instanceof AppError && error.details ? error.details : undefined;
       return reply.code(error.statusCode).send({
         statusCode: error.statusCode,
         error: error.name,
         code: errorCode ?? (error.statusCode === 429 ? 'RATE_LIMITED' : error.name),
         message: error.message,
+        ...(details ?? {}),
       });
     }
 

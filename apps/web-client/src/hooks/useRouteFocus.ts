@@ -1,43 +1,119 @@
 /**
  * @module useRouteFocus
  * @description Hook that moves focus to the main heading (h1) when route changes.
- *              Used internally by FieldLayout for focus management on navigation.
- * @see FieldLayout
+ *              Supports async loading transitions via a bounded MutationObserver and
+ *              skips when any location.hash (deep-link or home section anchor) is active.
+ * @see PublicLayout
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { isDeepLinkHash } from './useDeepLinkAnchor';
+
+const HEADING_WAIT_MS = 3000;
+
+const shouldPreserveUserFocus = (h1: HTMLHeadingElement): boolean => {
+  if (document.querySelector('dialog[open]')) {
+    return true;
+  }
+  const active = document.activeElement;
+  if (!active || active === document.body || active === document.documentElement || active === h1) {
+    return false;
+  }
+  const mainEl = document.getElementById('main-content');
+  if (
+    mainEl?.contains(active) &&
+    active.matches('input, textarea, select, [contenteditable="true"]')
+  ) {
+    return true;
+  }
+  return false;
+};
 
 /**
  * Moves focus to the h1 element when the route pathname changes,
- * unless a deep-link hash (#term-* or #subnivel-*) is active so that
+ * unless a URL hash (#term-*, #subnivel-*, or section anchor) is active so that
  * viewport scroll anchoring is never overridden back to the page top.
- *
- * @example
- * ```tsx
- * const MyPage = () => {
- *   useRouteFocus();
- *   return <h1>Page Title</h1>;
- * };
- * ```
  */
-export const useRouteFocus = (): void => {
+export const useRouteFocus = (pageTitle?: string): void => {
   const location = useLocation();
+  const lastPathnameRef = useRef<string | null>(null);
+  const focusedPathnameRef = useRef<string | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: el foco al h1 debe dispararse en cada transición de ruta (pathname) salvo hash de deep-link
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pageTitle re-evalúa el foco tras hidratación asíncrona de consultas
   useEffect(() => {
-    // Si la navegación apunta a un término o subnivel específico, no desplazar de vuelta al h1
-    if (isDeepLinkHash(location.hash)) {
+    if (lastPathnameRef.current !== location.pathname) {
+      lastPathnameRef.current = location.pathname;
+      focusedPathnameRef.current = null;
+    }
+
+    // Si hay cualquier hash en la URL (#term-*, #subnivel-* o anclas de sección), respetar el anclaje
+    if (location.hash) {
       return;
     }
 
-    // Find the h1 in the document and move focus to it without forcing unexpected scroll jumps
-    const h1 = document.querySelector('h1');
-    if (h1) {
-      const timer = setTimeout(() => {
-        h1.focus({ preventScroll: true });
-      }, 0);
-      return () => clearTimeout(timer);
+    if (focusedPathnameRef.current === location.pathname) {
+      return;
     }
-  }, [location.pathname, location.hash]);
+
+    const focusHeading = (h1: HTMLHeadingElement): boolean => {
+      if (shouldPreserveUserFocus(h1)) {
+        return false;
+      }
+      if (!h1.hasAttribute('tabindex')) {
+        h1.setAttribute('tabindex', '-1');
+      }
+      h1.focus({ preventScroll: true });
+      focusedPathnameRef.current = location.pathname;
+      return true;
+    };
+
+    const findHeading = (): HTMLHeadingElement | null => {
+      const scope = document.getElementById('main-content') ?? document;
+      return scope.querySelector('h1');
+    };
+
+    const initialHeading = findHeading();
+    if (initialHeading) {
+      const timer = window.setTimeout(() => {
+        const currentHeading = findHeading();
+        if (currentHeading) {
+          focusHeading(currentHeading);
+        }
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (typeof MutationObserver === 'undefined') {
+      return;
+    }
+
+    let observer: MutationObserver | null = null;
+    let maxWaitTimer: number | null = null;
+
+    const cleanupObserver = () => {
+      if (observer) {
+        observer.disconnect();
+        observer = null;
+      }
+      if (maxWaitTimer !== null) {
+        window.clearTimeout(maxWaitTimer);
+        maxWaitTimer = null;
+      }
+    };
+
+    const observeRoot = document.getElementById('main-content') ?? document.body;
+    observer = new MutationObserver(() => {
+      const heading = findHeading();
+      if (heading) {
+        focusHeading(heading);
+        cleanupObserver();
+      }
+    });
+    observer.observe(observeRoot, { childList: true, subtree: true });
+
+    maxWaitTimer = window.setTimeout(cleanupObserver, HEADING_WAIT_MS);
+
+    return () => {
+      cleanupObserver();
+    };
+  }, [location.pathname, location.hash, pageTitle]);
 };

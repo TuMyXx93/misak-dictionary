@@ -185,4 +185,55 @@ describe('AdminMediaUploadModal', () => {
       screen.getByText('El video seleccionado supera el límite máximo permitido de 100 MB.'),
     ).toBeDefined();
   });
+
+  it('exige altText para imágenes y envía drag-and-drop + consentimiento + única FK taxonómica', async () => {
+    mockMutateAsync.mockResolvedValueOnce({
+      data: { id: '3', uuid: 'uuid-img-3', filename: 'tejido.webp', tipo: 'imagen' },
+    });
+
+    render(
+      <AdminMediaUploadModal
+        isOpen={true}
+        onClose={mockOnClose}
+        campoSemanticoId="c-1"
+        subcampoSemanticoId="s-2"
+        microcampoId="m-3"
+        onSuccess={mockOnSuccess}
+      />,
+    );
+
+    const dropButton = screen.getByRole('button', {
+      name: /Arrastra tu archivo aquí o haz clic/i,
+    });
+    const imageFile = new File(['img'], 'tejido.webp', { type: 'image/webp' });
+    fireEvent.drop(dropButton, { dataTransfer: { files: [imageFile] } });
+
+    const btnSubmit = screen.getByRole('button', { name: 'Subir Medio Cultural' });
+    fireEvent.click(btnSubmit);
+
+    // Exige Alt Text obligatorio para imágenes
+    expect(
+      screen.getByText(/texto alternativo descriptivo \(Alt Text\) es obligatorio/i),
+    ).toBeInTheDocument();
+
+    const altInput = screen.getByLabelText(/Texto alternativo descriptivo/i);
+    fireEvent.change(altInput, { target: { value: 'Chumbe tradicional Misak' } });
+
+    const consentCheckbox = screen.getByLabelText(/consentimiento comunitario/i);
+    fireEvent.click(consentCheckbox);
+
+    fireEvent.click(btnSubmit);
+
+    await waitFor(() => {
+      expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+    });
+
+    const submitted = mockMutateAsync.mock.calls[0][0] as FormData;
+    expect(submitted.get('altText')).toBe('Chumbe tradicional Misak');
+    expect(submitted.get('consentimientoComunitario')).toBe('true');
+    // Solo se envía el nodo taxonómico más específico (microcampoId)
+    expect(submitted.get('microcampoId')).toBe('m-3');
+    expect(submitted.get('subcampoSemanticoId')).toBeNull();
+    expect(submitted.get('campoSemanticoId')).toBeNull();
+  });
 });

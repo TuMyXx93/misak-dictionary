@@ -14,6 +14,8 @@ vi.mock('@/hooks/useAdmin', () => ({
   useRatificarLote: vi.fn(),
   useAdminMediaList: vi.fn(),
   useRatifyAdminMedia: vi.fn(),
+  useAdminHeroSlides: vi.fn(),
+  useRatifyHeroSlide: vi.fn(),
 }));
 
 describe('RevisionPage (T-045, R-011, R-013, R-014, R-025)', () => {
@@ -36,6 +38,7 @@ describe('RevisionPage (T-045, R-011, R-013, R-014, R-025)', () => {
   const mockRevertirMutateAsync = vi.fn();
   const mockRatificarLoteMutateAsync = vi.fn();
   const mockRatifyMediaMutateAsync = vi.fn();
+  const mockRatifyHeroSlideMutateAsync = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -108,6 +111,37 @@ describe('RevisionPage (T-045, R-011, R-013, R-014, R-025)', () => {
       isError: false,
       error: null,
     } as unknown as ReturnType<typeof useAdminModule.useAdminMediaList>);
+
+    vi.mocked(useAdminModule.useAdminHeroSlides).mockReturnValue({
+      data: [
+        {
+          id: 'hero-1',
+          uuid: 'uuid-hero-1',
+          medioId: 'med-hero-1',
+          orden: 0,
+          activo: true,
+          tituloCortoNamtrik: 'Misak Pirɵ',
+          tituloCortoEspanol: 'Territorio Ancestral',
+          scrimIntensity: 'medium',
+          focalX: 50,
+          focalY: 45,
+          mobileFocalX: 50,
+          mobileFocalY: 50,
+          estado: 'borrador',
+          version: 3,
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useAdminModule.useAdminHeroSlides>);
+
+    vi.mocked(useAdminModule.useRatifyHeroSlide).mockReturnValue({
+      mutateAsync: mockRatifyHeroSlideMutateAsync,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useRatifyHeroSlide>);
 
     vi.mocked(useAdminModule.useRatifyAdminMedia).mockReturnValue({
       mutateAsync: mockRatifyMediaMutateAsync,
@@ -301,6 +335,26 @@ describe('RevisionPage (T-045, R-011, R-013, R-014, R-025)', () => {
 
     await waitFor(() => {
       expect(mockRatifyMediaMutateAsync).toHaveBeenCalledWith('med-pend-1');
+      expect(screen.getByRole('alert')).toHaveTextContent(/ratificado exitosamente/i);
+    });
+  });
+
+  it('permite cambiar a la pestaña Slides del Hero y ratificar slides en borrador', async () => {
+    mockRatifyHeroSlideMutateAsync.mockResolvedValueOnce({ id: 'hero-1', estado: 'ratificado' });
+    renderComponent();
+
+    const heroTab = screen.getByRole('tab', { name: /slides del hero/i });
+    expect(heroTab).toHaveTextContent('(1)');
+    await userEvent.click(heroTab);
+
+    expect(screen.getByText('Territorio Ancestral')).toBeInTheDocument();
+    expect(screen.getByText('Misak Pirɵ')).toBeInTheDocument();
+
+    const ratifyHeroBtn = screen.getByRole('button', { name: /ratificar slide/i });
+    await userEvent.click(ratifyHeroBtn);
+
+    await waitFor(() => {
+      expect(mockRatifyHeroSlideMutateAsync).toHaveBeenCalledWith({ id: 'hero-1', version: 3 });
       expect(screen.getByRole('alert')).toHaveTextContent(/ratificado exitosamente/i);
     });
   });

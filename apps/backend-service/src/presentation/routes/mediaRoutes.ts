@@ -1,66 +1,45 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
 import { GetMediaStreamUseCase } from '../../application/use-cases/media/GetMediaStreamUseCase.js';
-import { TokenService } from '../../infrastructure/auth/TokenService.js';
 import { PrismaMedioCulturalRepository } from '../../infrastructure/repositories/MedioCulturalRepository.js';
-import { PermissionRepository } from '../../infrastructure/repositories/PermissionRepository.js';
-import { PERMISSIONS } from '../../shared/auth/permissions.js';
-import { LocalStorageService } from '../../shared/storage/local-storage.service.js';
+import { AppError } from '../../shared/errors/AppError.js';
+import { createStorageService } from '../../shared/storage/storage.factory.js';
 import { sendMediaStreamError, sendMediaStreamResponse } from '../helpers/sendMediaStream.js';
 
-interface StreamQuery {
-  download?: string;
-}
-
-const tokenService = new TokenService();
-const permissionRepository = new PermissionRepository();
-
-function extractMediaToken(request: FastifyRequest): string | null {
-  const authHeader = request.headers.authorization;
-  if (authHeader?.startsWith('Bearer ')) {
-    const bearer = authHeader.slice(7).trim();
-    if (bearer) return bearer;
-  }
-
-  const cookies = (request as FastifyRequest & { cookies?: Record<string, string | undefined> })
-    .cookies;
-  const cookieToken = cookies?.['misak_at'];
-  return cookieToken && cookieToken.trim().length > 0 ? cookieToken.trim() : null;
-}
-
-async function canAuthenticatedUserReadDrafts(request: FastifyRequest): Promise<boolean> {
-  const token = extractMediaToken(request);
-  if (!token) return false;
-
-  const payload = tokenService.verifyAccessToken(token);
-  if (!payload) return false;
-
-  try {
-    const permissions = await permissionRepository.findPermissionNamesForUser(payload.userId);
-    return (
-      permissions.includes(PERMISSIONS.MEDIOS_LEER) ||
-      permissions.includes(PERMISSIONS.DICCIONARIO_LEER)
-    );
-  } catch {
-    return false;
-  }
-}
+const PublicStreamQuerySchema = z.object({
+  download: z.enum(['0', '1', 'true', 'false']).optional(),
+  v: z.enum(['thumb_320', 'card_640', 'medium_1024', 'hero_1600']).optional(),
+  h: z
+    .string()
+    .regex(/^[a-f0-9]{8,64}$/i, 'Parámetro h inválido')
+    .optional(),
+});
 
 export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
   const mediaRepo = new PrismaMedioCulturalRepository();
-  const storageService = new LocalStorageService();
+  const storageService = createStorageService();
   const getMediaStreamUseCase = new GetMediaStreamUseCase(mediaRepo, storageService);
 
   /**
    * GET /api/media/:uuid/stream
-   * Streaming de audio con HTTP Range 206, descarga (?download=1) y lectura autenticada de borradores
+   * Streaming público estrictamente restringido a medios ratificados (variantes WebP ?v=, HTTP Range 206, descarga ?download=1)
    */
   fastify.get(
     '/:uuid/stream',
-    async (
-      request: FastifyRequest<{ Params: { uuid: string }; Querystring: StreamQuery }>,
-      reply: FastifyReply,
-    ) => {
+    async (request: FastifyRequest<{ Params: { uuid: string } }>, reply: FastifyReply) => {
       const { uuid } = request.params;
+      const parsedQuery = PublicStreamQuerySchema.safeParse(request.query);
+      if (!parsedQuery.success) {
+        return sendMediaStreamError(
+          request,
+          reply,
+          new AppError(
+            parsedQuery.error.issues[0]?.message ?? 'Parámetros de consulta inválidos',
+            400,
+          ),
+        );
+      }
+
       const rangeHeader = request.headers.range;
       const ifRangeHeader =
         typeof request.headers['if-range'] === 'string' ? request.headers['if-range'] : undefined;
@@ -68,23 +47,28 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
         typeof request.headers['if-none-match'] === 'string'
           ? request.headers['if-none-match']
           : undefined;
-      const isDownload = request.query?.download === '1' || request.query?.download === 'true';
+      const isDownload = parsedQuery.data.download === '1' || parsedQuery.data.download === 'true';
 
       const isHead = request.method === 'HEAD';
 
       try {
         const result = await getMediaStreamUseCase.execute({
           uuid,
+          variant: parsedQuery.data.v,
+          cacheHash: parsedQuery.data.h,
           rangeHeader,
-          canReadDrafts: () => canAuthenticatedUserReadDrafts(request),
+          canReadDrafts: false,
           ...(ifRangeHeader ? { ifRangeHeader } : {}),
           ...(ifNoneMatchHeader ? { ifNoneMatchHeader } : {}),
           ...(isHead ? { headOnly: true } : {}),
         });
 
         return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
+          contentType: result.contentType,
           etag: result.etag,
           notModified: result.notModified,
+          lastModified: result.lastModified,
+          isImmutableCache: Boolean(result.isImmutableCache) && !isDownload,
         });
       } catch (err: unknown) {
         return sendMediaStreamError(request, reply, err);
@@ -120,6 +104,7 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
         duracionSegundos: medio.duracionSegundos,
         anchoPx: medio.anchoPx,
         altoPx: medio.altoPx,
+        altText: medio.altText ?? null,
         hablanteAutor: medio.hablanteAutor,
         varianteDialectal: medio.varianteDialectal,
         descripcionEspanol: medio.descripcionEspanol,
@@ -128,6 +113,13 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
         posterUuid: medio.posterUuid ?? null,
         metadata: medio.metadata ?? null,
         streamUrl: `/api/media/${medio.uuid}/stream`,
+        variantes: (medio.variantes ?? []).map((v) => ({
+          perfil: v.perfil,
+          formato: v.formato,
+          anchoPx: v.anchoPx,
+          altoPx: v.altoPx,
+          url: `/api/media/${medio.uuid}/stream?v=${v.perfil}&h=${v.hashSha256.slice(0, 8)}`,
+        })),
       });
     },
   );

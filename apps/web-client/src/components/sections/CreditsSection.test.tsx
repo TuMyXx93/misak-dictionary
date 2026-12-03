@@ -46,27 +46,23 @@ describe('CreditsSection', () => {
     expect(contactTitle).not.toHaveClass('text-primary');
   });
 
-  it('muestra todos los emails de contacto', () => {
+  it('muestra todos los emails de contacto con tap target >= 48px (min-h-12)', () => {
     render(<CreditsSection />);
 
     TEXTS.CREDITS.EMAILS.forEach((email) => {
-      const emailElement = screen.getByText(email);
-      expect(emailElement).toBeInTheDocument();
+      const emailLink = screen.getByRole('link', { name: email });
+      expect(emailLink).toHaveAttribute('href', `mailto:${email}`);
+      expect(emailLink).toHaveClass('min-h-12');
     });
   });
 
-  it('muestra el número correcto de emails', () => {
-    render(<CreditsSection />);
-
-    const emails = screen.getAllByText(/.*@.*/);
-    expect(emails.length).toBeGreaterThanOrEqual(TEXTS.CREDITS.EMAILS.length);
-  });
-
-  it('renderiza los links de redes sociales', () => {
+  it('elimina enlaces muertos href="#" y expone el sentinela #home-end-sentinel (R-004, R-009)', () => {
     const { container } = render(<CreditsSection />);
 
-    const socialLinks = container.querySelectorAll('a[aria-label]');
-    expect(socialLinks.length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('a[href="#"]')).toHaveLength(0);
+    const sentinel = container.querySelector('#home-end-sentinel');
+    expect(sentinel).toBeInTheDocument();
+    expect(sentinel).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('tiene el divider neutro entre secciones (R-011)', () => {
@@ -76,11 +72,12 @@ describe('CreditsSection', () => {
     expect(divider).toBeInTheDocument();
   });
 
-  it('aplica las clases de estilo correctas y región accesible aria-labelledby', () => {
+  it('aplica clases de capítulo scroll-mt-16 sin snap-start ni min-h-dvh y región accesible aria-labelledby', () => {
     const { container } = render(<CreditsSection />);
 
     const section = container.querySelector('section#creditos');
-    expect(section).toHaveClass('min-h-dvh', 'snap-start', 'bg-background');
+    expect(section).toHaveClass('scroll-mt-16', 'bg-background');
+    expect(section).not.toHaveClass('min-h-dvh', 'snap-start');
     expect(section).toHaveAttribute('aria-labelledby', 'creditos-heading');
   });
 
@@ -111,12 +108,5 @@ describe('CreditsSection', () => {
 
     const section = container.querySelector('section');
     expect(section).toHaveClass('flex', 'items-center', 'justify-center');
-  });
-
-  it('los iconos de redes sociales son interactivos', () => {
-    const { container } = render(<CreditsSection />);
-
-    const socialLinks = container.querySelectorAll('.hover\\:text-white');
-    expect(socialLinks.length).toBeGreaterThan(0);
   });
 });

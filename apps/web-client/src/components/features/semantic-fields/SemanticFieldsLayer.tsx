@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getSemanticFieldConfig, SEMANTIC_FIELDS } from '@/constants/semanticFields';
 import { useHomeSlots } from '@/hooks/useDictionary';
@@ -57,8 +57,32 @@ export const SemanticFieldsLayer = () => {
   const [activeField, setActiveField] = useState<SemanticFieldSummary | null>(null);
   const [triggerId, setTriggerId] = useState<string | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [isStageVisible, setIsStageVisible] = useState(true);
+  const stageRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const navigate = useNavigate();
+
+  // Pausa las animaciones CSS del drift cuando la constelación sale del viewport
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setIsStageVisible(entry.isIntersecting);
+        }
+      },
+      { rootMargin: '100px 0px', threshold: 0 },
+    );
+
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   // Perfiles de constelación interactiva bidimensional (preserva interactividad en todos los viewports)
   const isLandscapeCompact = useMediaQuery('(max-height: 539px)');
@@ -124,8 +148,10 @@ export const SemanticFieldsLayer = () => {
   return (
     <>
       <div
+        ref={stageRef}
         data-constellation-profile={profile}
-        className="relative z-20 flex-1 w-full max-w-6xl mx-auto min-h-0 pointer-events-none"
+        data-drift-paused={isStageVisible ? 'false' : 'true'}
+        className="relative z-20 flex-1 w-full max-w-6xl mx-auto min-h-[220px] pointer-events-none"
       >
         {items.map(({ key, field, targetSlug }, index) => (
           <SemanticFieldButton

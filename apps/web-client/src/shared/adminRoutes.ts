@@ -56,6 +56,15 @@ export const ADMIN_ROUTE_POLICIES: readonly AdminRoutePolicy[] = [
     anyOfPermissions: [PERMISSIONS.MEDIOS_LEER, PERMISSIONS.MEDIOS_ESCRIBIR],
   },
   {
+    path: '/admin/portada',
+    permission: PERMISSIONS.MEDIOS_ESCRIBIR,
+    anyOfPermissions: [
+      PERMISSIONS.MEDIOS_ESCRIBIR,
+      PERMISSIONS.AJUSTES_GESTIONAR,
+      PERMISSIONS.TAXONOMIA_RATIFICAR,
+    ],
+  },
+  {
     path: '/admin/revision',
     permission: PERMISSIONS.DICCIONARIO_LEER,
     anyOfPermissions: [
@@ -67,6 +76,7 @@ export const ADMIN_ROUTE_POLICIES: readonly AdminRoutePolicy[] = [
   {
     path: '/admin/papelera',
     permission: PERMISSIONS.DICCIONARIO_BORRAR,
+    anyOfPermissions: [PERMISSIONS.DICCIONARIO_BORRAR, PERMISSIONS.MEDIOS_BORRAR],
   },
   {
     path: '/admin/usuarios',
@@ -173,7 +183,10 @@ export function resolveFirstAllowedRoute(user: AdminUserLike | null | undefined)
   if (permissions.has(PERMISSIONS.AJUSTES_GESTIONAR)) {
     return '/admin/ajustes';
   }
-  if (permissions.has(PERMISSIONS.DICCIONARIO_BORRAR)) {
+  if (
+    permissions.has(PERMISSIONS.DICCIONARIO_BORRAR) ||
+    permissions.has(PERMISSIONS.MEDIOS_BORRAR)
+  ) {
     return '/admin/papelera';
   }
 

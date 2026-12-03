@@ -75,7 +75,8 @@ describe('GallerySection', () => {
     const { container } = render(<GallerySection />);
 
     const section = container.querySelector('section');
-    expect(section).toHaveClass('min-h-dvh', 'snap-start', 'bg-background');
+    expect(section).toHaveClass('scroll-mt-16', 'bg-background');
+    expect(section).not.toHaveClass('min-h-dvh', 'snap-start');
   });
 
   it('los títulos tienen el estilo correcto', () => {

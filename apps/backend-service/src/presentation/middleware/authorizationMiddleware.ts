@@ -76,12 +76,17 @@ export function requirePermission(
     }
 
     const permisos = await resolvePermissions(user.userId);
+    request.userPermissions = permisos;
 
     if (!permisos.includes(permission)) {
+      request.log?.warn?.(
+        { userId: user.userId.toString(), requiredPermission: permission },
+        'Acceso denegado por falta de permiso',
+      );
       return reply.status(403).send({
         statusCode: 403,
         error: 'Forbidden',
-        message: `Se requiere el permiso ${permission}`,
+        message: 'No cuentas con autorización para realizar esta acción.',
       });
     }
   };
@@ -108,13 +113,18 @@ export function requireAnyPermission(
     }
 
     const permisos = await resolvePermissions(user.userId);
+    request.userPermissions = permisos;
     const hasAny = permissions.some((permission) => permisos.includes(permission));
 
     if (!hasAny) {
+      request.log?.warn?.(
+        { userId: user.userId.toString(), requiredPermissions: permissions },
+        'Acceso denegado por falta de permisos requeridos',
+      );
       return reply.status(403).send({
         statusCode: 403,
         error: 'Forbidden',
-        message: `Se requiere al menos uno de estos permisos: ${permissions.join(', ')}`,
+        message: 'No cuentas con autorización para realizar esta acción.',
       });
     }
   };

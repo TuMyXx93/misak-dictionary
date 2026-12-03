@@ -74,4 +74,59 @@ describe('CulturalResourceRegistry & resolveBilingualTitle', () => {
       screen.getAllByText('Recorrido por la casa tradicional Misak').length,
     ).toBeGreaterThanOrEqual(1);
   });
+
+  it('renderiza galería visual y restaura exactamente el foco al disparador pulsado al cerrar (Spec 017 T-028)', () => {
+    render(
+      <AudioPlayerProvider>
+        <SectionMediaShowcase
+          title="Ya"
+          galeria={[
+            {
+              id: '1',
+              uuid: 'gal-1',
+              altText: 'Cocina tradicional',
+              anchoPx: 1200,
+              altoPx: 800,
+              focalX: 50,
+              focalY: 50,
+              fallbackUrl: '/api/media/gal-1/stream',
+              variants: [],
+              creditos: {
+                autor: 'Comunidad',
+                variante: 'Guambía',
+                licencia: 'CC-BY-NC-SA',
+                descripcionNamtrik: null,
+                descripcionEspanol: null,
+              },
+            },
+            {
+              id: '2',
+              uuid: 'gal-2',
+              altText: 'Techo de paja',
+              anchoPx: 1200,
+              altoPx: 800,
+              focalX: 50,
+              focalY: 50,
+              fallbackUrl: '/api/media/gal-2/stream',
+              variants: [],
+              creditos: {
+                autor: 'Comunidad',
+                variante: 'Guambía',
+                licencia: 'CC-BY-NC-SA',
+                descripcionNamtrik: null,
+                descripcionEspanol: null,
+              },
+            },
+          ]}
+        />
+      </AudioPlayerProvider>,
+    );
+
+    const secondThumb = screen.getByRole('button', { name: 'Ver imagen 2 de 2: Techo de paja' });
+    fireEvent.click(secondThumb);
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar visor de imagen cultural' }));
+    expect(document.activeElement).toBe(secondThumb);
+  });
 });

@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 import type { MedioCultural } from '../../../domain/entities/MedioCultural.js';
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
 import { AppError } from '../../../shared/errors/AppError.js';
+import type { ImageVariantProfile } from '../../../shared/media/ImageProcessingService.js';
 import type {
   IStorageService,
   StreamFileOptions,
@@ -10,6 +11,8 @@ import type {
 
 export interface GetMediaStreamInput {
   uuid: string;
+  variant?: ImageVariantProfile | undefined;
+  cacheHash?: string | undefined;
   rangeHeader?: string | undefined;
   ifRangeHeader?: string | undefined;
   ifNoneMatchHeader?: string | undefined;
@@ -20,9 +23,12 @@ export interface GetMediaStreamInput {
 
 export interface GetMediaStreamOutput {
   streamResult: StreamFileResult;
+  contentType: string;
   medio: MedioCultural;
   etag?: string | undefined;
   notModified?: boolean | undefined;
+  lastModified?: Date | undefined;
+  isImmutableCache?: boolean | undefined;
 }
 
 function matchesIfNoneMatch(headerValue: string, etag: string): boolean {
@@ -106,36 +112,56 @@ export class GetMediaStreamUseCase {
       throw new AppError('Archivo multimedia no encontrado', 404);
     }
 
-    // Gobernanza Cultural: Solo evaluamos permisos cuando el medio está en borrador para evitar consultas innecesarias en recursos públicos (R-002)
-    if (medio.estado === 'borrador') {
+    // Gobernanza Cultural: Solo evaluamos permisos cuando el medio no está ratificado y devolvemos 404 homogéneo en público (Spec 017 R-002)
+    if (medio.estado !== 'ratificado') {
       const canRead =
         typeof input.canReadDrafts === 'function'
           ? await input.canReadDrafts()
           : Boolean(input.canReadDrafts);
 
       if (!canRead) {
-        throw new AppError(
-          'El archivo multimedia se encuentra en estado borrador y no está disponible públicamente',
-          403,
-        );
+        throw new AppError('Archivo multimedia no encontrado', 404);
       }
     }
 
-    const etag = medio.hashSha256 ? `"${medio.hashSha256}"` : undefined;
+    const matchedVariant =
+      input.variant && medio.tipo === 'imagen'
+        ? medio.variantes?.find((v) => v.perfil === input.variant && v.formato === 'webp')
+        : undefined;
+
+    const targetObjectKey = matchedVariant ? matchedVariant.objectKey : medio.filename;
+    const targetMimeType = matchedVariant ? matchedVariant.mimeType : medio.mimetype;
+    const targetHash = matchedVariant ? matchedVariant.hashSha256 : medio.hashSha256;
+    const targetTotalBytes = matchedVariant
+      ? matchedVariant.sizeBytes
+      : Number(medio.sizeBytes ?? 0);
+
+    const etag = targetHash ? `"${targetHash}"` : undefined;
+    const isImmutableCache = Boolean(
+      medio.estado === 'ratificado' &&
+        input.cacheHash &&
+        targetHash &&
+        targetHash.toLowerCase().startsWith(input.cacheHash.toLowerCase()),
+    );
+    const defaultLastModified = medio.updatedAt ?? medio.createdAt;
 
     if (etag && input.ifNoneMatchHeader && matchesIfNoneMatch(input.ifNoneMatchHeader, etag)) {
       return {
         streamResult: {
           stream: Readable.from([]),
-          totalSize: Number(medio.sizeBytes ?? 0),
+          totalBytes: targetTotalBytes,
           start: 0,
-          end: 0,
+          end: targetTotalBytes > 0 ? targetTotalBytes - 1 : 0,
+          contentLength: targetTotalBytes,
           isPartial: false,
-          contentType: medio.mimetype,
+          lastModified: defaultLastModified,
         },
+        contentType: targetMimeType,
         medio,
         etag,
         notModified: true,
+        lastModified: defaultLastModified,
+        isImmutableCache,
       };
     }
 
@@ -155,17 +181,17 @@ export class GetMediaStreamUseCase {
           }
         : undefined;
 
-    const streamResult = await this.storageService.getStream(
-      medio.filename,
-      medio.mimetype,
-      streamOptions,
-    );
+    const streamResult = await this.storageService.getObjectStream(targetObjectKey, streamOptions);
+    const lastModified = streamResult.lastModified ?? defaultLastModified;
 
     return {
       streamResult,
+      contentType: targetMimeType,
       medio,
       ...(etag ? { etag } : {}),
       notModified: false,
+      lastModified,
+      isImmutableCache,
     };
   }
 }

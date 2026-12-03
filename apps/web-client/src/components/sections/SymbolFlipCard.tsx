@@ -36,6 +36,10 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
   const shouldReduceMotion = useReducedMotion();
   const [isFlipped, setIsFlipped] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const articleRef = useRef<HTMLElement | null>(null);
+  const frontButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const pendingFocusRef = useRef<'close' | 'front' | null>(null);
 
   const hasDetails = Boolean(item.details);
 
@@ -58,6 +62,7 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
       if (e.pointerType === 'mouse') {
         clearHoverTimeout();
         hoverTimeoutRef.current = setTimeout(() => {
+          pendingFocusRef.current = null;
           setIsFlipped(true);
         }, 120);
       }
@@ -71,6 +76,7 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
       if (e.pointerType === 'mouse') {
         clearHoverTimeout();
         hoverTimeoutRef.current = setTimeout(() => {
+          pendingFocusRef.current = null;
           setIsFlipped(false);
         }, 150);
       }
@@ -78,26 +84,50 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
     [hasDetails, clearHoverTimeout],
   );
 
-  const toggleFlip = useCallback(() => {
+  const handleOpenCard = useCallback(() => {
     if (!hasDetails) return;
     clearHoverTimeout();
-    setIsFlipped((prev) => !prev);
+    pendingFocusRef.current = 'close';
+    setIsFlipped(true);
   }, [hasDetails, clearHoverTimeout]);
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (!hasDetails) return;
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleFlip();
-      } else if (e.key === 'Escape' && isFlipped) {
-        e.preventDefault();
-        clearHoverTimeout();
-        setIsFlipped(false);
-      }
+  const handleCloseCard = useCallback(
+    (restoreFocus = true) => {
+      clearHoverTimeout();
+      pendingFocusRef.current = restoreFocus ? 'front' : null;
+      setIsFlipped(false);
     },
-    [hasDetails, isFlipped, toggleFlip, clearHoverTimeout],
+    [clearHoverTimeout],
   );
+
+  useEffect(() => {
+    if (!hasDetails) return;
+    if (isFlipped && pendingFocusRef.current === 'close') {
+      pendingFocusRef.current = null;
+      closeButtonRef.current?.focus();
+    } else if (!isFlipped && pendingFocusRef.current === 'front') {
+      pendingFocusRef.current = null;
+      frontButtonRef.current?.focus();
+    }
+  }, [hasDetails, isFlipped]);
+
+  useEffect(() => {
+    if (!hasDetails || !isFlipped) return;
+    const onDocumentKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const focusWasInside = Boolean(
+        articleRef.current &&
+          document.activeElement &&
+          articleRef.current.contains(document.activeElement),
+      );
+      e.preventDefault();
+      handleCloseCard(focusWasInside);
+    };
+    document.addEventListener('keydown', onDocumentKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onDocumentKeyDown);
+    };
+  }, [hasDetails, isFlipped, handleCloseCard]);
 
   useEffect(() => {
     return () => {
@@ -105,29 +135,62 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
     };
   }, [clearHoverTimeout]);
 
+  const frontFaceContent = (
+    <>
+      {item.containEmblem ? (
+        <picture className="w-full h-full p-6 sm:p-8 flex items-center justify-center">
+          {item.webpUrl && <source srcSet={item.webpUrl} type="image/webp" />}
+          <img
+            src={item.url}
+            alt={item.alt}
+            loading="lazy"
+            decoding="async"
+            width={512}
+            height={512}
+            className="max-w-full max-h-full w-auto h-auto object-contain drop-shadow-2xl transition-transform duration-500 group-hover:scale-105"
+          />
+        </picture>
+      ) : (
+        <LazyImage
+          alt={item.alt}
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          src={item.url}
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+        />
+      )}
+
+      {/* Píldora discreta indicando interactividad en tarjetas con details */}
+      {hasDetails && (
+        <div
+          aria-hidden="true"
+          className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/75 border border-[#E52D6D]/60 text-xs font-display font-medium text-white/90 backdrop-blur-sm shadow-md flex items-center gap-1.5 opacity-90 group-hover:opacity-100 group-hover:border-[#E52D6D] group-hover:scale-105 transition-all"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-[#E52D6D] animate-pulse" />
+          <span>Ver significado</span>
+        </div>
+      )}
+    </>
+  );
+
+  const frontFaceStyle = {
+    backfaceVisibility: 'hidden' as const,
+    WebkitBackfaceVisibility: 'hidden' as const,
+    background: item.containEmblem
+      ? 'radial-gradient(circle at 50% 45%, rgba(0, 85, 170, 0.28) 0%, rgba(229, 45, 109, 0.10) 48%, rgba(7, 9, 13, 0.96) 100%)'
+      : undefined,
+  };
+
   return (
     <motion.article
+      ref={articleRef}
       initial={{ opacity: 0, y: 24 }}
       whileInView={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, delay: index * 0.15 }}
       viewport={{ once: true }}
-      tabIndex={hasDetails ? 0 : undefined}
-      role={hasDetails ? 'button' : undefined}
-      aria-label={
-        hasDetails
-          ? `${item.title}. Presiona Enter para ${isFlipped ? 'cerrar' : 'conocer su significado'}.`
-          : item.title
-      }
-      aria-expanded={hasDetails ? isFlipped : undefined}
       onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
-      onKeyDown={handleKeyDown}
-      onClick={hasDetails ? toggleFlip : undefined}
       className={cn(
         'group relative overflow-hidden rounded-2xl bg-background-dark/90 shadow-xl flex flex-col transition-all duration-300',
-        hasDetails
-          ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D]'
-          : '',
         isFlipped
           ? 'border border-[#E52D6D] shadow-[0_0_28px_rgba(229,45,109,0.28)] ring-1 ring-[#E52D6D]/40'
           : 'border border-[#0055AA]/45 hover:border-[#E52D6D]/70',
@@ -146,54 +209,32 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
           style={{ transformStyle: shouldReduceMotion ? undefined : 'preserve-3d' }}
           className="relative w-full h-full"
         >
-          {/* CARA FRONTAL: Imagen y emblema */}
-          <div
-            style={{
-              backfaceVisibility: 'hidden',
-              WebkitBackfaceVisibility: 'hidden',
-              background: item.containEmblem
-                ? 'radial-gradient(circle at 50% 45%, rgba(0, 85, 170, 0.28) 0%, rgba(229, 45, 109, 0.10) 48%, rgba(7, 9, 13, 0.96) 100%)'
-                : undefined,
-            }}
-            aria-hidden={isFlipped}
-            className={cn(
-              'absolute inset-0 w-full h-full flex items-center justify-center',
-              isFlipped && shouldReduceMotion ? 'pointer-events-none opacity-0' : 'opacity-100',
-            )}
-          >
-            {item.containEmblem ? (
-              <picture className="w-full h-full p-6 sm:p-8 flex items-center justify-center">
-                {item.webpUrl && <source srcSet={item.webpUrl} type="image/webp" />}
-                <img
-                  src={item.url}
-                  alt={item.alt}
-                  loading="lazy"
-                  decoding="async"
-                  width={512}
-                  height={512}
-                  className="max-w-full max-h-full w-auto h-auto object-contain drop-shadow-2xl transition-transform duration-500 group-hover:scale-105"
-                />
-              </picture>
-            ) : (
-              <LazyImage
-                alt={item.alt}
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                src={item.url}
-                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-              />
-            )}
-
-            {/* Píldora discreta indicando interactividad en tarjetas con details */}
-            {hasDetails && (
-              <div
-                aria-hidden="true"
-                className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/75 border border-[#E52D6D]/60 text-xs font-display font-medium text-white/90 backdrop-blur-sm shadow-md flex items-center gap-1.5 opacity-90 group-hover:opacity-100 group-hover:border-[#E52D6D] group-hover:scale-105 transition-all"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#E52D6D] animate-pulse" />
-                <span>Ver significado</span>
-              </div>
-            )}
-          </div>
+          {/* CARA FRONTAL: Botón nativo cuando tiene reverso cultural; div estático si no tiene */}
+          {hasDetails ? (
+            <button
+              ref={frontButtonRef}
+              type="button"
+              style={frontFaceStyle}
+              aria-label={`${item.title}. Presiona Enter para conocer su significado.`}
+              aria-expanded={isFlipped}
+              aria-hidden={isFlipped}
+              inert={isFlipped}
+              onClick={handleOpenCard}
+              className={cn(
+                'absolute inset-0 w-full h-full flex items-center justify-center border-0 p-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#E52D6D]',
+                isFlipped && shouldReduceMotion ? 'pointer-events-none opacity-0' : 'opacity-100',
+              )}
+            >
+              {frontFaceContent}
+            </button>
+          ) : (
+            <div
+              style={frontFaceStyle}
+              className="absolute inset-0 w-full h-full flex items-center justify-center opacity-100"
+            >
+              {frontFaceContent}
+            </div>
+          )}
 
           {/* CARA TRASERA: Significado cultural y lectura progresiva */}
           {hasDetails && item.details && (
@@ -210,10 +251,6 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
                 !isFlipped ? 'pointer-events-none' : '',
                 !isFlipped && shouldReduceMotion ? 'opacity-0' : 'opacity-100',
               )}
-              onClick={(e) => {
-                // Evitar que el clic en el texto o controles voltee la tarjeta involuntariamente
-                e.stopPropagation();
-              }}
             >
               {/* Encabezado del reverso con control de estado */}
               <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-white/10 shrink-0">
@@ -239,7 +276,7 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
                     aria-label={
                       isPausedByUser ? 'Reanudar lectura automática' : 'Pausar lectura automática'
                     }
-                    className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] p-2 text-gray-300 hover:text-white rounded-lg hover:bg-white/10 transition-colors flex items-center justify-center"
+                    className="min-h-[48px] min-w-[48px] p-2 text-gray-300 hover:text-white rounded-lg hover:bg-white/10 transition-colors flex items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D]"
                   >
                     {isPausedByUser ? (
                       <svg aria-hidden="true" className="w-4 h-4 fill-current" viewBox="0 0 24 24">
@@ -255,11 +292,12 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
 
                   {/* Botón Volver a la imagen */}
                   <button
+                    ref={closeButtonRef}
                     type="button"
-                    onClick={() => setIsFlipped(false)}
+                    onClick={() => handleCloseCard(true)}
                     title="Volver al emblema"
                     aria-label="Volver al emblema"
-                    className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] p-2 text-gray-300 hover:text-[#E52D6D] rounded-lg hover:bg-white/10 transition-colors flex items-center justify-center font-bold"
+                    className="min-h-[48px] min-w-[48px] p-2 text-gray-300 hover:text-[#E52D6D] rounded-lg hover:bg-white/10 transition-colors flex items-center justify-center font-bold cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D]"
                   >
                     <svg
                       aria-hidden="true"

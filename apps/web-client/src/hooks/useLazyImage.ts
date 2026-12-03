@@ -1,48 +1,97 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+export type LazyImageStatus = 'idle' | 'loading' | 'loaded' | 'error';
 
 /**
- * Hook para lazy loading de imágenes usando Intersection Observer
- *
- * @param src - URL de la imagen a cargar
- * @param placeholder - URL de placeholder opcional
- * @returns Estado de carga y ref para el elemento
+ * Hook para lazy loading de imágenes usando Intersection Observer,
+ * ligando el estado `loaded`/`error` a eventos reales de carga (`onLoad`/`onError`)
+ * y soportando modo `eager` inmediato para candidatos LCP (`priority={true}`).
  */
-export const useLazyImage = (src: string, placeholder?: string) => {
-  const [imageSrc, setImageSrc] = useState(placeholder || '');
-  const [isLoaded, setIsLoaded] = useState(false);
+export const useLazyImage = (src: string, placeholder?: string, eager = false) => {
+  const [shouldLoad, setShouldLoad] = useState(Boolean(eager));
+  const [status, setStatus] = useState<LazyImageStatus>(() => (eager && src ? 'loading' : 'idle'));
   const imgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    let observer: IntersectionObserver;
-    const imgElement = imgRef.current;
-
-    if (imgElement) {
-      observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              // Cuando la imagen entra en el viewport, cargarla
-              setImageSrc(src);
-              setIsLoaded(true);
-              observer.unobserve(entry.target);
-            }
-          });
-        },
-        {
-          // Empezar a cargar cuando esté a 100px del viewport
-          rootMargin: '100px',
-        },
-      );
-
-      observer.observe(imgElement);
+    if (!src) {
+      setStatus('idle');
+      return;
     }
 
-    return () => {
-      if (observer && imgElement) {
-        observer.unobserve(imgElement);
-      }
-    };
-  }, [src]);
+    if (eager) {
+      setShouldLoad(true);
+      setStatus('loading');
+      return;
+    }
 
-  return { imageSrc, isLoaded, imgRef };
+    setStatus(shouldLoad ? 'loading' : 'idle');
+  }, [src, eager, shouldLoad]);
+
+  useEffect(() => {
+    if (eager || shouldLoad) {
+      return;
+    }
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setShouldLoad(true);
+      setStatus(src ? 'loading' : 'idle');
+      return;
+    }
+
+    const imgElement = imgRef.current;
+    if (!imgElement) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setShouldLoad(true);
+            setStatus(src ? 'loading' : 'idle');
+            observer.unobserve(entry.target);
+            break;
+          }
+        }
+      },
+      {
+        rootMargin: '100px',
+      },
+    );
+
+    observer.observe(imgElement);
+
+    return () => {
+      observer.unobserve(imgElement);
+      observer.disconnect();
+    };
+  }, [src, eager, shouldLoad]);
+
+  const imageSrc = shouldLoad ? src : placeholder || '';
+
+  useEffect(() => {
+    const imgElement = imgRef.current;
+    if (shouldLoad && imageSrc && imgElement?.complete && imgElement.naturalWidth > 0) {
+      setStatus('loaded');
+    }
+  }, [shouldLoad, imageSrc]);
+
+  const handleLoad = useCallback(() => {
+    setStatus('loaded');
+  }, []);
+
+  const handleError = useCallback(() => {
+    setStatus('error');
+  }, []);
+
+  return {
+    imageSrc,
+    shouldLoad,
+    status,
+    isLoaded: status === 'loaded',
+    isError: status === 'error',
+    imgRef,
+    handleLoad,
+    handleError,
+  };
 };

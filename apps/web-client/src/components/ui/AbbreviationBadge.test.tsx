@@ -4,7 +4,7 @@
  */
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ABREVIATURAS_OFICIALES } from '@/constants/abreviaturas';
 import { AbbreviationBadge } from './AbbreviationBadge';
 
@@ -147,5 +147,54 @@ describe('AbbreviationBadge', () => {
     const pill = screen.getByTitle(/s\.: Sustantivo/i);
     expect(pill.tagName).toBe('ABBR');
     expect(screen.getByText('s.')).toBeInTheDocument();
+  });
+
+  it('crea 0 MutationObserver cuando disabled=true y comparte a lo sumo 1 observer singleton en modo interactivo (Spec 016 R-002)', () => {
+    const OriginalMO = globalThis.MutationObserver;
+    const stats = { constructed: 0, disconnected: 0 };
+
+    class SpyMutationObserver {
+      private readonly inner: MutationObserver;
+      constructor(callback: MutationCallback) {
+        stats.constructed += 1;
+        this.inner = new OriginalMO(callback);
+      }
+      observe(target: Node, options?: MutationObserverInit) {
+        this.inner.observe(target, options);
+      }
+      disconnect() {
+        stats.disconnected += 1;
+        this.inner.disconnect();
+      }
+      takeRecords() {
+        return this.inner.takeRecords();
+      }
+    }
+
+    vi.stubGlobal('MutationObserver', SpyMutationObserver);
+
+    try {
+      const staticView = render(
+        <>
+          <AbbreviationBadge value="s." disabled />
+          <AbbreviationBadge value="loc. nom., adj." disabled />
+        </>,
+      );
+      expect(stats.constructed).toBe(0);
+      staticView.unmount();
+
+      const interactiveView = render(
+        <>
+          <AbbreviationBadge value="s." />
+          <AbbreviationBadge value="v." />
+          <AbbreviationBadge value="adj." />
+        </>,
+      );
+      expect(stats.constructed).toBe(1);
+      interactiveView.unmount();
+      expect(stats.disconnected).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

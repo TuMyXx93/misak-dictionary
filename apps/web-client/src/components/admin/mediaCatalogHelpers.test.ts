@@ -230,7 +230,7 @@ describe('mediaCatalogHelpers', () => {
       altoPx: 600,
     });
     expect(toAdminLightboxMediaItem(imagen, 'imagen')).toEqual({
-      src: `/api/media/${imagen.uuid}/stream`,
+      src: `/api/admin/medios/${imagen.id}/stream`,
       alt: 'casa-misak.webp',
       tipo: 'imagen',
       descripcionEspanol: null,
@@ -252,7 +252,7 @@ describe('mediaCatalogHelpers', () => {
       alt: 'Tejido',
       tipo: 'video',
       duracionSegundos: 42,
-      posterSrc: '/api/media/poster-uuid-1/stream',
+      posterUrl: '/api/admin/medios/uuid/poster-uuid-1/stream',
     });
 
     const videoSinPoster = createBaseMediaItem({
@@ -260,6 +260,6 @@ describe('mediaCatalogHelpers', () => {
       duracionSegundos: 15,
       posterUuid: null,
     });
-    expect(toAdminLightboxMediaItem(videoSinPoster, 'video').posterSrc).toBeNull();
+    expect(toAdminLightboxMediaItem(videoSinPoster, 'video').posterUrl).toBeNull();
   });
 });

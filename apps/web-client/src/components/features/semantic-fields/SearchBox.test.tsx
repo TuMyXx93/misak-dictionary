@@ -558,4 +558,157 @@ describe('SearchBox', () => {
       openSpy.mockRestore();
     });
   });
+
+  describe('Spec 016 — Claves compuestas sin colisiones, GPU limpio, layout anti-aplastamiento y tap targets C3.2', () => {
+    it('no emite errores React de claves duplicadas cuando entidades heterogéneas comparten id "8" y "9"', () => {
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      vi.mocked(dictionaryHooks.useSearchTerms).mockReturnValue({
+        data: {
+          data: [
+            {
+              id: '8',
+              codigo: 'C1',
+              tipoResultado: 'campo',
+              namtrikTermino: 'Ya',
+              espanolTermino: 'La casa',
+              ubicacion: { campoSlug: 'ya', campoNombre: 'Ya', ruta: '/campos/ya' },
+            },
+            {
+              id: '8',
+              codigo: 'C1.S8',
+              tipoResultado: 'subcampo',
+              namtrikTermino: 'Ya subcampo',
+              espanolTermino: 'Dependencia',
+              ubicacion: {
+                campoSlug: 'ya',
+                campoNombre: 'Ya',
+                subcampoSlug: 'ya-sub',
+                subcampoNombre: 'Ya sub',
+                ruta: '/campos/ya/ya-sub',
+              },
+            },
+            {
+              id: '9',
+              codigo: 'C1.S1.M9',
+              tipoResultado: 'microcampo',
+              namtrikTermino: 'Ya micro',
+              espanolTermino: 'Espacio interno',
+              ubicacion: {
+                campoSlug: 'ya',
+                campoNombre: 'Ya',
+                subcampoSlug: 'nakchak',
+                subcampoNombre: 'Nakchak',
+                microcampoSlug: 'ya-micro',
+                microcampoNombre: 'Ya micro',
+                ruta: '/campos/ya/nakchak/ya-micro',
+              },
+            },
+            {
+              id: '9',
+              codigo: 'C2.S1.E009',
+              tipoResultado: 'termino',
+              namtrikTermino: 'Yalɵmɵ',
+              espanolTermino: 'Yacuma negra',
+              ubicacion: {
+                campoSlug: 'ya-tul',
+                campoNombre: 'Ya tul',
+                subcampoSlug: 'mo',
+                subcampoNombre: 'Mɵ tsilɵmera',
+                ruta: '/campos/ya-tul/mo#term-9',
+              },
+            },
+          ],
+        } as unknown as ReturnType<typeof dictionaryHooks.useSearchTerms>['data'],
+        isLoading: false,
+        isError: false,
+        isFetching: false,
+        isPlaceholderData: false,
+      } as unknown as ReturnType<typeof dictionaryHooks.useSearchTerms>);
+
+      try {
+        renderComponent();
+        const input = screen.getByRole('combobox');
+        fireEvent.change(input, { target: { value: 'ya' } });
+
+        const options = screen.getAllByRole('option');
+        expect(options).toHaveLength(4);
+
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+
+        const duplicateKeyWarnings = consoleErrorSpy.mock.calls.filter((call) =>
+          call.some(
+            (arg) =>
+              typeof arg === 'string' && arg.includes('Encountered two children with the same key'),
+          ),
+        );
+        expect(duplicateKeyWarnings).toHaveLength(0);
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
+
+    it('elimina backdrop-blur-xl y animate-pulse, evita comprimir la columna por rutas largas y respeta tap targets C3.2', () => {
+      const longBreadcrumb =
+        'Kau ushamera › Pirau amɵñip kau ushamera › Ushameran mántɵ ashipelɵ kuikwan';
+
+      vi.mocked(dictionaryHooks.useSearchTerms).mockReturnValue({
+        data: {
+          data: [
+            {
+              id: '55',
+              resultKey: 'termino:55',
+              codigo: 'C4.S2.E055',
+              tipoResultado: 'termino',
+              namtrikTermino: 'Kaulli mɵsr',
+              espanolTermino: 'Crín de la cola',
+              ubicacion: {
+                campoSlug: 'kau-ushamera',
+                campoNombre: 'Kau ushamera',
+                subcampoSlug: 'pirau',
+                subcampoNombre: 'Pirau amɵñip kau ushamera',
+                microcampoSlug: 'ushameran',
+                microcampoNombre: 'Ushameran mántɵ ashipelɵ kuikwan',
+                ruta: '/campos/kau-ushamera/pirau/ushameran#term-55',
+              },
+            },
+          ],
+        } as unknown as ReturnType<typeof dictionaryHooks.useSearchTerms>['data'],
+        isLoading: false,
+        isError: false,
+        isFetching: true,
+        isPlaceholderData: true,
+      } as unknown as ReturnType<typeof dictionaryHooks.useSearchTerms>);
+
+      renderComponent();
+      const input = screen.getByRole('combobox');
+      fireEvent.change(input, { target: { value: 'kaulli' } });
+
+      const listbox = screen.getByRole('listbox');
+      expect(listbox.className).not.toContain('backdrop-blur-xl');
+      expect(listbox.className).toContain('opacity-75');
+
+      const fetchingText = screen.getByText('buscando…');
+      expect(fetchingText.className).not.toContain('animate-pulse');
+
+      const option = screen.getByRole('option');
+      expect(option.className).toContain('flex-col');
+      expect(option.className).not.toContain('sm:flex-row');
+
+      const breadcrumbEl = screen.getByText(longBreadcrumb);
+      expect(breadcrumbEl.className).not.toContain('shrink-0');
+      expect(breadcrumbEl.className).toContain('self-start');
+      expect(breadcrumbEl.className).toContain('max-w-full');
+
+      // Tap targets accesibles C3.2
+      const thetaBtn = screen.getByRole('button', { name: 'ɵ' });
+      const submitBtn = screen.getByRole('button', { name: /Buscar inmediatamente/i });
+      const clearBtn = screen.getByRole('button', { name: /Limpiar búsqueda/i });
+      expect(thetaBtn.className).toContain('min-h-11');
+      expect(submitBtn.className).toContain('w-12');
+      expect(clearBtn.className).toContain('w-11');
+    });
+  });
 });

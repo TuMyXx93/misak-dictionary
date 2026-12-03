@@ -9,6 +9,7 @@ import { AppError } from '../../../shared/errors/AppError.js';
 export interface UpdateMediaMetadataInput {
   id: bigint;
   payload: UpdateMedioCulturalMetadataPayload;
+  expectedVersion?: number | undefined;
   actorUserId: bigint;
   actorUsername?: string | undefined;
   ipAddress?: string | undefined;
@@ -28,11 +29,39 @@ const EDITORIAL_SENSITIVE_FIELDS: readonly (keyof UpdateMedioCulturalMetadataPay
   'descripcionNamtrik',
   'licenciaComunitaria',
   'posterUuid',
+  'altText',
+  'consentimientoComunitario',
+  'consentimientoVerificado',
 ] as const;
 
+function buildConflictDetails(existing: MedioCultural): Record<string, unknown> {
+  return {
+    serverVersion: existing.version,
+    serverData: {
+      id: existing.id.toString(),
+      uuid: existing.uuid,
+      version: existing.version,
+      estado: existing.estado,
+      proposito: existing.proposito,
+      hablanteAutor: existing.hablanteAutor,
+      varianteDialectal: existing.varianteDialectal,
+      descripcionEspanol: existing.descripcionEspanol,
+      descripcionNamtrik: existing.descripcionNamtrik,
+      licenciaComunitaria: existing.licenciaComunitaria,
+      altText: existing.altText,
+      consentimientoComunitario: existing.consentimientoComunitario,
+      consentimientoVerificado: existing.consentimientoVerificado,
+      posterUuid: existing.posterUuid,
+      updatedAt: existing.updatedAt?.toISOString?.() ?? null,
+    },
+  };
+}
+
 /**
- * Actualiza metadatos y vínculos de un medio cultural aplicando la regla R-010:
- * editar un medio ratificado lo devuelve a estado `borrador` sin alterar el sentido padre.
+ * Actualiza metadatos y vínculos de un medio cultural aplicando:
+ * - Concurrencia optimista (`expectedVersion` -> 409 `VERSION_CONFLICT`).
+ * - Regla R-010: solo si hay diff real en campos sensibles, un medio `ratificado` retorna a `borrador`.
+ * - Registro de `ultimoEditorId` y auditoría transaccional.
  */
 export class UpdateMediaMetadataUseCase {
   constructor(
@@ -46,7 +75,34 @@ export class UpdateMediaMetadataUseCase {
       throw new AppError('Medio cultural no encontrado', 404);
     }
 
+    if (
+      input.expectedVersion !== undefined &&
+      existing.version !== undefined &&
+      existing.version !== input.expectedVersion
+    ) {
+      throw new AppError(
+        'El medio cultural fue modificado por otro editor. Recarga los datos antes de guardar.',
+        409,
+        true,
+        'VERSION_CONFLICT',
+        buildConflictDetails(existing),
+      );
+    }
+
     const effectivePayload: UpdateMedioCulturalMetadataPayload = { ...input.payload };
+
+    if (effectivePayload.altText !== undefined && effectivePayload.altText !== null) {
+      const trimmedAlt = effectivePayload.altText.trim();
+      if (existing.tipo === 'imagen' && trimmedAlt.length === 0) {
+        throw new AppError(
+          'El texto alternativo (altText) no puede estar vacío ni contener solo espacios.',
+          400,
+          true,
+          'ALT_TEXT_INVALID',
+        );
+      }
+      effectivePayload.altText = trimmedAlt.length > 0 ? trimmedAlt : null;
+    }
 
     // Si se desvincula el sentido sin enviar formaId explícitamente, limpiar formaId huérfana
     if (effectivePayload.sentidoId === null && effectivePayload.formaId === undefined) {
@@ -71,20 +127,26 @@ export class UpdateMediaMetadataUseCase {
       }
     }
 
-    const touchesEditorialData = EDITORIAL_SENSITIVE_FIELDS.some(
-      (field) => effectivePayload[field] !== undefined,
-    );
+    const touchesEditorialData = EDITORIAL_SENSITIVE_FIELDS.some((field) => {
+      const incoming = effectivePayload[field];
+      if (incoming === undefined) {
+        return false;
+      }
+      const current = existing[field as keyof MedioCultural];
+      return incoming !== current;
+    });
 
-    // Regla R-010: modificar metadatos o vínculos de un medio ratificado lo retorna a borrador
+    // Regla R-010: solo un cambio real de datos sensibles devuelve el medio ratificado a borrador
     if (existing.estado === 'ratificado' && touchesEditorialData) {
       effectivePayload.estado = 'borrador';
       effectivePayload.ratificadoPorId = null;
       effectivePayload.ratificadoAt = null;
     }
 
-    const updated = await this.mediaRepository.updateMetadata(input.id, effectivePayload);
+    effectivePayload.ultimoEditorId = input.actorUserId;
+    effectivePayload.ultimoEditorAt = new Date();
 
-    await this.auditService.record({
+    const buildAuditData = (updated: MedioCultural) => ({
       actorUserId: input.actorUserId,
       actorUsername: input.actorUsername,
       action: 'MEDIA_UPDATE',
@@ -92,20 +154,46 @@ export class UpdateMediaMetadataUseCase {
       entityId: input.id.toString(),
       oldData: {
         estado: existing.estado,
+        version: existing.version,
         sentidoId: existing.sentidoId?.toString() ?? null,
         formaId: existing.formaId?.toString() ?? null,
         proposito: existing.proposito,
+        altText: existing.altText ?? null,
       },
       newData: {
         estado: updated.estado,
+        version: updated.version,
         sentidoId: updated.sentidoId?.toString() ?? null,
         formaId: updated.formaId?.toString() ?? null,
         proposito: updated.proposito,
+        altText: updated.altText ?? null,
         revertedToDraft: existing.estado === 'ratificado' && updated.estado === 'borrador',
       },
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,
     });
+
+    if (this.mediaRepository.withTransaction) {
+      return this.mediaRepository.withTransaction(async (txRepo, txClient) => {
+        const updated = await txRepo.updateMetadata(
+          input.id,
+          effectivePayload,
+          input.expectedVersion,
+        );
+        await this.auditService.recordInTx(
+          txClient as Parameters<AuditService['recordInTx']>[0],
+          buildAuditData(updated),
+        );
+        return updated;
+      });
+    }
+
+    const updated = await this.mediaRepository.updateMetadata(
+      input.id,
+      effectivePayload,
+      input.expectedVersion,
+    );
+    await this.auditService.record(buildAuditData(updated));
 
     return updated;
   }

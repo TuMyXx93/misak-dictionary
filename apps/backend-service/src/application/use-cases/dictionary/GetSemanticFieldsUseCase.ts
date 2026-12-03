@@ -17,6 +17,13 @@ export class GetSemanticFieldsUseCase {
   }
 
   /**
+   * Obtener vista ligera de campos semánticos (?view=summary) sin sentidos
+   */
+  async executeSummary() {
+    return this.campoSemanticoRepository.findSummary();
+  }
+
+  /**
    * Obtener un campo semántico específico con su jerarquía
    */
   async executeById(id: bigint) {
