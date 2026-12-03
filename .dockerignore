@@ -13,6 +13,9 @@
 **/dist
 **/coverage
 **/.turbo
+apps/backend-service/src/generated
+apps/backend-service/storage
+apps/backend-service/uploads
 
 # --- Entorno y secretos (NUNCA en la imagen) ---
 .env

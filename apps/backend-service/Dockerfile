@@ -18,7 +18,7 @@ WORKDIR /app
 # y Prisma Client se genera explícitamente a continuación.
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .node-version ./
-COPY apps/backend-service/package.json apps/backend-service/
+COPY apps/backend-service/package.json apps/backend-service/tsconfig.json apps/backend-service/
 COPY apps/backend-service/prisma ./apps/backend-service/prisma
 COPY apps/backend-service/prisma.config.ts ./apps/backend-service/prisma.config.ts
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
