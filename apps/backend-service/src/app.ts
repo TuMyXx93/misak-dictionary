@@ -16,9 +16,11 @@ import {
   resolveMaxVideoUploadBytes,
 } from './domain/entities/MedioCultural.js';
 import { TokenService } from './infrastructure/auth/TokenService.js';
+import { createEdgeProxyGuard } from './presentation/middleware/edgeProxyGuard.js';
 import { APP_VERSION, corsOrigins, env, isDevelopment, logConfig } from './shared/config/env.js';
 import { prisma } from './shared/config/prisma.js';
 import { AppError } from './shared/errors/AppError.js';
+import { getEffectiveClientIp } from './shared/http/clientIp.js';
 import { createRateLimitPluginOptions } from './shared/http/rateLimitPolicy.js';
 
 /**
@@ -122,6 +124,13 @@ export const buildApp = async (): Promise<FastifyInstance> => {
   });
 
   /**
+   * Edge Proxy Guard (Spec 018 T-015 / R-010)
+   * Registrado en `onRequest` ANTES de `@fastify/rate-limit` para validar `X-Misak-Edge-Secret`,
+   * resolver `effectiveClientIp` y bloquear peticiones directas sin consumir cuotas ni tocar BD.
+   */
+  app.addHook('onRequest', createEdgeProxyGuard());
+
+  /**
    * Plugin: Rate Limiting
    * Protección contra ataques de fuerza bruta
    */
@@ -157,7 +166,7 @@ export const buildApp = async (): Promise<FastifyInstance> => {
 
   /**
    * Readiness Check Endpoint (SELECT 1 con rate limit estricto de ruta 10 req/min)
-   * El enlace con edgeProxyGuard se integra en Fase 2 (T-015).
+   * Protegido por `edgeProxyGuard` cuando `EDGE_PROXY_ENFORCE=true`.
    */
   app.get(
     '/health/ready',
@@ -166,7 +175,7 @@ export const buildApp = async (): Promise<FastifyInstance> => {
         rateLimit: {
           max: 10,
           timeWindow: '1 minute',
-          keyGenerator: (request) => `ready:ip:${request.ip}`,
+          keyGenerator: (request) => `ready:ip:${getEffectiveClientIp(request)}`,
         },
       },
     },

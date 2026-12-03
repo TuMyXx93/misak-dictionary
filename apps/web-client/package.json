@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "build:analyze": "tsc -b && ANALYZE=true vite build",
+    "build": "tsc -b && vite build && node scripts/generate-edge-files.mjs",
+    "build:analyze": "tsc -b && ANALYZE=true vite build && node scripts/generate-edge-files.mjs",
     "lint": "biome lint .",
     "lint:fix": "biome lint --write .",
     "preview": "vite preview",

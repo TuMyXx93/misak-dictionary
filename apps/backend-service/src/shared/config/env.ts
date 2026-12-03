@@ -41,6 +41,11 @@ export const envSchema = z
       .default('1')
       .transform(Number)
       .pipe(z.number().int().min(0).max(10)),
+    EDGE_PROXY_ENFORCE: booleanEnv(false),
+    EDGE_PROXY_SECRET: z.preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+      z.string().min(32).optional(),
+    ),
 
     // Database
     DATABASE_URL: z.string().url().min(1),
@@ -171,6 +176,18 @@ export const envSchema = z
           });
         }
       }
+    }
+
+    if (
+      data.EDGE_PROXY_ENFORCE &&
+      (!data.EDGE_PROXY_SECRET || data.EDGE_PROXY_SECRET.length < 32)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['EDGE_PROXY_SECRET'],
+        message:
+          'EDGE_PROXY_SECRET (>= 32 caracteres) es obligatorio cuando EDGE_PROXY_ENFORCE=true',
+      });
     }
   });
 

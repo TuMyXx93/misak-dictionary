@@ -277,7 +277,9 @@ describe('S3StorageAdapter', () => {
 
     expect(url).toBe('https://signed.example.r2/object');
     expect(presigner).toHaveBeenCalledTimes(1);
-    const [, command, opts] = presigner.mock.calls[0]!;
+    const firstCall = presigner.mock.calls[0];
+    expect(firstCall).toBeDefined();
+    const [, command, opts] = firstCall ?? [];
     expect(command).toBeInstanceOf(GetObjectCommand);
     expect((command as GetObjectCommand).input).toEqual({
       Bucket: 'misak-staging-media',

@@ -19,7 +19,7 @@ import { useSemanticField } from '@/hooks/useDictionary';
 export const CampoPage = () => {
   const { fieldSlug } = useParams();
   const prefersReducedMotion = useReducedMotion();
-  const { data: field, isLoading, isError, refetch } = useSemanticField(fieldSlug);
+  const { data: field, isLoading, isError, error, refetch } = useSemanticField(fieldSlug);
 
   if (isLoading) {
     return (
@@ -35,7 +35,7 @@ export const CampoPage = () => {
     return (
       <FieldLayout pageTitle="Error">
         <div className="min-h-[60dvh] bg-background text-white">
-          <DataError onRetry={() => refetch()} />
+          <DataError error={error} onRetry={() => refetch()} />
         </div>
       </FieldLayout>
     );

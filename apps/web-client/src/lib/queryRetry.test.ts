@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { AdminApiError } from '@/services/adminHttp';
 import { DictionaryApiError } from '@/services/dictionaryApi';
-import { extractHttpStatusCode, shouldRetryQuery } from './queryRetry';
+import {
+  extractHttpStatusCode,
+  getQueryRetryDelay,
+  isColdStartError,
+  shouldRetryQuery,
+} from './queryRetry';
 
 describe('queryRetry', () => {
   it('extrae status HTTP desde AdminApiError, DictionaryApiError y mensajes legacy API XXX', () => {
@@ -22,14 +27,31 @@ describe('queryRetry', () => {
     }
   });
 
-  it('permite 1 reintento ante errores 5xx, 408 o fallos transitorios de red y detiene al segundo', () => {
-    expect(shouldRetryQuery(0, new DictionaryApiError('Bad Gateway', 502))).toBe(true);
-    expect(shouldRetryQuery(1, new DictionaryApiError('Bad Gateway', 502))).toBe(false);
+  it('permite hasta 3 reintentos con backoff acotado ante cold starts 502/503/504 (R-012)', () => {
+    for (const status of [502, 503, 504]) {
+      const error = new DictionaryApiError('Cold start', status);
+      expect(isColdStartError(error)).toBe(true);
+      expect(shouldRetryQuery(0, error)).toBe(true);
+      expect(shouldRetryQuery(1, error)).toBe(true);
+      expect(shouldRetryQuery(2, error)).toBe(true);
+      expect(shouldRetryQuery(3, error)).toBe(false);
 
-    expect(shouldRetryQuery(0, new AdminApiError(408, 'Timeout'))).toBe(true);
-    expect(shouldRetryQuery(1, new AdminApiError(408, 'Timeout'))).toBe(false);
+      expect(getQueryRetryDelay(0, error)).toBe(2000);
+      expect(getQueryRetryDelay(1, error)).toBe(4000);
+      expect(getQueryRetryDelay(2, error)).toBe(8000);
+      expect(getQueryRetryDelay(5, error)).toBe(8000);
+    }
+  });
 
-    expect(shouldRetryQuery(0, new TypeError('Failed to fetch'))).toBe(true);
-    expect(shouldRetryQuery(1, new TypeError('Failed to fetch'))).toBe(false);
+  it('permite 1 reintento ante errores 408, 500 o fallos de red y detiene al segundo', () => {
+    const err408 = new AdminApiError(408, 'Timeout');
+    expect(isColdStartError(err408)).toBe(false);
+    expect(shouldRetryQuery(0, err408)).toBe(true);
+    expect(shouldRetryQuery(1, err408)).toBe(false);
+    expect(getQueryRetryDelay(0, err408)).toBe(1000);
+
+    const errNet = new TypeError('Failed to fetch');
+    expect(shouldRetryQuery(0, errNet)).toBe(true);
+    expect(shouldRetryQuery(1, errNet)).toBe(false);
   });
 });

@@ -155,4 +155,60 @@ describe('Fastify buildApp configuration (T-027)', () => {
     expect(limited.statusCode).toBe(429);
     expect(JSON.parse(limited.payload).code).toBe('RATE_LIMITED');
   });
+
+  it('edgeProxyGuard en onRequest bloquea 403 antes de rate-limit y Prisma cuando EDGE_PROXY_ENFORCE=true', async () => {
+    const { env } = await import('./shared/config/env.js');
+    const prevEnforce = env.EDGE_PROXY_ENFORCE;
+    const prevSecret = env.EDGE_PROXY_SECRET;
+    const secret = 'app-test-edge-proxy-secret-minimo-32-chars';
+    const querySpy = vi.spyOn(prisma, '$queryRaw').mockResolvedValue([{ '?column?': 1 }]);
+
+    try {
+      env.EDGE_PROXY_ENFORCE = true;
+      env.EDGE_PROXY_SECRET = secret;
+
+      // /health permanece accesible sin secreto
+      const healthRes = await app.inject({ method: 'GET', url: '/health' });
+      expect(healthRes.statusCode).toBe(200);
+      expect(querySpy).not.toHaveBeenCalled();
+
+      // 12 intentos sin secreto sobre /health/ready deben responder 403 siempre sin consumir cuota (no 429) ni tocar Prisma
+      for (let i = 0; i < 12; i++) {
+        const res = await app.inject({
+          method: 'GET',
+          url: '/health/ready',
+          remoteAddress: '198.51.100.77',
+          headers: { 'x-misak-client-ip': '203.0.113.10' },
+        });
+        expect(res.statusCode).toBe(403);
+        expect(JSON.parse(res.payload).code).toBe('EDGE_PROXY_REQUIRED');
+      }
+      expect(querySpy).not.toHaveBeenCalled();
+
+      // Petición autorizada con secreto y nueva IP efectiva sí alcanza Prisma
+      const readyWithSecret = await app.inject({
+        method: 'GET',
+        url: '/health/ready',
+        remoteAddress: '198.51.100.77',
+        headers: {
+          'x-misak-edge-secret': secret,
+          'x-misak-client-ip': '203.0.113.10',
+        },
+      });
+      expect(readyWithSecret.statusCode).toBe(200);
+      expect(querySpy).toHaveBeenCalledTimes(1);
+
+      // /api/* y /auth/* sin secreto responden 403 antes de lógica de ruta
+      const apiDirect = await app.inject({ method: 'GET', url: '/api/dictionary/home-hero' });
+      expect(apiDirect.statusCode).toBe(403);
+      expect(JSON.parse(apiDirect.payload).code).toBe('EDGE_PROXY_REQUIRED');
+
+      const authDirect = await app.inject({ method: 'GET', url: '/auth/me' });
+      expect(authDirect.statusCode).toBe(403);
+      expect(JSON.parse(authDirect.payload).code).toBe('EDGE_PROXY_REQUIRED');
+    } finally {
+      env.EDGE_PROXY_ENFORCE = prevEnforce;
+      env.EDGE_PROXY_SECRET = prevSecret;
+    }
+  });
 });

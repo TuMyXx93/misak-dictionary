@@ -17,7 +17,7 @@ import { findInField, useSemanticField } from '@/hooks/useDictionary';
 export const SubfieldPage = () => {
   const { fieldSlug, subfieldSlug } = useParams();
   const prefersReducedMotion = useReducedMotion();
-  const { data: field, isLoading, isError, refetch } = useSemanticField(fieldSlug);
+  const { data: field, isLoading, isError, error, refetch } = useSemanticField(fieldSlug);
   const { subfield } = findInField(field, subfieldSlug);
 
   if (isLoading) {
@@ -34,7 +34,7 @@ export const SubfieldPage = () => {
     return (
       <FieldLayout pageTitle="Error">
         <div className="min-h-[60dvh] bg-background text-white">
-          <DataError onRetry={() => refetch()} />
+          <DataError error={error} onRetry={() => refetch()} />
         </div>
       </FieldLayout>
     );

@@ -132,4 +132,36 @@ describe('envSchema y parseEnv (Spec 018 T-001)', () => {
     expect(validS3.MEDIA_PRESIGN_ADMIN_TTL_SECONDS).toBe(45);
     expect(validS3.S3_FORCE_PATH_STYLE).toBe(false);
   });
+
+  it('valida EDGE_PROXY_ENFORCE=true exigiendo EDGE_PROXY_SECRET de al menos 32 caracteres', () => {
+    const defaultsResult = envSchema.parse(BASE_REQUIRED_ENV);
+    expect(defaultsResult.EDGE_PROXY_ENFORCE).toBe(false);
+    expect(defaultsResult.EDGE_PROXY_SECRET).toBeUndefined();
+
+    const missingSecret = envSchema.safeParse({
+      ...BASE_REQUIRED_ENV,
+      EDGE_PROXY_ENFORCE: 'true',
+    });
+    expect(missingSecret.success).toBe(false);
+    if (!missingSecret.success) {
+      expect(missingSecret.error.issues.some((i) => i.path.includes('EDGE_PROXY_SECRET'))).toBe(
+        true,
+      );
+    }
+
+    const shortSecret = envSchema.safeParse({
+      ...BASE_REQUIRED_ENV,
+      EDGE_PROXY_ENFORCE: 'true',
+      EDGE_PROXY_SECRET: 'demasiado-corto',
+    });
+    expect(shortSecret.success).toBe(false);
+
+    const validEdge = envSchema.parse({
+      ...BASE_REQUIRED_ENV,
+      EDGE_PROXY_ENFORCE: 'true',
+      EDGE_PROXY_SECRET: 'edge-proxy-secret-valido-con-mas-de-32-caracteres',
+    });
+    expect(validEdge.EDGE_PROXY_ENFORCE).toBe(true);
+    expect(validEdge.EDGE_PROXY_SECRET).toBe('edge-proxy-secret-valido-con-mas-de-32-caracteres');
+  });
 });

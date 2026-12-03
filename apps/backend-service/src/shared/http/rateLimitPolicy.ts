@@ -7,6 +7,7 @@
 import type { RateLimitPluginOptions } from '@fastify/rate-limit';
 import type { FastifyRequest } from 'fastify';
 import type { ITokenService } from '../../domain/interfaces/IAuthServices.js';
+import { getEffectiveClientIp } from './clientIp.js';
 
 export type RateLimitBucket = 'stream' | 'admin' | 'public' | 'global';
 
@@ -167,11 +168,12 @@ export function createRateLimitPluginOptions(
       request.method === 'HEAD' && classifyRateLimitBucket(request) === 'stream',
     keyGenerator: (request: FastifyRequest) => {
       const bucket = classifyRateLimitBucket(request);
+      const clientIp = getEffectiveClientIp(request);
       if (bucket === 'admin' || bucket === 'stream') {
         const actorId = extractVerifiedActorId(request, tokenService);
-        return actorId ? `${bucket}:user:${actorId}` : `${bucket}:ip:${request.ip}`;
+        return actorId ? `${bucket}:user:${actorId}` : `${bucket}:ip:${clientIp}`;
       }
-      return `${bucket}:ip:${request.ip}`;
+      return `${bucket}:ip:${clientIp}`;
     },
     max: (request: FastifyRequest) => {
       switch (classifyRateLimitBucket(request)) {

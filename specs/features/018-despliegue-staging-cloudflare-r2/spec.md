@@ -232,9 +232,9 @@ Escenario: Validación smoke test E2E en entorno staging publicado
 | R-006 | `apps/backend-service/src/{application/use-cases/media/GetMediaStreamUseCase.ts,presentation/helpers/sendMediaStream.ts,presentation/routes/mediaRoutes.ts,api/admin/routes/adminMediaRoutes.ts,app.ts}` | `GetMediaStreamUseCase.test.ts`, `mediaRoutes.test.ts`, `adminMediaRoutes.test.ts` |
 | R-007 | `apps/web-client/{src/pages/admin/RevisionPage.tsx,vite.config.ts}`, `mediaRoutes.ts`, `adminMediaRoutes.ts`, `app.ts` | `serviceWorkerConfig.test.ts`, `streamCredentialsInvariant.test.ts`, `mediaRoutes.test.ts`, `adminMediaRoutes.test.ts` |
 | R-008 | `apps/backend-service/{src/application/use-cases/admin/PapeleraUseCase.ts,scripts/media-backfill-variants.ts}` | `PapeleraUseCase.test.ts` |
-| R-009 | | |
-| R-010 | | |
-| R-011 | | |
-| R-012 | | |
+| R-009 | `apps/web-client/functions/{_shared/proxy.ts,api/[[path]].ts,auth/[[path]].ts}`, `apps/web-client/tsconfig.functions.json`, `apps/web-client/tsconfig.json` | `functions/_shared/proxy.test.ts` |
+| R-010 | `apps/backend-service/src/{shared/http/clientIp.ts,shared/config/env.ts,presentation/middleware/edgeProxyGuard.ts,app.ts,shared/http/rateLimitPolicy.ts,presentation/routes/authRoutes.ts}`, `apps/backend-service/.env.example` | `edgeProxyGuard.test.ts`, `app.test.ts`, `env.test.ts`, `rateLimitPolicy.test.ts` |
+| R-011 | `apps/web-client/{scripts/generate-edge-files.mjs,package.json,nginx.conf}` | `scripts/generate-edge-files.test.ts` |
+| R-012 | `apps/web-client/src/{lib/queryRetry.ts,main.tsx,hooks/useDictionary.ts,components/ui/QueryBoundary.tsx,pages/CamposIndex.tsx,pages/CampoPage.tsx,pages/SubfieldPage.tsx,pages/MicrofieldPage.tsx}` | `queryRetry.test.ts`, `QueryBoundary.test.tsx` |
 | R-013 | | |
 | R-014 | | |

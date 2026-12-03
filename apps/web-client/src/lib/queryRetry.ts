@@ -22,21 +22,43 @@ export function extractHttpStatusCode(error: unknown): number | null {
   return null;
 }
 
+export const COLD_START_STATUS_CODES = new Set([502, 503, 504]);
+
+/**
+ * Indica si el error corresponde a un despertar en frío / puerta de enlace (`502`, `503` o `504`).
+ */
+export function isColdStartError(error: unknown): boolean {
+  const status = extractHttpStatusCode(error);
+  return status !== null && COLD_START_STATUS_CODES.has(status);
+}
+
 /**
  * Política global de reintentos de TanStack Query:
  * - Jamás reintenta errores 4xx del cliente (400, 401, 403, 404, 409, 422, 423, 429)
  *   para evitar cascadas contra túneles/NAT cuando existe un bloqueo RBAC o cuota 429.
- * - Permite máximo 1 reintento en errores transitorios de red, 408 o 5xx.
+ * - Ante `502`/`503`/`504` (despertar en frío de Render/Neon) permite hasta 3 reintentos acotados.
+ * - Permite máximo 1 reintento en errores transitorios de red, 408 u otros 5xx.
  */
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
-  if (failureCount >= 1) {
-    return false;
-  }
-
   const status = extractHttpStatusCode(error);
   if (status !== null && status >= 400 && status < 500 && status !== 408) {
     return false;
   }
 
-  return true;
+  if (status !== null && COLD_START_STATUS_CODES.has(status)) {
+    return failureCount < 3;
+  }
+
+  return failureCount < 1;
+}
+
+/**
+ * Calcula backoff exponencial acotado para reintentos de TanStack Query (`2s -> 4s -> 8s` en cold start).
+ */
+export function getQueryRetryDelay(attemptIndex: number, error: unknown): number {
+  const safeAttempt = Math.max(0, attemptIndex);
+  if (isColdStartError(error)) {
+    return Math.min(8_000, 2_000 * 2 ** safeAttempt);
+  }
+  return Math.min(4_000, 1_000 * 2 ** safeAttempt);
 }
