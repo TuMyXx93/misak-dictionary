@@ -1,12 +1,14 @@
 /**
- * Parser determinista del corpus léxico Misak (diccionario-campo-namtrik-castellano.xlsm).
+ * Parser determinista del corpus léxico Misak (Spec 005 y Spec 019 R-001..R-004).
  *
  * Funciones puras para:
- *  1. Desglosar la Columna A en 1..N FormasNamtrik (lema con ɵ, homónimo, categoría,
- *     variante V.1..V.n, neologismo y rasgos morfosintácticos).
- *  2. Desglosar la Columna C en glosa principal, explicación cultural y nombre científico.
- *  3. Procesar las hojas del archivo .xlsm asociando cada sentido y descripción a su
- *     código de nodo taxonómico (Campo, Subcampo, Microcampo o Subnivel).
+ *  1. Desglosar la Columna A en 1..N FormasNamtrik (lema con ɵ normalizado NFC/UTS #39,
+ *     homónimo, categoría canónica, variante V. 1..V. n, neologismo y rasgos morfosintácticos).
+ *  2. Desglosar la Columna C en glosa principal, explicación cultural y nombre científico
+ *     con separación gobernada por dominio biológico, modo contextual no destructivo en
+ *     nodos culturales permitidos (C6/C1.S3.M5/C1.S5) y desactivación en no biológicos.
+ *  3. Procesar las hojas del archivo .xlsm (C1..C6+ y SALUDOS) asociando cada sentido y
+ *     descripción a su código de nodo taxonómico.
  */
 
 import { normalizarNamtrik } from '../../shared/utils/namtrik.js';
@@ -18,7 +20,24 @@ import type {
   SentidoLexicoArchivo,
 } from './lexiconSchema.js';
 
-const RASGOS_CONOCIDOS = new Set(['sing.', 'pl.', 'f.', 'm.', 'plac.', 'Zool.', 'entom.']);
+export type ModoCientifico = 'biologico' | 'contextual' | 'ninguno';
+
+/**
+ * Rasgos morfosintácticos/origen preservados sin colapsar préstamos
+ * (`plac.`, `plaq.`, `plaqui.`, `plan.` permanecen diferenciados — Spec 019 R-003).
+ */
+const RASGOS_CONOCIDOS = new Set([
+  'sing.',
+  'pl.',
+  'f.',
+  'm.',
+  'plac.',
+  'plaq.',
+  'plaqui.',
+  'plan.',
+  'Zool.',
+  'entom.',
+]);
 
 const MAPA_RASGOS_EQUIVALENTES: Readonly<Record<string, string>> = {
   sing: 'sing.',
@@ -31,18 +50,150 @@ const MAPA_RASGOS_EQUIVALENTES: Readonly<Record<string, string>> = {
   'm.': 'm.',
   plac: 'plac.',
   'plac.': 'plac.',
-  plaq: 'plac.',
-  'plaq.': 'plac.',
-  plaqui: 'plac.',
-  'plaqui.': 'plac.',
-  plan: 'plac.',
-  'plan.': 'plac.',
+  plaq: 'plaq.',
+  'plaq.': 'plaq.',
+  plaqui: 'plaqui.',
+  'plaqui.': 'plaqui.',
+  plan: 'plan.',
+  'plan.': 'plan.',
   zool: 'Zool.',
   'zool.': 'Zool.',
   'Zool.': 'Zool.',
   entom: 'entom.',
   'entom.': 'entom.',
 };
+
+/**
+ * Tokens que NO deben incorporarse a `categoriaGramatical` ni `rasgosGramaticales`
+ * (se preservan íntegros en `etiquetaOriginal` — Spec 019 R-003 puntos 3 y 5).
+ */
+const TOKENS_EXCLUIDOS = new Set(['mamíf.', 'mamif.', 'mamíf', 'mamif', 'carácter', 'caracter']);
+
+/**
+ * Normalización de variantes tipográficas hacia el catálogo oficial (`0015` + 5 verificadas de `0019`).
+ */
+const MAPA_CATEGORIAS_CANONICAS: Readonly<Record<string, string>> = {
+  s: 's.',
+  's.': 's.',
+  v: 'v.',
+  'v.': 'v.',
+  sn: 'sn.',
+  'sn.': 'sn.',
+  ns: 'sn.',
+  'ns.': 'sn.',
+  sv: 'sv.',
+  'sv.': 'sv.',
+  's.c': 's.c.',
+  's.c.': 's.c.',
+  adj: 'adj.',
+  'adj.': 'adj.',
+  'adj.cal': 'cal.',
+  'adj.cal.': 'cal.',
+  'adj. cal.': 'cal.',
+  cal: 'cal.',
+  'cal.': 'cal.',
+  simb: 'símb.',
+  'simb.': 'símb.',
+  símb: 'símb.',
+  'símb.': 'símb.',
+  edu: 'educ.',
+  'edu.': 'educ.',
+  educ: 'educ.',
+  'educ.': 'educ.',
+  gast: 'gast.',
+  'gast.': 'gast.',
+  ren: 'ren.',
+  'ren.': 'ren.',
+  bot: 'bot.',
+  'bot.': 'bot.',
+  amb: 'amb.',
+  'amb.': 'amb.',
+  polit: 'polit.',
+  'polit.': 'polit.',
+  gén: 'gén.',
+  'gén.': 'gén.',
+  gen: 'gén.',
+  'gen.': 'gén.',
+  vb: 'VB.',
+  'vb.': 'VB.',
+  interj: 'interj.',
+  'interj.': 'interj.',
+  'loc.interj': 'loc. interj.',
+  'loc.interj.': 'loc. interj.',
+  'loc. interj.': 'loc. interj.',
+  'loc.nom': 'loc. nom.',
+  'loc.nom.': 'loc. nom.',
+  'loc. nom.': 'loc. nom.',
+  'loc.verb': 'loc. verb.',
+  'loc.verb.': 'loc. verb.',
+  'loc. verb.': 'loc. verb.',
+  'loc.adv': 'loc. adv.',
+  'loc.adv.': 'loc. adv.',
+  'loc. adv.': 'loc. adv.',
+  'loc.adv.l': 'loc. adv. l.',
+  'loc.adv.l.': 'loc. adv. l.',
+  'loc. adv. l.': 'loc. adv. l.',
+  'loc. conjunt. temp.': 'loc. conjunt. temp.',
+  'v.pos': 'v. pos.',
+  'v.pos.': 'v. pos.',
+  'v.posic': 'v. pos.',
+  'v.posic.': 'v. pos.',
+  'v. pos.': 'v. pos.',
+  'v. posic.': 'v. pos.',
+  'o.s.adv. tiem': 'O.S.Adv. Tiem.',
+  'o.s.adv. tiem.': 'O.S.Adv. Tiem.',
+  'o.e.a.': 'O.E.A.',
+  'o. s. e. a. p. i.': 'O. S. E. A. P. I.',
+  'orac. condic.': 'orac. condic.',
+  'cuant. nom.': 'cuant. nom.',
+  loc: 'loc.',
+  'loc.': 'loc.',
+};
+
+const REGEX_TAXONOMIA_PENDIENTE =
+  /(?:identificaci[oó]n|clasificaci[oó]n)\s+taxon[oó]mica\s+pendiente/i;
+
+const REGEX_STOPWORDS_ESPANOL_TAXON =
+  /\b(?:de|del|la|las|el|los|en|con|por|para|que|no|son|como|un|una|al|se|su|sus|o|y|principales|secundarias|venenosas|pelos|limpiar|mocos|tradicional|planta|arbol|árbol|agua|tierra|frio|frío|caliente|negra|blanca|roja|amarilla|fertil|fértil|col|georgia|southern|swallowtail|caterpillar|música|musica|casa|persona)\b/i;
+
+const STOPWORDS_GENERO_UNICO = new Set([
+  'chilka',
+  'planta',
+  'árbol',
+  'arbol',
+  'ave',
+  'aves',
+  'pez',
+  'larva',
+  'flor',
+  'fruto',
+  'hoja',
+  'raíz',
+  'raiz',
+  'semilla',
+  'agua',
+  'tierra',
+  'fuego',
+  'viento',
+  'papa',
+  'maíz',
+  'maiz',
+  'yuca',
+  'mora',
+  'coca',
+  'ruda',
+  'salvia',
+  'sábila',
+  'sabila',
+  'repollo',
+  'ciruelo',
+  'roble',
+  'helecho',
+  'musgo',
+  'pasto',
+  'sauce',
+  'sauco',
+]);
 
 interface EtiquetaParseada {
   categoriaGramatical?: string | undefined;
@@ -54,12 +205,14 @@ interface EtiquetaParseada {
 
 /**
  * Analiza el contenido entre paréntesis de una forma namtrik, p. ej.:
- * "adj., V.1", "v., neol., V.2", "loc. nom., m., plac., V.2", "sn.V.1.", "v.posic.pl."
+ * "adj., V.1", "v., neol., V.2", "loc. nom., m., plac., V.2", "sn.V.2", "v.posic.pl.",
+ * "s., plaq.", "s., carácter", "s., mamíf.", "ns."
  */
 function parsearEtiquetaParentesis(cruda: string): EtiquetaParseada {
   const etiquetaOriginal = cruda
     .trim()
     .replace(/^[()]+|[()]+$/g, '')
+    .replace(/\s+/g, ' ')
     .trim();
   let trabajo = etiquetaOriginal;
 
@@ -70,48 +223,61 @@ function parsearEtiquetaParentesis(cruda: string): EtiquetaParseada {
     return '';
   });
 
-  // 2) Detectar variante (V.1, V.2, V2, Var.1, V.1.)
+  // 2) Detectar variante (V.1, V.2, V.3, V2, Var.1, V. 1, s.V.1, sn.V.2)
+  //    Preserva el punto final del token precedente (ej. "s.V.1" → "s.,")
   let variante: string | undefined;
-  trabajo = trabajo.replace(/(?:^|[\s,.])(?:Var\.?|V\.?)\s*(\d+)\.?/gi, (_match, num: string) => {
-    variante = `V.${num}`;
-    return ',';
-  });
+  trabajo = trabajo.replace(
+    /(^|[\s,.])(?:Var\.?|V\.?)\s*(\d+)\.?/gi,
+    (_match, sep: string, num: string) => {
+      variante = `V. ${num}`;
+      return sep === '.' ? '.,' : ',';
+    },
+  );
 
-  // 3) Separar sufijos pegados comunes como "v.posic.pl."
-  trabajo = trabajo.replace(/\b(v\.pos(?:ic)?\.)\s*(pl\.|sing\.)/gi, '$1, $2');
+  // 3) Separar sufijos pegados conocidos ("v.posic.pl.", "v.gast", "s.adj.", "s.m.sing.plac.")
+  trabajo = trabajo
+    .replace(/\b(v\.pos(?:ic)?\.)\s*(pl\.|sing\.)/gi, '$1, $2')
+    .replace(/\b(v\.)(gast\.?)\b/gi, '$1, $2')
+    .replace(/\b(s\.)(adj\.)/gi, '$1, $2')
+    .replace(/\bs\.m\.sing\.plac\.?/gi, 's., m., sing., plac.');
 
-  // 4) Dividir por coma y clasificar cada fragmento en rasgo o categoría gramatical
+  // 4) Dividir por coma (sin amputar letras `s` finales) y clasificar cada fragmento
   const fragmentos = trabajo
     .split(',')
     .map((f) =>
       f
-        .trim()
-        .replace(/^[,.\s]+|[,s]+$/g, '')
+        .replace(/^[\s,]+|[\s,]+$/g, '')
+        .replace(/\s+/g, ' ')
         .trim(),
     )
-    .filter((f) => f.length > 0);
+    .filter((f) => f.length > 0 && f !== '.');
 
   const rasgosGramaticales: string[] = [];
   const partesCategoria: string[] = [];
 
   for (const frag of fragmentos) {
     const claveMinuscula = frag.toLowerCase();
+    if (TOKENS_EXCLUIDOS.has(claveMinuscula)) {
+      continue;
+    }
+
     const rasgoNormalizado =
       MAPA_RASGOS_EQUIVALENTES[frag] ?? MAPA_RASGOS_EQUIVALENTES[claveMinuscula];
     if (rasgoNormalizado && RASGOS_CONOCIDOS.has(rasgoNormalizado)) {
       if (!rasgosGramaticales.includes(rasgoNormalizado)) {
         rasgosGramaticales.push(rasgoNormalizado);
       }
-    } else {
-      partesCategoria.push(frag);
+      continue;
+    }
+
+    const categoriaNormalizada = MAPA_CATEGORIAS_CANONICAS[claveMinuscula] ?? frag;
+    if (!partesCategoria.includes(categoriaNormalizada)) {
+      partesCategoria.push(categoriaNormalizada);
     }
   }
 
   const categoriaUnida = partesCategoria.join(', ').trim();
-  const categoriaGramatical =
-    categoriaUnida.length > 0
-      ? categoriaUnida.replace(/\s+/g, ' ').replace(/^loc\.nom\./i, 'loc. nom.')
-      : undefined;
+  const categoriaGramatical = categoriaUnida.length > 0 ? categoriaUnida : undefined;
 
   return {
     categoriaGramatical,
@@ -123,20 +289,52 @@ function parsearEtiquetaParentesis(cruda: string): EtiquetaParseada {
 }
 
 /**
- * Desglosa la celda de Columna A en 1..N FormasNamtrik ordenadas y normalizadas con ɵ.
+ * Sanea anomalías tipográficas conocidas de paréntesis en la Columna A del `.xlsm`
+ * (`1 YA!A536`, `1 YA!A666`, `SALUDOS!A31`, `4 KAU USHAMERA!A50`, `6 NAMUI NUPIRƟ!A50`).
+ */
+function sanearCeldaFormasA(celdaA: string): string {
+  let limpia = celdaA
+    .replace(/\u00a0/g, ' ')
+    .replace(/\r?\n+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Paréntesis interno roto: "(loc.interj.), sing.)" → "(loc.interj., sing.)"
+  limpia = limpia.replace(/\(loc\.interj\.\),\s*sing\.\)/gi, '(loc.interj., sing.)');
+
+  // Paréntesis faltante antes de la siguiente forma (ej. "Pishimpachik (s., V.1 Kɵtrakshinap (s., V.2)")
+  limpia = limpia.replace(
+    /\(([^()]*?\b(?:Var\.?|V\.?)\s*\d+\.?)\s+(?=[A-ZƟÁÉÍÓÚÑ][^()]*\()/g,
+    '($1) ',
+  );
+
+  // Colapsar paréntesis repetidos (ej. "Kuskunku (s., plaqui., V.2))")
+  limpia = limpia.replace(/\)+/g, ')').replace(/\(+/g, '(').trim();
+
+  // Cerrar paréntesis final sin cierre (ej. "Pacheetap (v., V.1) Pachaɵrɵp (v., V.2")
+  if (limpia.lastIndexOf('(') > limpia.lastIndexOf(')')) {
+    limpia = `${limpia})`;
+  }
+
+  // Etiqueta gramatical sin paréntesis al final de lema único (ej. "Lektɵpantrik s.")
+  if (!limpia.includes('(') && !limpia.includes(')')) {
+    const matchSinParen = /^(.+?)\s+(s\.)$/.exec(limpia);
+    if (matchSinParen?.[1] && matchSinParen[2]) {
+      limpia = `${matchSinParen[1].trim()} (${matchSinParen[2]})`;
+    }
+  }
+
+  return limpia;
+}
+
+/**
+ * Desglosa la celda de Columna A en 1..N FormasNamtrik ordenadas y normalizadas con ɵ (NFC + UTS #39).
  */
 export function parsearFormasNamtrik(celdaA: string): {
   formas: FormaNamtrikArchivo[];
   cambiosOrtograficos: number;
 } {
-  // Saneamiento de errores tipográficos conocidos de paréntesis anidados/dobles en el .xlsm
-  const limpia = celdaA
-    .replace(/\u00a0/g, ' ')
-    .replace(/\(loc\.interj\.\),\s*sing\.\)/gi, '(loc.interj., sing.)')
-    .replace(/\)+/g, ')')
-    .replace(/\(+/g, '(')
-    .trim();
-
+  const limpia = sanearCeldaFormasA(celdaA);
   const regexPar = /([^()]+?)\s*\(([^()]+)\)/g;
   const coincidencias = [...limpia.matchAll(regexPar)];
 
@@ -163,7 +361,7 @@ export function parsearFormasNamtrik(celdaA: string): {
     const lemaCrudo = (match[1] ?? '').replace(/^[\s.,;]+|[\s.,;]+$/g, '').trim();
     const etiquetaCruda = match[2] ?? '';
 
-    // Detectar homónimo numerado al final del lema (ej. "Sruutra 1", "Lallip 1")
+    // Detectar homónimo numerado al final del lema (ej. "Sruutra 1", "Lallip 1.")
     let textoLema = lemaCrudo;
     let acepcionHomonima: number | undefined;
     const matchHomonimo = /^(.+?)\s+(\d+)$/.exec(lemaCrudo);
@@ -209,27 +407,196 @@ export interface ContenidoEspanolParseado {
   nombreCientifico?: string | undefined;
 }
 
+interface BloqueParentesis {
+  start: number;
+  end: number;
+  inner: string;
+}
+
+/**
+ * Encuentra bloques `(...)` de primer nivel soportando paréntesis anidados (autoridades botánicas).
+ */
+function extraerBloquesParentesisBalanceados(texto: string): BloqueParentesis[] {
+  const bloques: BloqueParentesis[] = [];
+  let profundidad = 0;
+  let inicio = -1;
+
+  for (let i = 0; i < texto.length; i++) {
+    const ch = texto[i];
+    if (ch === '(') {
+      if (profundidad === 0) {
+        inicio = i;
+      }
+      profundidad += 1;
+    } else if (ch === ')' && profundidad > 0) {
+      profundidad -= 1;
+      if (profundidad === 0 && inicio !== -1) {
+        bloques.push({
+          start: inicio,
+          end: i + 1,
+          inner: texto.slice(inicio + 1, i),
+        });
+        inicio = -1;
+      }
+    }
+  }
+
+  return bloques;
+}
+
+function limpiarCandidatoCientifico(crudo: string): string {
+  return crudo
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\.$/, (m, offset: number, full: string) => {
+      // Conservar punto de abreviaturas taxonómicas o de autoridad (sp., spp., L., Aubl., Poir., Schult., etc.)
+      const previo = full.slice(0, offset);
+      if (/(?:\bsp|\bspp|\bvar|\bf|\bL|\bl|[A-Z][a-z]{1,6})$/.test(previo)) {
+        return m;
+      }
+      return '';
+    })
+    .trim();
+}
+
+function esTaxonBiologicoValido(crudo: string, estrictoContextual: boolean): boolean {
+  const limpio = crudo
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (limpio.length < 3) {
+    return false;
+  }
+  if (REGEX_TAXONOMIA_PENDIENTE.test(limpio)) {
+    return false;
+  }
+
+  // Modo contextual no destructivo (C6, C1.S3.M5, C1.S5): exige binomial latino estricto
+  if (estrictoContextual) {
+    if (REGEX_STOPWORDS_ESPANOL_TAXON.test(limpio)) {
+      return false;
+    }
+    return /^(?:[A-Z][a-z]+aceae\s+)?[A-Z][a-z]{2,}\s+[a-z]{3,}(?:\s+[a-z]{2,})?\.?$/.test(limpio);
+  }
+
+  // Modo biológico primario (C2.S3..S5, C4, C5)
+  // 1) "familia Orchidaceae"
+  if (/^familia\s+[A-Z][a-z]{3,}$/i.test(limpio)) {
+    return true;
+  }
+
+  // 2) "Smilax spinosa, familia Smilacaceae" o "Strigidae; Bubo virginianus"
+  if (
+    /^[A-Z][a-z]{2,}\s+[a-z]{2,},\s*familia\s+[A-Z][a-z]{3,}$/i.test(limpio) ||
+    /^[A-Z][a-z]{3,};\s*[A-Z][a-z]{2,}\s+[a-z]{2,}\.?$/.test(limpio)
+  ) {
+    return true;
+  }
+
+  if (REGEX_STOPWORDS_ESPANOL_TAXON.test(limpio)) {
+    return false;
+  }
+
+  // 3) Binomial / trinomial / subespecie / variedad / autoridad botánica o zoológica
+  //    Soporta autoridades anidadas `(Elliott) Small`, `(Mutis ex L.f.) Druce`,
+  //    `Humb. & Bonpl. ex Schult.`, `var. everta`, `sp.`, `spp.`, epítetos con guion (`ensifera-ensifera`)
+  //    y casos reales con minúscula inicial o tilde en `.xlsm` (`othoprocta curvirostris`, `Nasuella olivácea`).
+  const regexBinomialAmpliado =
+    /^(?:[A-Z][a-z]+(?:aceae|ptera|dae)\s+)?[A-Za-z][a-z]{2,}(?:-[a-z]{3,}|\s+(?:[A-Za-z][a-záéíóú]{2,}|sp\.?|spp\.?))(?:\s+(?:var\.\s*[A-Za-z][a-z]{2,}\.?|[a-z]{2,}|[A-Z][a-záéíóú-]+\.?|l\.|benth|&|ex|\([^()]+\)))*\.?$/;
+  if (regexBinomialAmpliado.test(limpio)) {
+    return true;
+  }
+
+  // 4) Taxón de rango único (orden, clase, familia, división o género único en hojas biológicas)
+  if (
+    /^[A-ZÁÉÍÓÚ][a-záéíóú]+(?:aceae|idae|ales|opsida|phyta|ptera|poda|oidea|dae|tes|eae|áceas|pteros)\.?$/i.test(
+      limpio,
+    )
+  ) {
+    return true;
+  }
+
+  if (/^[A-Z][a-z]{2,}\.?$/.test(limpio)) {
+    const base = limpio.replace(/\.$/, '').toLowerCase();
+    return !STOPWORDS_GENERO_UNICO.has(base);
+  }
+
+  return false;
+}
+
 /**
  * Desglosa la Columna C en glosa principal, explicación cultural y nombre científico opcional.
+ * El segundo parámetro acepta `ModoCientifico` o `boolean` por compatibilidad retroactiva.
  */
 export function parsearContenidoEspanol(
   celdaC: string,
-  permitirCientifico = true,
+  modoCientifico: ModoCientifico | boolean = 'biologico',
 ): ContenidoEspanolParseado {
+  const modo: ModoCientifico =
+    typeof modoCientifico === 'boolean'
+      ? modoCientifico
+        ? 'biologico'
+        : 'ninguno'
+      : modoCientifico;
+
   let texto = celdaC
     .replace(/\u00a0/g, ' ')
-    .replace(/\r\n/g, '\n')
+    .replace(/\r\n?/g, '\n')
     .trim();
   let nombreCientifico: string | undefined;
 
-  // 1) Extraer nombre científico entre paréntesis al final si corresponde a nomenclatura binomial
-  if (permitirCientifico) {
-    const regexCientificoFinal =
-      /^([\s\S]+?)\s*\(\s*([A-Z][a-z]+(?:\s+[a-z]{2,}|\s+sp\.|\s+spp\.)(?:\s+[a-z]{2,})?)\s*\)\.?\s*$/;
-    const matchCient = regexCientificoFinal.exec(texto);
-    if (matchCient?.[1] && matchCient[2]) {
-      texto = matchCient[1].trim().replace(/\.$/, '').trim();
-      nombreCientifico = matchCient[2].trim();
+  if (modo === 'contextual') {
+    const bloques = extraerBloquesParentesisBalanceados(texto);
+    const taxones: string[] = [];
+    for (const bloque of bloques) {
+      if (esTaxonBiologicoValido(bloque.inner, true)) {
+        const limpio = limpiarCandidatoCientifico(bloque.inner);
+        if (limpio && !taxones.includes(limpio)) {
+          taxones.push(limpio);
+        }
+      }
+    }
+    if (taxones.length > 0) {
+      nombreCientifico = taxones.join('; ');
+    }
+  } else if (modo === 'biologico') {
+    const bloques = extraerBloquesParentesisBalanceados(texto);
+    const bloqueValido = bloques.find((b) => esTaxonBiologicoValido(b.inner, false));
+
+    if (bloqueValido) {
+      const prefijo = texto.slice(0, bloqueValido.start);
+      const sufijo = texto.slice(bloqueValido.end);
+      const taxoLimpio = limpiarCandidatoCientifico(bloqueValido.inner);
+
+      const esAlFinal = /^\.?\s*:?\s*$/.test(sufijo);
+      const prefijoSinSalto = !prefijo.includes('\n');
+      const colonEnPrefijo = prefijo.indexOf(':');
+      const esJustoTrasGlosa =
+        bloqueValido.start > 0 &&
+        bloqueValido.start <= 90 &&
+        prefijoSinSalto &&
+        (colonEnPrefijo === -1 || /^[^:]+:\s*$/.test(prefijo));
+
+      if (esAlFinal && esJustoTrasGlosa) {
+        nombreCientifico = taxoLimpio;
+        texto = prefijo.replace(/[:,.\s]+$/, '').trim();
+      } else if (esJustoTrasGlosa) {
+        const glosa = prefijo.replace(/[:,.\s]+$/, '').trim();
+        const explicacion = sufijo.replace(/^[\s.:,]+/, '').trim();
+        nombreCientifico = taxoLimpio;
+        if (explicacion.length > 0) {
+          return {
+            espanolGlosa: glosa,
+            espanolExplicacion: explicacion,
+            nombreCientifico,
+          };
+        }
+        texto = glosa;
+      } else {
+        // Taxón embebido en prosa explicativa: extracción no destructiva
+        nombreCientifico = taxoLimpio;
+      }
     }
   }
 
@@ -283,6 +650,37 @@ export function parsearContenidoEspanol(
   };
 }
 
+/**
+ * Determina el modo de extracción de `nombreCientifico` según el nodo taxonómico (Spec 019 R-004).
+ *  - Dominios biológicos primarios (`C2.S3..C2.S5`, `C4*`, `C5*`) → `'biologico'`.
+ *  - Nodos culturales verificados con citas botánicas (`C6.S2`, `C6.S8`, `C1.S3.M5`, `C1.S5`) → `'contextual'`.
+ *  - Resto de subcampos no biológicos (incl. `C1.S1.M19.1` `Sɵlɵnnɵp`) → `'ninguno'`.
+ */
+export function resolverModoCientificoPorNodo(nodoCodigo: string): ModoCientifico {
+  if (
+    nodoCodigo === 'C2.S3' ||
+    nodoCodigo === 'C2.S4' ||
+    nodoCodigo === 'C2.S5' ||
+    nodoCodigo === 'C4' ||
+    nodoCodigo.startsWith('C4.') ||
+    nodoCodigo === 'C5' ||
+    nodoCodigo.startsWith('C5.')
+  ) {
+    return 'biologico';
+  }
+
+  if (
+    nodoCodigo === 'C6.S2' ||
+    nodoCodigo === 'C6.S8' ||
+    nodoCodigo === 'C1.S3.M5' ||
+    nodoCodigo === 'C1.S5'
+  ) {
+    return 'contextual';
+  }
+
+  return 'ninguno';
+}
+
 export interface FilaHojaCruda {
   numeroFila: number;
   columnas: Record<string, string>;
@@ -295,10 +693,17 @@ export interface HojaCruda {
   filas: FilaHojaCruda[];
 }
 
+export interface OpcionesExtraccionHojas {
+  documento?: string | undefined;
+}
+
 /**
- * Extrae el objeto LexicoArchivo completo a partir de las 5 hojas del .xlsm.
+ * Extrae el objeto LexicoArchivo completo a partir de las hojas del `.xlsm` (C1..C6+ y SALUDOS).
  */
-export function extraerLexicoDeHojas(hojas: HojaCruda[]): {
+export function extraerLexicoDeHojas(
+  hojas: HojaCruda[],
+  opciones: OpcionesExtraccionHojas = {},
+): {
   lexico: LexicoArchivo;
   cambiosOrtograficos: number;
 } {
@@ -343,12 +748,11 @@ export function extraerLexicoDeHojas(hojas: HojaCruda[]): {
       campoNum = 1;
       subcampoNum = 1;
       microcampoNum = 21;
-    } else if (nombreHoja.startsWith('2')) {
-      campoNum = 2;
-    } else if (nombreHoja.startsWith('3')) {
-      campoNum = 3;
-    } else if (nombreHoja.startsWith('4')) {
-      campoNum = 4;
+    } else {
+      const matchNumHoja = /^(\d+)\b/.exec(nombreHoja);
+      if (matchNumHoja?.[1]) {
+        campoNum = Number(matchNumHoja[1]);
+      }
     }
 
     const obtenerNodoActual = (): string => {
@@ -430,13 +834,13 @@ export function extraerLexicoDeHojas(hojas: HojaCruda[]): {
       }
 
       if (!colB && !colC && !colD && colA.length > 40) {
-        // Notas lingüísticas en español de una sola celda combinada (filas 256, 365, 565, 616 de 1 NAKCHAK)
+        // Notas lingüísticas/culturales en español de una sola celda (ej. 1 YA R256/365/565/616, 6 NAMUI R74)
         registrarDescripcion(nodoActual, undefined, colA);
         continue;
       }
 
       if (!colB && colA && colC && !colA.includes('(') && colA.length > 35) {
-        // Párrafos descriptivos bilingües de Campo/Subcampo/Microcampo (filas 3, 349, 698, 761, 791 de 1 NAKCHAK; fila 2 de YATUL/TRATUL/USHAMERA; filas 43, 65 de YATUL; fila 4 de USHAMERA)
+        // Párrafos descriptivos bilingües de Campo/Subcampo/Microcampo
         registrarDescripcion(nodoActual, colA, colC);
         continue;
       }
@@ -467,10 +871,13 @@ export function extraerLexicoDeHojas(hojas: HojaCruda[]): {
       if (fila.comentarioExcel) {
         observaciones.push(`comentario_excel: ${fila.comentarioExcel}`);
       }
+      if (REGEX_TAXONOMIA_PENDIENTE.test(colC)) {
+        observaciones.push('identificacion_taxonomica_pendiente');
+      }
 
       if (esSaludos) {
-        const preguntaEsp = parsearContenidoEspanol(colC, false);
-        const respuestaEsp = parsearContenidoEspanol(colF || colE || '-', false);
+        const preguntaEsp = parsearContenidoEspanol(colC, 'ninguno');
+        const respuestaEsp = parsearContenidoEspanol(colF || colE || '-', 'ninguno');
         const { valor: respNamtrik, cambios: cResp } = normalizarNamtrik(colD || colE || '-');
         cambiosOrtograficos += cResp;
 
@@ -515,7 +922,8 @@ export function extraerLexicoDeHojas(hojas: HojaCruda[]): {
       }
 
       // Entrada estándar (Modelo 1: Sentido + Formas)
-      const contenidoEsp = parsearContenidoEspanol(colC, true);
+      const modoCientifico = resolverModoCientificoPorNodo(nodoActual);
+      const contenidoEsp = parsearContenidoEspanol(colC, modoCientifico);
       const sentido: SentidoLexicoArchivo = {
         codigo: codigoSentido,
         nodoCodigo: nodoActual,
@@ -548,10 +956,10 @@ export function extraerLexicoDeHojas(hojas: HojaCruda[]): {
     lexico: {
       version: 1,
       fuente: {
-        documento: 'diccionario-campo-namtrik-castellano.xlsm',
+        documento: opciones.documento ?? 'diccionario-campo-namtrik-castellano.xlsm',
         revisor: 'Equipo lingüístico Misak',
         duplicadosColapsados,
-        nota: 'Corpus léxico v1 de los campos C1..C4 extraído deterministamente con modelo Sentido + Formas.',
+        nota: 'Corpus léxico v1 extraído deterministamente con modelo Sentido + Formas (Spec 005 / Spec 019).',
       },
       descripcionesNodos: [...descripcionesMap.values()],
       sentidos,
