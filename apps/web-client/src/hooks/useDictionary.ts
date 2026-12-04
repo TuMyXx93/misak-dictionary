@@ -43,7 +43,7 @@ export function useHomeSlots() {
   });
 }
 
-/** Todos los campos con jerarquía completa (7 campos: payload pequeño) */
+/** Todos los campos con jerarquía completa */
 export function useSemanticFields() {
   return useQuery({
     queryKey: dictionaryKeys.fields(),

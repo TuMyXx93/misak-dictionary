@@ -6,8 +6,17 @@
 import { describe, expect, it } from 'vitest';
 import { normalizarNamtrik } from '../../shared/utils/namtrik.js';
 import { toSlug } from '../../shared/utils/slug.js';
-import { compararPlan, construirPlan, type FilaExistente } from './taxonomyPlan.js';
-import { MAX_PROFUNDIDAD_SUBNIVELES, taxonomiaSchema } from './taxonomySchema.js';
+import {
+  compararBotones,
+  compararPlan,
+  construirPlan,
+  type FilaExistente,
+} from './taxonomyPlan.js';
+import {
+  botonesHomeSchema,
+  MAX_PROFUNDIDAD_SUBNIVELES,
+  taxonomiaSchema,
+} from './taxonomySchema.js';
 
 function archivoCon(micros: unknown[], subcampoCodigo = 'C1.S1') {
   return taxonomiaSchema.parse({
@@ -271,5 +280,66 @@ describe('compararPlan', () => {
     const acciones = compararPlan(plan.nodos, filas);
 
     expect(acciones.find((a) => a.nodo.codigo === 'C1.S1.M1.1')?.tipo).toBe('conflicto');
+  });
+
+  it('no marca cambio ni sobrescribe descripcion existente cuando glosa en YAML es null (Spec 019 R-007)', () => {
+    const filas = filasDesdePlan().map((f) =>
+      f.codigo === 'C1' ? { ...f, descripcion: 'Descripción editorial persistida' } : f,
+    );
+
+    const acciones = compararPlan(plan.nodos, filas);
+
+    expect(acciones.find((a) => a.nodo.codigo === 'C1')?.tipo).toBe('sin_cambios');
+  });
+});
+
+describe('botonesHomeSchema y compararBotones dinámicos (Spec 019 R-010)', () => {
+  it('admite 6 o N botones con claves y campos únicos y rechaza duplicados', () => {
+    const valido6 = botonesHomeSchema.safeParse({
+      version: 1,
+      botones: [
+        { clave: 'ya', etiqueta: 'Ya', campo: 'C1' },
+        { clave: 'ya-tul', etiqueta: 'Ya tul', campo: 'C2' },
+        { clave: 'tra-tul', etiqueta: 'Tra tul', campo: 'C3' },
+        { clave: 'kau-ushamera', etiqueta: 'Kau ushamera', campo: 'C4' },
+        { clave: 'tusrmera', etiqueta: 'Tusrmera', campo: 'C5' },
+        { clave: 'namui-nu-piro', etiqueta: 'Namui nu pirɵ', campo: 'C6' },
+      ],
+    });
+    expect(valido6.success).toBe(true);
+
+    const claveDup = botonesHomeSchema.safeParse({
+      version: 1,
+      botones: [
+        { clave: 'ya', etiqueta: 'Ya', campo: 'C1' },
+        { clave: 'ya', etiqueta: 'Ya 2', campo: 'C2' },
+      ],
+    });
+    expect(claveDup.success).toBe(false);
+
+    const campoDup = botonesHomeSchema.safeParse({
+      version: 1,
+      botones: [
+        { clave: 'ya', etiqueta: 'Ya', campo: 'C1' },
+        { clave: 'ya-dos', etiqueta: 'Ya 2', campo: 'C1' },
+      ],
+    });
+    expect(campoDup.success).toBe(false);
+  });
+
+  it('marca como retirar los slots presentes en BD ausentes en home-slots.yaml', () => {
+    const archivo = botonesHomeSchema.parse({
+      version: 1,
+      botones: [{ clave: 'ya', etiqueta: 'Ya', campo: 'C1' }],
+    });
+    const acciones = compararBotones(archivo, [
+      { clave: 'ya', etiqueta: 'Ya', campoCodigo: 'C1', posicion: 1 },
+      { clave: 'sro-wammera', etiqueta: 'Srɵ Wammera', campoCodigo: null, posicion: 7 },
+    ]);
+
+    expect(acciones).toEqual([
+      { clave: 'ya', tipo: 'sin_cambios', etiqueta: 'Ya', campoCodigo: 'C1' },
+      { clave: 'sro-wammera', tipo: 'retirar', etiqueta: 'Srɵ Wammera', campoCodigo: null },
+    ]);
   });
 });

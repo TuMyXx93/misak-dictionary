@@ -1,8 +1,9 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
-import { SEMANTIC_FIELDS } from '@/constants/semanticFields';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveStagePosition, SEMANTIC_FIELDS } from '@/constants/semanticFields';
+import { fetchHomeSlots } from '@/services/dictionaryApi';
 import { renderWithQueryClient } from '../../../test/renderWithQueryClient';
 import { SemanticFieldsLayer } from './SemanticFieldsLayer';
 
@@ -27,7 +28,11 @@ vi.mock('@/services/dictionaryApi', async () => {
 });
 
 describe('SemanticFieldsLayer', () => {
-  it('renderiza los 7 botones de campos semánticos', async () => {
+  beforeEach(() => {
+    mockNavigate.mockReset();
+  });
+
+  it('renderiza exactamente los 6 botones activos de campos semánticos', async () => {
     renderWithQueryClient(
       <MemoryRouter>
         <SemanticFieldsLayer />
@@ -35,11 +40,11 @@ describe('SemanticFieldsLayer', () => {
     );
     await waitFor(() => {
       const buttons = screen.getAllByRole('button');
-      expect(buttons).toHaveLength(7);
+      expect(buttons).toHaveLength(6);
     });
   });
 
-  it('el orden DOM coincide con el orden normativo de SEMANTIC_FIELDS', async () => {
+  it('el orden DOM coincide con el orden normativo de SEMANTIC_FIELDS (C1..C6)', async () => {
     renderWithQueryClient(
       <MemoryRouter>
         <SemanticFieldsLayer />
@@ -50,36 +55,35 @@ describe('SemanticFieldsLayer', () => {
     expect(labels[0]).toBe(
       `Explorar campo ${SEMANTIC_FIELDS[0].name}: ${SEMANTIC_FIELDS[0].nameSpanish}`,
     );
-    expect(labels[6]).toBe(
-      `Explorar campo ${SEMANTIC_FIELDS[6].name}: ${SEMANTIC_FIELDS[6].nameSpanish}`,
+    expect(labels[4]).toBe(
+      `Explorar campo ${SEMANTIC_FIELDS[4].name}: ${SEMANTIC_FIELDS[4].nameSpanish}`,
+    );
+    expect(labels[5]).toBe(
+      `Explorar campo ${SEMANTIC_FIELDS[5].name}: ${SEMANTIC_FIELDS[5].nameSpanish}`,
     );
   });
 
-  it('abre el modal al hacer click en un botón coming-soon (sin campo asignado)', async () => {
+  it('abre y cierra el modal si un slot futuro llega sin campo asignado', async () => {
+    vi.mocked(fetchHomeSlots).mockResolvedValueOnce([
+      {
+        id: '99',
+        clave: 'futuro-campo',
+        etiqueta: 'Campo futuro',
+        posicion: 1,
+        campo: null,
+      },
+    ]);
+
     const user = userEvent.setup();
     renderWithQueryClient(
       <MemoryRouter>
         <SemanticFieldsLayer />
       </MemoryRouter>,
     );
-    const namuiButton = await screen.findByLabelText(
-      /^Explorar campo Namui Nu Pirɵ: Nuestro Territorio$/,
-    );
-    await user.click(namuiButton);
+    const futureButton = await screen.findByLabelText(/^Explorar campo Campo futuro:/);
+    await user.click(futureButton);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-  });
 
-  it('cierra el modal al hacer click en el botón de cerrar', async () => {
-    const user = userEvent.setup();
-    renderWithQueryClient(
-      <MemoryRouter>
-        <SemanticFieldsLayer />
-      </MemoryRouter>,
-    );
-    const namuiButton = await screen.findByLabelText(
-      /^Explorar campo Namui Nu Pirɵ: Nuestro Territorio$/,
-    );
-    await user.click(namuiButton);
     const closeButton = screen.getByText('Cerrar');
     await user.click(closeButton);
     await waitFor(() => {
@@ -87,32 +91,63 @@ describe('SemanticFieldsLayer', () => {
     });
   });
 
-  it('navega al campo cuando tiene slug activo en home_slots', async () => {
+  it('navega a /campos/ya, /campos/tusrmera y /campos/namui-nu-piro cuando tienen slug activo', async () => {
     const user = userEvent.setup();
     renderWithQueryClient(
       <MemoryRouter>
         <SemanticFieldsLayer />
       </MemoryRouter>,
     );
-    const yaButton = await screen.findByLabelText(/^Explorar campo Ya: La Casa$/);
+    const yaButton = await screen.findByLabelText(/^Explorar campo Ya: La casa$/);
     await user.click(yaButton);
     expect(mockNavigate).toHaveBeenCalledWith('/campos/ya');
+
+    const floraButton = await screen.findByLabelText(/^Explorar campo Tusrmera: Las plantas$/);
+    await user.click(floraButton);
+    expect(mockNavigate).toHaveBeenCalledWith('/campos/tusrmera');
+
+    const territoryButton = await screen.findByLabelText(
+      /^Explorar campo Namui nu pirɵ: Nuestro territorio$/,
+    );
+    await user.click(territoryButton);
+    expect(mockNavigate).toHaveBeenCalledWith('/campos/namui-nu-piro');
   });
 
-  it('preserva los botones interactivos circulares (rounded-full) dentro del escenario flex-1 acotado', async () => {
+  it('preserva botones circulares con tap targets >= 48px dentro del escenario flex-1 acotado', async () => {
     const { container } = renderWithQueryClient(
       <MemoryRouter>
         <SemanticFieldsLayer />
       </MemoryRouter>,
     );
     const buttons = await screen.findAllByRole('button');
-    expect(buttons).toHaveLength(7);
+    expect(buttons).toHaveLength(6);
     for (const btn of buttons) {
       expect(btn.className).toContain('rounded-full');
       expect(btn.className).toContain('absolute');
+      expect(btn.className).toContain('min-h-[48px]');
+      expect(btn.className).toContain('min-w-[48px]');
     }
     const stage = container.querySelector('[data-constellation-profile]');
     expect(stage).toBeInTheDocument();
     expect(stage?.className).toContain('flex-1');
+  });
+
+  it('escala dinámicamente la constelación a N > 6 campos sin salir de márgenes seguros en los 3 perfiles', () => {
+    const profiles = ['standard', 'portrait-compact', 'landscape-compact'] as const;
+    for (const profile of profiles) {
+      const positions = Array.from({ length: 8 }, (_, idx) =>
+        resolveStagePosition(idx, 8, { x: 50, y: 50 }, profile),
+      );
+      expect(positions).toHaveLength(8);
+      for (const pos of positions) {
+        expect(pos.x).toBeGreaterThanOrEqual(14);
+        expect(pos.x).toBeLessThanOrEqual(86);
+        expect(pos.y).toBeGreaterThanOrEqual(14);
+        expect(pos.y).toBeLessThanOrEqual(80);
+      }
+      // Ningún par de nodos debe compartir las mismas coordenadas
+      const uniqueCoords = new Set(positions.map((p) => `${p.x},${p.y}`));
+      expect(uniqueCoords.size).toBe(8);
+    }
   });
 });

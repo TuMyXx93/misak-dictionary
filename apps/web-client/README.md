@@ -1,7 +1,7 @@
 # Web Client — Diccionario Misak
 
 **Última Actualización**: 2026-12-04  
-**Versión**: `0.5.0`  
+**Versión**: `0.6.0`  
 **Paquete**: `web-client`
 
 Aplicación web progresiva (**PWA**) del **Diccionario Misak** (`Wamtɵrmarɵpik`), construida con **React 19**, **Vite 8** (`Rolldown` + `Oxc`), **TailwindCSS 4** (`Lightning CSS`) y **Framer Motion 12**. Combina una experiencia pública inmersiva de exploración territorial y lingüística con un panel administrativo aislado en bundles independientes (`admin`, `admin-editorial`, `admin-home` y `admin-media-governance`).
@@ -18,7 +18,7 @@ Aplicación web progresiva (**PWA**) del **Diccionario Misak** (`Wamtɵrmarɵpik
 | **Enrutamiento & Estado** | React Router `7.13` · TanStack Query `5.90` · Zustand `5.0` | `createBrowserRouter` con `route.lazy`, `<ScrollRestoration />`, `HydrateFallback` y protección RBAC; caché declarativa de servidor y store de sesión JWT exclusivamente en memoria |
 | **Formularios & Esquemas** | React Hook Form `7.71` · `@hookform/resolvers` · Zod `4.3` | Validación tipada en formularios editoriales de sentidos, formas Namtrik, medios y usuarios |
 | **PWA & Offline** | `vite-plugin-pwa` `1.2` · Workbox `7.4` | Manifiesto instalable en español, precache con `webp`, Service Worker `CacheFirst` para tipografías y streaming público `/api/media/*/stream` (bloqueando `no-store`/`private` vía `cacheWillUpdate` y excluyendo `/api/admin/*`, chunks `admin*` y `stats.html`) |
-| **Testing** | Vitest `4.1` · Testing Library · `jsdom` `28.1` | `710` pruebas automatizadas distribuidas en `100` suites (componentes, hooks, stores, rutas y accesibilidad) |
+| **Testing** | Vitest `4.1` · Testing Library · `jsdom` `28.1` | `737` pruebas automatizadas distribuidas en `104` suites (componentes, hooks, stores, rutas y accesibilidad SVG-AAM 1.0) |
 
 ---
 
@@ -80,8 +80,8 @@ apps/web-client/
 Definida en `src/router/index.tsx` mediante `createBrowserRouter`, `route.lazy` y `<ScrollRestoration />`:
 
 - **Espacio Público**:
-  - `/` (`Home`): Portada en flujo documental sobre documento raíz (`min-h-svh`), carrusel Hero multi-imagen administrable (`HeroSection`) con autoplay determinista móvil/escritorio, controles minimalistas sin cápsula ni `backdrop-blur` (visibles cuando hay `>= 2` imágenes y targets `>= 44px`/`48px`), constelación semántica 2D libre de colisiones, `PublicHeader` condicional en GPU con scroll-spy multi-observador y buscador global `<dialog>` optimizado para GPU y móvil *landscape*.
-  - `/campos`: Índice general de los 4 campos semánticos activos de la taxonomía v1 (*Ya*, *Ya tul*, *Tra tul* y *Kau ushamera*), con portadas `TaxonomyCoverImage` WebP (excluyendo el emblema SVG cuando existe portada ratificada) y acceso desde los 7 slots de la portada.
+  - `/` (`Home`): Portada en flujo documental sobre documento raíz (`min-h-svh`), carrusel Hero multi-imagen administrable (`HeroSection`) con autoplay determinista móvil/escritorio, controles minimalistas sin cápsula ni `backdrop-blur` (visibles cuando hay `>= 2` imágenes y targets `>= 44px`/`48px`), constelación semántica 2D dinámica de `6` nodos extensibles a `N` con íconos SVG culturales (`flora` y `territory` en `Spec 019` bajo W3C SVG-AAM 1.0), `PublicHeader` condicional en GPU con scroll-spy multi-observador y buscador global `<dialog>` optimizado para GPU y móvil *landscape*.
+  - `/campos`: Índice general de los `6` campos semánticos activos de la taxonomía v1 (*Ya*, *Ya tul*, *Tra tul*, *Kau ushamera*, *Tusrmera* —con términos directos sin subcampos— y *Namui nu pirɵ*), con portadas `TaxonomyCoverImage` WebP (excluyendo el emblema SVG cuando existe portada ratificada) y acceso directo desde los `6` slots de la portada.
   - `/campos/:fieldSlug`, `/campos/:fieldSlug/:subfieldSlug`, `/campos/:fieldSlug/:subfieldSlug/:microfieldSlug`: Exploración multinivel de subcampos, microcampos recursivos, sentidos léxicos, variantes ortográficas, pronunciaciones en audio e ilustraciones culturales.
 - **Espacio Administrativo (`/admin/*` — Chunks `admin*` aislados)**:
   - `/admin/login` y `/admin/cambiar-password`: Autenticación y cambio forzoso de clave temporal.

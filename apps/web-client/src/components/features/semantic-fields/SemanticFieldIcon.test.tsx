@@ -18,13 +18,14 @@ describe('SemanticFieldIcon', () => {
 
   it.each(
     allIconKeys,
-  )('renderiza el SVG con escalado fluido 100%% del contenedor para la clave "%s"', (iconKey) => {
+  )('renderiza el SVG accesible (W3C SVG-AAM 1.0) con escalado fluido 100%% para "%s"', (iconKey) => {
     const { container } = render(<SemanticFieldIcon iconKey={iconKey} />);
     const svg = container.querySelector('svg');
 
     expect(svg).toBeInTheDocument();
-    expect(svg).toHaveAttribute('role', 'img');
+    expect(svg).not.toHaveAttribute('role');
     expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(svg).toHaveAttribute('focusable', 'false');
     expect(svg).toHaveAttribute('viewBox', '0 0 24 24');
     expect(svg).toHaveAttribute('preserveAspectRatio', 'xMidYMid meet');
     expect(svg).toHaveClass('w-full', 'h-full');
@@ -52,7 +53,7 @@ describe('SemanticFieldIcon', () => {
     expect(staticContainer.querySelector('span')).toHaveAttribute('data-animated', 'false');
   });
 
-  it('los 4 primeros iconos de campos semánticos (C1 a C4) contienen capas duotono y hooks de animación', () => {
+  it('los 6 iconos activos de campos semánticos (C1 a C6) contienen capas duotono y hooks de animación', () => {
     // C1: house (Ya)
     const { container: c1 } = render(<SemanticFieldIcon iconKey="house" />);
     expect(c1.querySelectorAll('path[fill="currentColor"]').length).toBeGreaterThanOrEqual(1);
@@ -76,5 +77,20 @@ describe('SemanticFieldIcon', () => {
     expect(c4.querySelectorAll('path[fill="currentColor"]').length).toBeGreaterThanOrEqual(1);
     expect(c4.querySelector('.misak-svg-bird')).toBeInTheDocument();
     expect(c4.querySelector('.misak-svg-water')).toBeInTheDocument();
+
+    // C5: flora (Tusrmera — Frailejón Muin tusr + fronda Pinpur, sin surcos agrícolas)
+    const { container: c5 } = render(<SemanticFieldIcon iconKey="flora" />);
+    expect(c5.querySelectorAll('path[fill="currentColor"]').length).toBeGreaterThanOrEqual(2);
+    expect(c5.querySelector('.misak-svg-rosette')).toBeInTheDocument();
+    expect(c5.querySelector('.misak-svg-bloom')).toBeInTheDocument();
+    expect(c5.querySelector('.misak-svg-frond')).toBeInTheDocument();
+    expect(c5.querySelector('.misak-svg-furrow-1')).toBeNull();
+
+    // C6: territory (Namui nu pirɵ — Cordillera Tun + lagunas Pientamu/Ñimpisu + cauce fluvial)
+    const { container: c6 } = render(<SemanticFieldIcon iconKey="territory" />);
+    expect(c6.querySelectorAll('path[fill="currentColor"]').length).toBeGreaterThanOrEqual(1);
+    expect(c6.querySelector('.misak-svg-lagoon-m')).toBeInTheDocument();
+    expect(c6.querySelector('.misak-svg-lagoon-f')).toBeInTheDocument();
+    expect(c6.querySelector('.misak-svg-stream')).toBeInTheDocument();
   });
 });

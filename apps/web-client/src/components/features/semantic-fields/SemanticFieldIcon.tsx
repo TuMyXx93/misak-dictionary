@@ -19,8 +19,8 @@ const icons: Record<SemanticFieldIconKey, React.ReactNode> = {
    */
   house: (
     <svg
-      role="img"
       aria-hidden="true"
+      focusable="false"
       viewBox="0 0 24 24"
       preserveAspectRatio="xMidYMid meet"
       fill="none"
@@ -87,8 +87,8 @@ const icons: Record<SemanticFieldIconKey, React.ReactNode> = {
    */
   garden: (
     <svg
-      role="img"
       aria-hidden="true"
+      focusable="false"
       viewBox="0 0 24 24"
       preserveAspectRatio="xMidYMid meet"
       fill="none"
@@ -159,8 +159,8 @@ const icons: Record<SemanticFieldIconKey, React.ReactNode> = {
    */
   'mountain-farm': (
     <svg
-      role="img"
       aria-hidden="true"
+      focusable="false"
       viewBox="0 0 24 24"
       preserveAspectRatio="xMidYMid meet"
       fill="none"
@@ -212,8 +212,8 @@ const icons: Record<SemanticFieldIconKey, React.ReactNode> = {
    */
   wildlife: (
     <svg
-      role="img"
       aria-hidden="true"
+      focusable="false"
       viewBox="0 0 24 24"
       preserveAspectRatio="xMidYMid meet"
       fill="none"
@@ -251,12 +251,12 @@ const icons: Record<SemanticFieldIconKey, React.ReactNode> = {
 
   /**
    * Cosmos Grid — Botón Global de Campos Semánticos
-   * Matriz territorial y espiral cósmica que articula los 7 campos del saber alrededor del núcleo Misak.
+   * Matriz territorial y espiral cósmica que articula los campos del saber alrededor del núcleo Misak.
    */
   'cosmos-grid': (
     <svg
-      role="img"
       aria-hidden="true"
+      focusable="false"
       viewBox="0 0 24 24"
       preserveAspectRatio="xMidYMid meet"
       fill="none"
@@ -293,10 +293,15 @@ const icons: Record<SemanticFieldIconKey, React.ReactNode> = {
     </svg>
   ),
 
+  /**
+   * Tusrmera (C5) — Las Plantas y Flora Silvestre del Páramo
+   * Frailejón de páramo (Muin tusr / Espeletia) con roseta foliar e inflorescencia apical
+   * acompañado de fronda arqueada de helecho arbóreo (Pinpur), sin surcos agrícolas.
+   */
   flora: (
     <svg
-      role="img"
       aria-hidden="true"
+      focusable="false"
       viewBox="0 0 24 24"
       preserveAspectRatio="xMidYMid meet"
       fill="none"
@@ -306,28 +311,71 @@ const icons: Record<SemanticFieldIconKey, React.ReactNode> = {
       strokeLinejoin="round"
       className={SVG_BASE_CLASS}
     >
-      <path d="M12 21.5V8" />
-      <path
-        className="misak-svg-leaf-l"
-        d="M12 8C12 8 7 6 5 3C8 3 11 5 12 8Z"
-        fill="currentColor"
-        fillOpacity="0.2"
-      />
-      <path
-        className="misak-svg-leaf-r"
-        d="M12 8C12 8 17 6 19 3C16 3 13 5 12 8Z"
-        fill="currentColor"
-        fillOpacity="0.2"
-      />
-      <path d="M12 14C12 14 9 12 6 12C8 14 10 14 12 14Z" />
-      <path d="M12 14C12 14 15 12 18 12C16 14 14 14 12 14Z" />
+      {/* Roseta foliar duotono del frailejón de páramo (Muin tusr / Espeletia) */}
+      <g className="misak-svg-rosette">
+        <path
+          d="M9.5 14.6C5.6 14.6 2.6 12.8 2.2 10.6C4.8 10.2 6.8 11.1 7.8 12.1C6.5 9.8 6.4 7.5 7.4 6.2C8.6 7.7 9.2 9.4 9.5 11.4C9.8 9.4 10.4 7.7 11.6 6.2C12.6 7.5 12.5 9.8 11.2 12.1C12.2 11.1 14.2 10.2 16.8 10.6C16.4 12.8 13.4 14.6 9.5 14.6Z"
+          fill="currentColor"
+          fillOpacity="0.25"
+          stroke="none"
+        />
+        <path
+          d="M9.5 14.6C5.8 14.6 2.8 12.9 2.2 10.6C5.2 10.3 7.7 11.8 9.5 14.6Z"
+          strokeWidth="1.55"
+        />
+        <path
+          d="M9.5 14.6C13.2 14.6 16.2 12.9 16.8 10.6C13.8 10.3 11.3 11.8 9.5 14.6Z"
+          strokeWidth="1.55"
+        />
+        <path d="M9.5 13.2C7.6 10.8 6.6 8.3 7.4 6.4" strokeWidth="1.45" />
+        <path d="M9.5 13.2C11.4 10.8 12.4 8.3 11.6 6.4" strokeWidth="1.45" />
+      </g>
+      {/* Inflorescencia apical del frailejón */}
+      <g className="misak-svg-bloom">
+        <path d="M9.5 11.6V5.3" strokeWidth="1.5" />
+        <circle
+          cx="9.5"
+          cy="3.7"
+          r="1.75"
+          fill="currentColor"
+          fillOpacity="0.36"
+          strokeWidth="1.45"
+        />
+        <circle cx="6.7" cy="4.9" r="0.85" fill="currentColor" fillOpacity="0.82" stroke="none" />
+        <circle cx="12.3" cy="4.9" r="0.85" fill="currentColor" fillOpacity="0.82" stroke="none" />
+      </g>
+      {/* Tallo leñoso (caulirrosula) de Muin tusr sobre suelo musgoso sin surcos */}
+      <path d="M9.5 21.4V14.4" />
+      <path d="M7.8 17.8C8.9 18.3 10.1 18.3 11.2 17.8" strokeWidth="1.45" />
+      {/* Fronda arqueada de helecho arbóreo (Pinpur) con brote espiralado */}
+      <g className="misak-svg-frond">
+        <path
+          d="M14.4 21C15.2 16.6 17.4 12.4 21.1 10.3C21.5 14 19.4 18.2 14.4 21Z"
+          fill="currentColor"
+          fillOpacity="0.24"
+          stroke="none"
+        />
+        <path
+          d="M14.2 21.2C15 16.2 17.2 12 20.8 10.2C21.9 9.7 22.3 11 21.4 11.7"
+          strokeWidth="1.65"
+        />
+        <path d="M16.2 16.6L19.4 15.8" strokeWidth="1.45" />
+        <path d="M17.4 14.2L20.3 13.7" strokeWidth="1.45" />
+        <path d="M15.4 18.8L18.2 18.2" strokeWidth="1.45" />
+      </g>
+      <path d="M4.2 21.4H18.8" strokeWidth="1.45" strokeOpacity="0.85" />
     </svg>
   ),
 
+  /**
+   * Namui nu pirɵ (C6) — Nuestro Territorio Ancestral
+   * Cordillera andina (Tun) coronando las dos lagunas gemelas sagradas (Pientamu masculina y
+   * Ñimpisu femenina) con cauce fluvial (Pikap / Pimay) sobre los estratos del suelo (Pirɵ).
+   */
   territory: (
     <svg
-      role="img"
       aria-hidden="true"
+      focusable="false"
       viewBox="0 0 24 24"
       preserveAspectRatio="xMidYMid meet"
       fill="none"
@@ -337,23 +385,59 @@ const icons: Record<SemanticFieldIconKey, React.ReactNode> = {
       strokeLinejoin="round"
       className={SVG_BASE_CLASS}
     >
+      {/* Cordillera andina (Tun) con volumen duotono */}
       <path
-        d="M2 19L8 11.5L12 15.5L16 9.5L22 17.5Z"
+        d="M1.8 11.4L7.2 4.4L11.8 9.2L16.4 3.6L22.2 11.4Z"
         fill="currentColor"
-        fillOpacity="0.18"
+        fillOpacity="0.24"
         stroke="none"
       />
-      <path d="M2 19L8 11.5L12 15.5L16 9.5L22 17.5" />
-      <path d="M16 9.5V5.5" />
-      <path d="M10 17.5L12 15.5L14 17.5" />
-      <path d="M5 20C5 17 8 16 12 16C16 16 19 17 19 20" />
+      <path d="M1.8 11.4L7.2 4.4L11.8 9.2L16.4 3.6L22.2 11.4" />
+      {/* Dos lagunas gemelas sagradas: Pientamu (masculina) y Ñimpisu (femenina) */}
+      <ellipse
+        className="misak-svg-lagoon-m"
+        cx="7.4"
+        cy="14"
+        rx="3.35"
+        ry="1.8"
+        fill="currentColor"
+        fillOpacity="0.34"
+        strokeWidth="1.5"
+      />
+      <ellipse
+        className="misak-svg-lagoon-f"
+        cx="16.6"
+        cy="14"
+        rx="3.35"
+        ry="1.8"
+        fill="currentColor"
+        fillOpacity="0.34"
+        strokeWidth="1.5"
+      />
+      {/* Cauce fluvial vivo (Pikap / Pimay) naciendo desde ambas lagunas */}
+      <path
+        className="misak-svg-stream"
+        d="M8.8 15.7C10.1 17.2 11.6 17.6 12 19C12.4 17.6 13.9 17.2 15.2 15.7M12 19C11.2 20.1 12.8 20.8 12 21.8"
+        strokeWidth="1.55"
+      />
+      {/* Estratos del suelo (Pirɵ) que sostienen la cuenca */}
+      <path
+        d="M2.2 18.6C5 18 7.3 18.2 9.3 18.8M14.7 18.8C16.7 18.2 19 18 21.8 18.6"
+        strokeWidth="1.45"
+        strokeOpacity="0.9"
+      />
+      <path
+        d="M3.8 21.2C6.1 20.8 7.9 20.9 9.5 21.3M14.5 21.3C16.1 20.9 17.9 20.8 20.2 21.2"
+        strokeWidth="1.4"
+        strokeOpacity="0.72"
+      />
     </svg>
   ),
 
   cosmos: (
     <svg
-      role="img"
       aria-hidden="true"
+      focusable="false"
       viewBox="0 0 24 24"
       preserveAspectRatio="xMidYMid meet"
       fill="none"
@@ -384,8 +468,8 @@ const icons: Record<SemanticFieldIconKey, React.ReactNode> = {
 
   neologism: (
     <svg
-      role="img"
       aria-hidden="true"
+      focusable="false"
       viewBox="0 0 24 24"
       preserveAspectRatio="xMidYMid meet"
       fill="none"

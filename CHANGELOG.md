@@ -5,6 +5,27 @@ Todos los cambios notables del proyecto estan documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 y el proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0](https://github.com/Tumi-dev/misak-dictionary/compare/v0.5.0...v0.6.0) (2026-12-04)
+
+
+### Funcionalidades
+
+* **backend:** endurecer extractor OOXML, parser lexico, ADR-0014 y reporte linguistico ([05d7481](https://github.com/Tumi-dev/misak-dictionary/commit/05d7481125c7eb5bc2be3d9bd24046f4500ff5fa))
+* **backend:** migracion 0019, importadores no destructivos, lexicon:consolidate y API dinamica ([cf5a485](https://github.com/Tumi-dev/misak-dictionary/commit/cf5a485e8043e2f5a6d03f9e426fb904b044aff9))
+* **shared:** integrar campos C5-C6, 6 home-slots y lexico.yaml reconciliado Dev+Neon ([678d77c](https://github.com/Tumi-dev/misak-dictionary/commit/678d77c04f2bea54965a56dbf52e4df3c1553e78))
+* **web-client:** implementar SVGs culturales C5-C6, constelacion 6 nodos y UI dinamica ([e65b7e8](https://github.com/Tumi-dev/misak-dictionary/commit/e65b7e80604b0c6288e72b0df13593f12a87f4cc))
+
+
+### Correcciones
+
+* **backend:** optimizar reconciliacion bulk y timeout WAN en lexicon:import ([74bd90d](https://github.com/Tumi-dev/misak-dictionary/commit/74bd90d0ee72d21e1979728db1fbb1536142e501))
+* **ci:** exportar BACKUP_FILE en workflow backup-db ([#49](https://github.com/Tumi-dev/misak-dictionary/issues/49)) ([26f46df](https://github.com/Tumi-dev/misak-dictionary/commit/26f46df22a003abfb8b33b952090dc87561de682))
+
+
+### Documentacion
+
+* **shared:** sincronizar documentacion canonica, trazabilidad Spec 019 y metricas v0.6.0 ([09c1b26](https://github.com/Tumi-dev/misak-dictionary/commit/09c1b263e0d2d077765730c17c4887e9af9fc57b))
+
 ## [0.5.0](https://github.com/Tumi-dev/misak-dictionary/compare/v0.5.0-alpha.0...v0.5.0) (2026-12-04)
 
 

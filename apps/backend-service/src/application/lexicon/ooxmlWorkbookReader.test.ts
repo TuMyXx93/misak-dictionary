@@ -1,0 +1,209 @@
+import { deflateRawSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import {
+  consolidarFusionesVerticales,
+  extraerComentariosDeHoja,
+  leerEntradasZip,
+  limpiarTextoCelda,
+  parsearHojasDesdeZip,
+} from './ooxmlWorkbookReader.js';
+
+/**
+ * Construye un contenedor ZIP (método DEFLATE) válido en memoria para pruebas unitarias
+ * sin depender de archivos binarios externos.
+ */
+function construirZipPrueba(archivos: Record<string, Buffer | string>): Buffer {
+  const locales: Buffer[] = [];
+  const centrales: Buffer[] = [];
+  let offset = 0;
+
+  for (const [nombre, contenido] of Object.entries(archivos)) {
+    const nombreBuf = Buffer.from(nombre, 'utf8');
+    const rawBuf = Buffer.isBuffer(contenido) ? contenido : Buffer.from(contenido, 'utf8');
+    const compBuf = deflateRawSync(rawBuf);
+
+    const local = Buffer.alloc(30 + nombreBuf.length);
+    local.writeUInt32LE(0x04034b50, 0); // local header signature
+    local.writeUInt16LE(20, 4); // version
+    local.writeUInt16LE(8, 8); // DEFLATE
+    local.writeUInt32LE(compBuf.length, 18);
+    local.writeUInt32LE(rawBuf.length, 22);
+    local.writeUInt16LE(nombreBuf.length, 26);
+    nombreBuf.copy(local, 30);
+
+    locales.push(local, compBuf);
+
+    const central = Buffer.alloc(46 + nombreBuf.length);
+    central.writeUInt32LE(0x02014b50, 0); // central dir signature
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(8, 10); // DEFLATE
+    central.writeUInt32LE(compBuf.length, 20);
+    central.writeUInt32LE(rawBuf.length, 24);
+    central.writeUInt16LE(nombreBuf.length, 28);
+    central.writeUInt32LE(offset, 42);
+    nombreBuf.copy(central, 46);
+
+    centrales.push(central);
+    offset += local.length + compBuf.length;
+  }
+
+  const cdSize = centrales.reduce((acc, b) => acc + b.length, 0);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(centrales.length, 8);
+  eocd.writeUInt16LE(centrales.length, 10);
+  eocd.writeUInt32LE(cdSize, 12);
+  eocd.writeUInt32LE(offset, 16);
+
+  return Buffer.concat([...locales, ...centrales, eocd]);
+}
+
+describe('ooxmlWorkbookReader (Spec 019 R-001, R-002)', () => {
+  it('limpia NBSP (U+00A0), normaliza saltos de línea y colapsa espacios dobles/extremos', () => {
+    expect(limpiarTextoCelda('  Carex\u00a0bonplandii   Kunth \r\n  Segunda\t\tlínea  ')).toBe(
+      'Carex bonplandii Kunth\nSegunda línea',
+    );
+  });
+
+  it('lee solo .xml y .rels ignorando vbaProject.bin, resuelve hojas vía workbook.xml.rels y consolida comentarios + <mergeCells>', () => {
+    const zip = construirZipPrueba({
+      'xl/vbaProject.bin': Buffer.from([0xde, 0xad, 0xbe, 0xef]),
+      'xl/sharedStrings.xml': `<?xml version="1.0"?>
+        <sst>
+          <si><t>Ɵl-lanɵp (v.)</t></si>
+          <si><t>Fermentar</t></si>
+          <si><t>Pura kuatrɵp (sv.)</t></si>
+          <si><t>Desgranar</t></si>
+          <si><t>Takal (s.)</t></si>
+          <si><t>kausrɵ,\u00a0pishiyu  misrɵp</t></si>
+          <si><t>Repollo: (clasificación taxonómica pendiente). Árbol para tambores.</t></si>
+          <si><t>Lallip 1. (v.) Lutrɵp 2. (v.)</t></si>
+          <si><t>Lallip 1.: escarbar</t></si>
+          <si><t>Cosechar 1.: tubérculos</t></si>
+          <si><t>Lutrɵp 2.: recolectar</t></si>
+          <si><t>Cosechar 2.: frutos</t></si>
+        </sst>`,
+      'xl/workbook.xml': `<?xml version="1.0"?>
+        <workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+          <sheets>
+            <sheet name="1 YA" sheetId="1" r:id="rIdCustom1"/>
+            <sheet name="5 TUSRMERA" sheetId="5" r:id="rIdCustom5"/>
+            <sheet name="2 YATUL " sheetId="2" r:id="rIdCustom2"/>
+          </sheets>
+        </workbook>`,
+      'xl/_rels/workbook.xml.rels': `<?xml version="1.0"?>
+        <Relationships>
+          <Relationship Id="rIdCustom1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet9.xml"/>
+          <Relationship Id="rIdCustom5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet12.xml"/>
+          <Relationship Id="rIdCustom2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet15.xml"/>
+        </Relationships>`,
+      'xl/worksheets/_rels/sheet9.xml.rels': `<?xml version="1.0"?>
+        <Relationships>
+          <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/>
+          <Relationship Id="rId2" Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="../threadedComments/threadedComment1.xml"/>
+        </Relationships>`,
+      'xl/threadedComments/threadedComment1.xml': `<?xml version="1.0"?>
+        <ThreadedComments>
+          <threadedComment ref="A174" id="{8CEAD851-F16B-484B-AADB-42153F920E2E}">
+            <text>Explicar el uso del guion</text>
+          </threadedComment>
+        </ThreadedComments>`,
+      'xl/comments1.xml': `<?xml version="1.0"?>
+        <comments>
+          <commentList>
+            <comment ref="A165" xr:uid="{8CEAD851-F16B-484B-AADB-42153F920E2E}">
+              <text><r><t>[Comentario encadenado]\n\nComentario:\n    Explicar el uso del guion</t></r></text>
+            </comment>
+          </commentList>
+        </comments>`,
+      'xl/worksheets/sheet9.xml': `<?xml version="1.0"?>
+        <worksheet><sheetData>
+          <row r="165"><c r="A165" t="s"><v>2</v></c><c r="C165" t="s"><v>3</v></c></row>
+          <row r="174"><c r="A174" t="s"><v>0</v></c><c r="C174" t="s"><v>1</v></c></row>
+        </sheetData></worksheet>`,
+      'xl/worksheets/sheet12.xml': `<?xml version="1.0"?>
+        <worksheet>
+          <sheetData>
+            <row r="140"><c r="A140" t="s"><v>4</v></c><c r="B140" t="s"><v>5</v></c></row>
+            <row r="141"><c r="C141" t="s"><v>6</v></c></row>
+          </sheetData>
+          <mergeCells count="2">
+            <mergeCell ref="A140:A141"/>
+            <mergeCell ref="B140:B141"/>
+          </mergeCells>
+        </worksheet>`,
+      'xl/worksheets/sheet15.xml': `<?xml version="1.0"?>
+        <worksheet>
+          <sheetData>
+            <row r="32"><c r="A32" t="s"><v>7</v></c><c r="B32" t="s"><v>8</v></c><c r="C32" t="s"><v>9</v></c></row>
+            <row r="33"><c r="B33" t="s"><v>10</v></c><c r="C33" t="s"><v>11</v></c></row>
+          </sheetData>
+          <mergeCells count="1">
+            <mergeCell ref="A32:A33"/>
+          </mergeCells>
+        </worksheet>`,
+    });
+
+    const entradas = leerEntradasZip(zip);
+    expect(entradas.has('xl/vbaProject.bin')).toBe(false);
+    expect(entradas.has('xl/_rels/workbook.xml.rels')).toBe(true);
+
+    const hojas = parsearHojasDesdeZip(entradas);
+    expect(hojas.map((h) => h.nombre)).toEqual(['1 YA', '5 TUSRMERA', '2 YATUL ']);
+
+    // Comentario encadenado solo en A174, no en el espejo legado desfasado A165
+    const fila165 = hojas[0]?.filas.find((f) => f.numeroFila === 165);
+    const fila174 = hojas[0]?.filas.find((f) => f.numeroFila === 174);
+    expect(fila165?.comentarioExcel).toBeUndefined();
+    expect(fila174?.comentarioExcel).toBe('Explicar el uso del guion');
+
+    // Fusión vertical Takal (5 TUSRMERA!A140:A141) sin fila huérfana y con limpieza de NBSP
+    expect(hojas[1]?.filas).toHaveLength(1);
+    expect(hojas[1]?.filas[0]).toEqual({
+      numeroFila: 140,
+      columnas: {
+        A: 'Takal (s.)',
+        B: 'kausrɵ, pishiyu misrɵp',
+        C: 'Repollo: (clasificación taxonómica pendiente). Árbol para tambores.',
+      },
+    });
+
+    // Fusión vertical Cosechar (2 YATUL !A32:A33)
+    expect(hojas[2]?.filas).toHaveLength(1);
+    expect(hojas[2]?.filas[0]?.columnas['B']).toBe('Lallip 1.: escarbar\nLutrɵp 2.: recolectar');
+    expect(hojas[2]?.filas[0]?.columnas['C']).toBe('Cosechar 1.: tubérculos\nCosechar 2.: frutos');
+  });
+
+  it('conserva comentarios legados legítimos que no son espejos de threadedComments', () => {
+    const mapa = extraerComentariosDeHoja(
+      undefined,
+      `<comments><commentList><comment ref="A10"><text><t>Nota lingüística legada</t></text></comment></commentList></comments>`,
+    );
+    expect(mapa.get(10)).toBe('Nota lingüística legada');
+  });
+
+  it('consolida filas de continuación de SALUDOS preservando notas en Col B y Col C', () => {
+    const filas = consolidarFusionesVerticales(
+      [
+        {
+          numeroFila: 19,
+          columnas: {
+            A: 'Kaptɵ pusra (orac. condic.)',
+            C: 'Vengo con manos vacías.',
+            D: 'Chi isumɵta.',
+          },
+        },
+        {
+          numeroFila: 20,
+          columnas: { C: 'Saludo usado cuando se llega sin presente.' },
+        },
+      ],
+      [{ colInicio: 'A', filaInicio: 19, colFin: 'A', filaFin: 20 }],
+    );
+    expect(filas).toHaveLength(1);
+    expect(filas[0]?.columnas['C']).toBe(
+      'Vengo con manos vacías.\nSaludo usado cuando se llega sin presente.',
+    );
+  });
+});

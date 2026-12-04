@@ -1,7 +1,7 @@
 /**
  * Fixtures del cliente de API para tests
- * Spec 003: réplica de la forma que devuelve el backend, basada en el
- * contenido sembrado (7 campos, "ya" con jerarquía completa).
+ * Spec 003 / Spec 019: réplica de la forma que devuelve el backend, basada en el
+ * contenido sembrado (6 campos activos C1..C6, "ya" con jerarquía completa y "tusrmera" con términos directos).
  */
 
 import type { ApiHomeSlot, ApiSemanticField } from '@/services/dictionaryApi';
@@ -17,7 +17,7 @@ const API_HOME_SLOTS: ApiHomeSlot[] = [
       codigo: 'C1',
       slug: 'ya',
       namtrikTermino: 'Ya',
-      espanolTermino: 'La Casa',
+      espanolTermino: 'La casa',
       espanolDescripcion: 'El hogar y el fogón central de la vida Misak.',
     },
   },
@@ -31,13 +31,13 @@ const API_HOME_SLOTS: ApiHomeSlot[] = [
       codigo: 'C2',
       slug: 'ya-tul',
       namtrikTermino: 'Ya tul',
-      espanolTermino: 'La Huerta',
+      espanolTermino: 'La huerta',
       espanolDescripcion: 'El cultivo cercano a la casa.',
     },
   },
   {
     id: '3',
-    clave: 'kaumpu-ushamera',
+    clave: 'tra-tul',
     etiqueta: 'Tra tul',
     posicion: 3,
     campo: {
@@ -51,7 +51,7 @@ const API_HOME_SLOTS: ApiHomeSlot[] = [
   },
   {
     id: '4',
-    clave: 'tusrmera',
+    clave: 'kau-ushamera',
     etiqueta: 'Kau ushamera',
     posicion: 4,
     campo: {
@@ -65,24 +65,31 @@ const API_HOME_SLOTS: ApiHomeSlot[] = [
   },
   {
     id: '5',
-    clave: 'namui-nu-piro',
-    etiqueta: 'Namui Nu Pirɵ',
+    clave: 'tusrmera',
+    etiqueta: 'Tusrmera',
     posicion: 5,
-    campo: null,
+    campo: {
+      id: '5',
+      codigo: 'C5',
+      slug: 'tusrmera',
+      namtrikTermino: 'Tusrmera',
+      espanolTermino: 'Las plantas',
+      espanolDescripcion: 'Árboles, frailejones de páramo, helechos y flora silvestre.',
+    },
   },
   {
     id: '6',
-    clave: 'namui-nu-isuik',
-    etiqueta: 'Namui Nu Isuik',
+    clave: 'namui-nu-piro',
+    etiqueta: 'Namui nu pirɵ',
     posicion: 6,
-    campo: null,
-  },
-  {
-    id: '7',
-    clave: 'sro-wammera',
-    etiqueta: 'Srɵ Wammera',
-    posicion: 7,
-    campo: null,
+    campo: {
+      id: '6',
+      codigo: 'C6',
+      slug: 'namui-nu-piro',
+      namtrikTermino: 'Namui nu pirɵ',
+      espanolTermino: 'Nuestro territorio',
+      espanolDescripcion: 'Cordilleras, lagunas sagradas, ríos y suelos del territorio Misak.',
+    },
   },
 ];
 
@@ -195,13 +202,66 @@ const API_FIELDS_ALL: ApiSemanticField[] = [
   API_FIELD_YA,
   API_FIELD_YA_TUL,
   {
-    id: '3',
-    slug: 'kaumpu-ushamera',
-    namtrikTermino: 'Kaumpu Ushamera',
-    espanolTermino: 'Animales Silvestres',
+    id: '4',
+    codigo: 'C4',
+    slug: 'kau-ushamera',
+    namtrikTermino: 'Kau ushamera',
+    espanolTermino: 'Los animales originarios',
     namtrikDescripcion: 'La fauna que habita el territorio Misak.',
     espanolDescripcion: 'La fauna que habita el territorio Misak.',
     subcampos: [],
+  },
+  {
+    id: '5',
+    codigo: 'C5',
+    slug: 'tusrmera',
+    namtrikTermino: 'Tusrmera',
+    espanolTermino: 'Las plantas',
+    namtrikDescripcion: 'Flora silvestre del territorio Misak.',
+    espanolDescripcion: 'Árboles, frailejones de páramo y plantas nativas.',
+    sentidos: [
+      {
+        id: '501',
+        codigo: 'C5.E001',
+        posicion: 1,
+        tipo: 'estandar',
+        namtrikTermino: 'Muin tusr',
+        espanolTermino: 'Frailejón',
+        espanolGlosa: 'Frailejón',
+        nombreCientifico: 'Espeletia',
+        formas: [
+          {
+            orden: 1,
+            lema: 'Muin tusr',
+            categoriaGramatical: 's.',
+            esNeologismo: false,
+            rasgosGramaticales: [],
+          },
+        ],
+      },
+    ],
+    subcampos: [],
+  },
+  {
+    id: '6',
+    codigo: 'C6',
+    slug: 'namui-nu-piro',
+    namtrikTermino: 'Namui nu pirɵ',
+    espanolTermino: 'Nuestro territorio',
+    namtrikDescripcion: 'Cordilleras, lagunas sagradas y ríos.',
+    espanolDescripcion: 'El territorio ancestral Misak.',
+    subcampos: [
+      {
+        id: '61',
+        codigo: 'C6.S1',
+        slug: 'piu',
+        namtrikTermino: 'Piu',
+        espanolTermino: 'El agua',
+        namtrikDescripcion: null,
+        espanolDescripcion: 'Lagunas sagradas y fuentes hídricas.',
+        microcampos: [],
+      },
+    ],
   },
 ];
 

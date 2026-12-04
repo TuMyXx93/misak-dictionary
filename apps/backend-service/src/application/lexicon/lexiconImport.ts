@@ -1,7 +1,9 @@
 /**
- * Caso de uso: importación gobernada del corpus léxico versionado (Spec 005).
- * - Dry-run por defecto: valida con Zod y calcula el plan sin escribir nada.
- * - Apply: exige --approved-by y ejecuta en una única transacción con registro en audit_log.
+ * Caso de uso: importación gobernada del corpus léxico versionado (Spec 005 y Spec 019 R-006, R-007).
+ * - Dry-run por defecto: valida con Zod, calcula el plan sin escribir nada y reporta
+ *   sentidos ratificados protegidos, ediciones humanas (`ultimoEditorId`) y formas excedentes con medios.
+ * - Apply: exige --approved-by y ejecuta en una única transacción con reconciliación in-place de
+ *   `FormaNamtrik` y registro en `audit_log`.
  */
 
 import { createHash, randomUUID } from 'node:crypto';
@@ -11,13 +13,19 @@ import {
   LexiconRepository,
   type ResultadoAplicacionLexico,
 } from '../../infrastructure/repositories/LexiconRepository.js';
-import { construirPlanLexico } from './lexiconPlan.js';
+import {
+  construirPlanLexico,
+  type FormaExcedenteConMedios,
+  type SentidoEditadoPorUsuario,
+} from './lexiconPlan.js';
 import { lexicoSchema } from './lexiconSchema.js';
 
 export interface OpcionesImportacionLexico {
   lexicoPath: string;
   aplicar: boolean;
   aprobadoPor?: string | undefined;
+  /** Permite sobrescribir sentidos en `estado = 'ratificado'` tras gate cultural explícito. */
+  forzarRatificados?: boolean | undefined;
 }
 
 export interface InformeImportacionLexico {
@@ -27,6 +35,9 @@ export interface InformeImportacionLexico {
   errores: string[];
   duplicadosColapsados: number;
   observacionesEditoriales: { codigo: string; observacion: string }[];
+  sentidosRatificadosProtegidos: string[];
+  sentidosEditadosPorUsuario: SentidoEditadoPorUsuario[];
+  formasExcedentesConMedios: FormaExcedenteConMedios[];
   resumenDescripciones: {
     actualizar: number;
     sinCambios: number;
@@ -35,6 +46,7 @@ export interface InformeImportacionLexico {
     crear: number;
     actualizar: number;
     sinCambios: number;
+    protegidosRatificados: number;
   };
   palabrasDemoARetirar: number;
   resultado: ResultadoAplicacionLexico | null;
@@ -73,8 +85,11 @@ export class LexiconImportUseCase {
         errores: erroresEsquema,
         duplicadosColapsados: 0,
         observacionesEditoriales: [],
+        sentidosRatificadosProtegidos: [],
+        sentidosEditadosPorUsuario: [],
+        formasExcedentesConMedios: [],
         resumenDescripciones: { actualizar: 0, sinCambios: 0 },
-        resumenSentidos: { crear: 0, actualizar: 0, sinCambios: 0 },
+        resumenSentidos: { crear: 0, actualizar: 0, sinCambios: 0, protegidosRatificados: 0 },
         palabrasDemoARetirar: 0,
         resultado: null,
       };
@@ -93,7 +108,9 @@ export class LexiconImportUseCase {
       this.repository.contarPalabrasDemoActivas(),
     ]);
 
-    const plan = construirPlanLexico(parseado.data, nodosActivos, sentidosExistentes);
+    const plan = construirPlanLexico(parseado.data, nodosActivos, sentidosExistentes, {
+      forzarRatificados: opciones.forzarRatificados,
+    });
     const observacionesEditoriales = parseado.data.sentidos
       .filter((s) => s.observacionEditorial !== undefined)
       .map((s) => ({
@@ -108,6 +125,9 @@ export class LexiconImportUseCase {
       errores: plan.errores,
       duplicadosColapsados: parseado.data.fuente.duplicadosColapsados,
       observacionesEditoriales,
+      sentidosRatificadosProtegidos: plan.sentidosRatificadosProtegidos,
+      sentidosEditadosPorUsuario: plan.sentidosEditadosPorUsuario,
+      formasExcedentesConMedios: plan.formasExcedentesConMedios,
       resumenDescripciones: plan.resumenDescripciones,
       resumenSentidos: plan.resumenSentidos,
       palabrasDemoARetirar,
@@ -134,6 +154,7 @@ export class LexiconImportUseCase {
           aprobadoPor: (opciones.aprobadoPor ?? '').trim(),
           fuenteSha256,
           duplicadosColapsados: parseado.data.fuente.duplicadosColapsados,
+          forzarRatificados: opciones.forzarRatificados,
           descripciones: plan.accionesDescripciones,
           sentidos: plan.accionesSentidos,
         })
@@ -141,7 +162,9 @@ export class LexiconImportUseCase {
           descripcionesActualizadas: 0,
           sentidosCreados: 0,
           sentidosActualizados: 0,
+          sentidosRatificadosOmitidos: plan.sentidosRatificadosProtegidos.length,
           formasPersistidas: 0,
+          mediosFormaReasignados: 0,
           palabrasDemoRetiradas: 0,
         };
 

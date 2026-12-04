@@ -455,6 +455,14 @@ export class CampoSemanticoRepository {
                 ...(onlyRatified ? { estado: 'ratificado' } : {}),
               },
             },
+            sentidosUbicacion: {
+              where: {
+                sentido: {
+                  deletedAt: null,
+                  ...(onlyRatified ? { estado: 'ratificado' } : {}),
+                },
+              },
+            },
           },
         },
         taxonomiaMedios: {
@@ -492,8 +500,9 @@ export class CampoSemanticoRepository {
   }
 
   /**
-   * Spec 004 R-013: Obtener los botones del home persistidos (home_slots),
-   * ordenados por posición, con los datos del campo activo si está asignado.
+   * Spec 004 R-013 / Spec 019 R-011: Obtener los botones activos del home persistidos
+   * (home_slots), ordenados por posición, filtrando exclusivamente slots con campo activo
+   * vinculado (`campo !== null`) que respete `PUBLIC_ONLY_RATIFIED`.
    */
   async findHomeSlots() {
     const onlyRatified = await this.settingsService.getPublicOnlyRatified();
@@ -515,22 +524,26 @@ export class CampoSemanticoRepository {
       },
     });
 
-    return slots.map((slot) => ({
-      id: slot.id,
-      clave: slot.clave,
-      etiqueta: slot.etiqueta,
-      posicion: slot.posicion,
-      campo:
-        slot.campo && !slot.campo.deletedAt && (!onlyRatified || slot.campo.estado === 'ratificado')
-          ? {
-              id: slot.campo.id,
-              codigo: slot.campo.codigo,
-              slug: slot.campo.slug,
-              namtrikTermino: slot.campo.namtrikTermino,
-              espanolTermino: slot.campo.espanolTermino,
-              espanolDescripcion: slot.campo.espanolDescripcion,
-            }
-          : null,
-    }));
+    return slots
+      .map((slot) => ({
+        id: slot.id,
+        clave: slot.clave,
+        etiqueta: slot.etiqueta,
+        posicion: slot.posicion,
+        campo:
+          slot.campo &&
+          !slot.campo.deletedAt &&
+          (!onlyRatified || slot.campo.estado === 'ratificado')
+            ? {
+                id: slot.campo.id,
+                codigo: slot.campo.codigo,
+                slug: slot.campo.slug,
+                namtrikTermino: slot.campo.namtrikTermino,
+                espanolTermino: slot.campo.espanolTermino,
+                espanolDescripcion: slot.campo.espanolDescripcion,
+              }
+            : null,
+      }))
+      .filter((slot) => slot.campo !== null);
   }
 }

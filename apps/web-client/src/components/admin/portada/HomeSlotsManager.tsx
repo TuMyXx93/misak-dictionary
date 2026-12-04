@@ -1,6 +1,6 @@
 /**
- * HomeSlotsManager — Spec 017 (T-022)
- * Administración de los 7 slots curatoriales de la portada pública (`home_slots`):
+ * HomeSlotsManager — Spec 017 (T-022) / Spec 019 (R-013)
+ * Administración dinámica de los slots curatoriales de la portada pública (`home_slots`):
  * etiqueta, posición ordinal y campo semántico asignado, con control OCC 409.
  */
 
@@ -113,7 +113,7 @@ export function HomeSlotsManager({ canManageSettings }: HomeSlotsManagerProps) {
     <AdminSurface className="p-5 sm:p-6 space-y-5">
       <div>
         <h2 className="text-lg font-semibold text-[var(--admin-text)]">
-          Los 7 campos destacados de la portada
+          Campos destacados de la portada ({slots.length})
         </h2>
         <p className="text-xs text-[var(--admin-text-muted)]">
           {canManageSettings
