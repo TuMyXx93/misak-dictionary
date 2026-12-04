@@ -1,7 +1,7 @@
 # Backend Service — Diccionario Misak
 
 **Última Actualización**: 2026-12-04  
-**Versión**: `0.5.0`  
+**Versión**: `0.6.0`  
 **Paquete**: `@misak/backend-service`
 
 Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18** bajo principios estrictos de **Clean Architecture** y **ESM** en TypeScript 5.9.
@@ -18,7 +18,7 @@ Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado so
 | **Seguridad & Auth** | `@node-rs/argon2` · `jsonwebtoken` · `bcryptjs` | Hashing primario **Argon2id** (parámetros OWASP); `bcryptjs` reservado exclusivamente para verificación y rehash transparente de hashes heredados en login; access token JWT HS256 (15 min) + refresh token opaco en cookie `HttpOnly` (7 días) con rotación *single-flight* |
 | **Validación & Config** | Zod `4.3` · `yaml` `2.9` | Validación tipada de variables de entorno al arranque (`src/shared/config/env.ts`), DTOs HTTP y manifiestos de taxonomía/léxico |
 | **Medios & Imágenes** | `sharp` | Auto-rotación `.rotate()`, stripping EXIF/GPS/IPTC, bloqueo SVG y generación de 4 perfiles WebP (`thumb_320`, `card_640`, `medium_1024`, `hero_1600`) |
-| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `570` pruebas unitarias/API aisladas en `75` suites con cobertura V8 y suite de integración contra contenedores PostgreSQL reales |
+| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `650` pruebas unitarias/API aisladas en `86` suites con cobertura V8 y `5` suites de integración (`32` tests) contra contenedores PostgreSQL 18 reales |
 
 ---
 
@@ -30,13 +30,14 @@ Las dependencias fluyen exclusivamente hacia adentro (`presentation` / `api` →
 apps/backend-service/
 ├── prisma/
 │   ├── schema.prisma           # Esquema relacional PostgreSQL 18
-│   ├── migrations/             # Historial inmutable de migraciones (0001..0017)
-│   └── seed.ts                 # Semilla idempotente de roles, permisos, ajustes base y super_admin opcional
+│   ├── migrations/             # Historial inmutable de migraciones (0001..0019)
+│   └── seed.ts                 # Semilla idempotente de roles, permisos, abreviaturas (46), ajustes y super_admin opcional
 ├── scripts/
-│   ├── taxonomy-import.ts      # Importador declarativo de taxonomía v1 (65 nodos + 7 HomeSlots)
-│   ├── lexicon-extract.ts      # Extractor determinista del corpus fuente
-│   ├── lexicon-import.ts       # Ingesta idempotente de sentidos (1.351) y formas Namtrik (1.451)
-│   ├── equivalencias-sync.ts   # Sincronizador determinista de matriz bilingüe (1.633 equivalencias) y abreviaturas (41)
+│   ├── taxonomy-import.ts      # Importador declarativo no destructivo de taxonomía v1 (76 nodos + HomeSlots dinámicos)
+│   ├── lexicon-extract.ts      # Extractor OOXML seguro (xlsm) con UTS #39 y preservación estable de códigos
+│   ├── lexicon-consolidate.ts  # Consolidación idempotente de duplicados C3 / C4.S6 transfiriendo FKs y ratificaciones
+│   ├── lexicon-import.ts       # Ingesta bulk no destructiva de sentidos (1.671) y formas Namtrik (1.789) in-place
+│   ├── equivalencias-sync.ts   # Sincronizador transaccional de matriz bilingüe (1.960+ equivalencias)
 │   └── media-backfill-variants.ts # Script CLI idempotente para generar variantes WebP de medios existentes
 └── src/
     ├── domain/                 # Entidades de negocio e interfaces de puerto (I*Repository, I*Service)
@@ -57,11 +58,11 @@ apps/backend-service/
 ### Entidades Canónicas Activas
 
 - **Identidad, Sesiones y Gobernanza**: `User` (con bloqueo temporal tras intentos fallidos y cambio obligatorio de clave temporal), `Role`, `Permission`, `UserRole`, `RolePermission`, `Session` (refresh tokens rotativos con revocación en cascada), `AuditLog` (bitácora inmutable de acciones editoriales y administrativas), `SystemSetting` (con soporte `version` OCC para `PUBLIC_ONLY_RATIFIED` y `HOME_HERO_CONFIG`).
-- **Taxonomía Semántica (`v1`)**: `CampoSemantico` (4 campos raíz: *Ya*, *Ya tul*, *Tra tul*, *Kau ushamera*), `SubcampoSemantico` (18 subcampos), `Microcampo` (43 microcampos con jerarquía recursiva `padreId` y `profundidad`), `HomeSlot` (7 slots de portada: 4 vinculados a `C1..C4` y 3 proyectados).
-- **Léxico Canónico (`Sentido + Formas` + Equivalencias + Abreviaturas)**: `SentidoLexico` (acepción semántica con glosa castellana, categoría gramatical, `nombreCientifico`, diálogo/ejemplo contextual, vector `embedding`, estado editorial `borrador` | `ratificado` y borrado lógico `deletedAt`), `FormaNamtrik` (variantes ortográficas/fonéticas asociadas al sentido con `orden`), `SentidoUbicacion` (asignación multinivel a campo, subcampo o microcampo), `EquivalenciaBilingue` (`1.633` relaciones léxicas indexadas en migración `0014`) y `AbreviaturaGramatical` (`41` abreviaturas lingüísticas oficiales en migración `0015`).
+- **Taxonomía Semántica (`v1`)**: `CampoSemantico` (6 campos raíz: *Ya*, *Ya tul*, *Tra tul*, *Kau ushamera*, *Tusrmera*, *Namui nu pirɵ*), `SubcampoSemantico` (27 subcampos), `Microcampo` (43 microcampos con jerarquía recursiva `padreId` y `profundidad`), `HomeSlot` (6 slots de portada canónicos vinculados 1:1 a `C1..C6`, extensibles dinámicamente a `N`).
+- **Léxico Canónico (`Sentido + Formas` + Equivalencias + Abreviaturas)**: `SentidoLexico` (acepción semántica con glosa castellana, categoría gramatical, `nombreCientifico`, diálogo/ejemplo contextual, vector `embedding`, estado editorial `borrador` | `ratificado` y borrado lógico `deletedAt`), `FormaNamtrik` (variantes ortográficas/fonéticas reconciliadas *in-place* preservando `forma_id` en medios), `SentidoUbicacion` (asignación multinivel a campo, subcampo o microcampo), `EquivalenciaBilingue` (`1.960` relaciones indexadas en Neon / `2.055` en dev local, migración `0014`) y `AbreviaturaGramatical` (`46` abreviaturas lingüísticas oficiales en migraciones `0015` y `0019`).
 - **Medios Culturales, WebP, Hero y Taxonomía Visual (`Spec 017`)**: `MedioCultural` (audios, videos e imágenes culturales saneadas con `sharp` sin EXIF/GPS ni SVG; almacenadas mediante `IStorageService` por claves POSIX en `storage/media/` o `MEDIA_STORAGE_DIR`), `MedioVariante` (perfiles WebP `thumb_320`, `card_640`, `medium_1024`, `hero_1600`), `HeroSlide` (diapositivas administrables del Hero con índice único parcial `uq_hero_slides_medio_active` en migración `0017` y OCC `version`) y `TaxonomiaMedio` (portada única y galería ordenada por nodo taxonómico en migración `0016`, con proyección cruzada hacia el Hero).
 
-> **Nota sobre tablas heredadas (Estrategia Opción B — ADR-0007):** El archivo `prisma/schema.prisma` conserva temporalmente las definiciones inactivas `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` (`0` filas activas) para preservar la reproducibilidad íntegra de las migraciones históricas `0001`–`0017` antes del retiro físico programado mediante migración dedicada. Toda operación de lectura/escritura nueva debe operar sobre `SentidoLexico` + `FormaNamtrik`.
+> **Nota sobre tablas heredadas (Estrategia Opción B — ADR-0007):** El archivo `prisma/schema.prisma` conserva temporalmente las definiciones inactivas `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` (`0` filas activas) para preservar la reproducibilidad íntegra de las migraciones históricas `0001`–`0019` antes del retiro físico programado mediante migración dedicada. Toda operación de lectura/escritura nueva debe operar sobre `SentidoLexico` + `FormaNamtrik`.
 
 ---
 
@@ -86,7 +87,7 @@ apps/backend-service/
 
 | Método | Ruta | Acceso | Descripción |
 | --- | --- | --- | --- |
-| `GET` | `/` | Público | Metadatos del servicio, versión (`0.5.0`) e índice de prefijos |
+| `GET` | `/` | Público | Metadatos del servicio, versión (`0.6.0`) e índice de prefijos |
 | `GET` | `/health` | Público | Estado de salud, `uptime` y entorno activo |
 
 ### Autenticación (`/auth`)
@@ -104,8 +105,8 @@ apps/backend-service/
 | Método | Ruta | Acceso | Descripción |
 | --- | --- | --- | --- |
 | `GET` | `/api/dictionary/home-hero` | Público | Configuración `HOME_HERO_CONFIG` y slides activos/ratificados del carrusel Hero con variantes WebP y `ETag` |
-| `GET` | `/api/dictionary/home-slots` | Público | 7 slots semánticos de portada (`4` activos vinculados a `C1..C4` + `3` proyectados) |
-| `GET` | `/api/dictionary/semantic-fields` | Público | Árbol completo de campos semánticos (`?view=summary` retorna resumen ligero con portadas ratificadas) |
+| `GET` | `/api/dictionary/home-slots` | Público | Slots semánticos activos de portada con campo vinculado (`6` slots 1:1 para `C1..C6`, extensibles a `N`) |
+| `GET` | `/api/dictionary/semantic-fields` | Público | Árbol completo de campos semánticos (`?view=summary` retorna resumen ligero con portadas ratificadas, `_count.subcampos` y `_count.sentidosUbicacion`) |
 | `GET` | `/api/dictionary/semantic-fields/slug/:slug` | Público | Detalle jerárquico, portadas/galerías y sentidos publicados de un campo por `slug` |
 | `GET` | `/api/dictionary/semantic-fields/:id` | Público | Detalle jerárquico y portadas/galerías de un campo semántico por `id` |
 | `GET` | `/api/dictionary/words/search` | Público | Buscador híbrido multinivel (`>= 1` car) sobre taxonomía (`nivel 1..4`, acotada a `page = 1`) y léxico (`nivel 5`) con RRF y clave compuesta `resultKey` (`Spec 016`) |
@@ -145,7 +146,7 @@ cp apps/backend-service/.env.example apps/backend-service/.env
 Variables principales validadas en `src/shared/config/env.ts`:
 
 - `NODE_ENV` (`development` | `production` | `test`), `PORT` (`3000`), `HOST` (`0.0.0.0`)
-- `DATABASE_URL` (cadena de conexión PostgreSQL 18)
+- `DATABASE_URL` (cadena de conexión PostgreSQL 18), `NEON_DIRECT_DATABASE_URL` (opcional/requerida para CLIs y migraciones sobre Neon sin `-pooler.`), `LEXICON_IMPORT_TX_TIMEOUT_MS` (opcional; timeout de transacción WAN en `lexicon:import`, por defecto `600000` ms)
 - `JWT_SECRET`, `JWT_REFRESH_SECRET` (mínimo 32 caracteres), `JWT_EXPIRES_IN` (`15m`), `JWT_REFRESH_EXPIRES_IN` (`7d`)
 - `ARGON2_MEMORY_KIB` (`65536`), `ARGON2_TIME_COST` (`3`), `ARGON2_PARALLELISM` (`4`)
 - `CORS_ORIGIN`, `RATE_LIMIT_MAX`, `RATE_LIMIT_TIMEWINDOW`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW`
@@ -167,8 +168,10 @@ pnpm --filter @misak/backend-service db:seed
 
 # Pipelines idempotentes de corpus oficial (data/taxonomy/v1 y data/lexicon/v1)
 pnpm --filter @misak/backend-service taxonomy:import
+pnpm --filter @misak/backend-service lexicon:consolidate
 pnpm --filter @misak/backend-service lexicon:extract
 pnpm --filter @misak/backend-service lexicon:import
+pnpm --filter @misak/backend-service equivalencias:sync
 
 # Servidor de desarrollo con recarga en caliente (tsx watch)
 pnpm dev:backend

@@ -2,7 +2,7 @@
 
 **Proyecto**: `Wamtɵrmarɵpik — Diccionario Misak`  
 **Última Actualización**: 2026-12-04  
-**Versión Vigente**: `v0.5.0`
+**Versión Vigente**: `v0.6.0`
 
 ---
 
@@ -42,27 +42,29 @@ flowchart LR
 
 ### 3.1 Taxonomía Semántica Recursiva (`v1`)
 
-Definida declarativamente en `data/taxonomy/v1/taxonomia.yaml` y `data/taxonomy/v1/home-slots.yaml` e importada de forma idempotente (`taxonomy:import`), consta de **65 nodos** organizados en tres niveles jerárquicos más **7 `HomeSlot`** de portada (`4` activos vinculados a `C1..C4` y `3` espacios proyectados: *Namui Nu Pirɵ*, *Namui Nu Isuik*, *Srɵ Wammera*):
+Definida declarativamente en `data/taxonomy/v1/taxonomia.yaml` y `data/taxonomy/v1/home-slots.yaml` e importada de forma idempotente (`taxonomy:import`), consta de **76 nodos** organizados en tres niveles jerárquicos más **6 `HomeSlot`** de portada activos vinculados 1:1 a `C1..C6` (extensible a `N` campos futuros; los campos proyectados *Namui Nu Isuik* y *Srɵ Wammera* permanecen diferidos hasta contar con corpus lingüístico):
 
-1. **Campos Semánticos (`CampoSemantico` — 4 raíces ratificadas)**:
+1. **Campos Semánticos (`CampoSemantico` — 6 raíces ratificadas)**:
    - `C1` — **Ya** (*La casa*)
    - `C2` — **Ya tul** (*La huerta*)
    - `C3` — **Tra tul** (*La huerta lejana*)
    - `C4` — **Kau ushamera** (*Los animales originarios*)
-2. **Subcampos Semánticos (`SubcampoSemantico` — 18 nodos)**: Agrupaciones temáticas intermedias dentro de cada campo.
+   - `C5` — **Tusrmera** (*Las plantas*, `143` términos directos sin subcampos)
+   - `C6` — **Namui nu pirɵ** (*Nuestro territorio*, `9` subcampos `C6.S1..C6.S9`)
+2. **Subcampos Semánticos (`SubcampoSemantico` — 27 nodos)**: Agrupaciones temáticas intermedias dentro de los campos aplicables.
 3. **Microcampos (`Microcampo` — 43 nodos: 34 de primer nivel + 9 subniveles recursivos)**: Categorías específicas con soporte de recursividad (`padreId`, `profundidad`) para modelar sub-agrupaciones culturales sin límite artificial de niveles.
 
 ### 3.2 Modelo Léxico Canónico: `Sentido + Formas` (`ADR-0003`)
 
-El corpus activo (`data/lexicon/v1/`: **1.351 sentidos léxicos** y **1.451 formas Namtrik**) se modela separando el significado semántico de sus realizaciones formales:
+El corpus activo (`data/lexicon/v1/`: **1.671 sentidos léxicos** y **1.789 formas Namtrik**) se modela separando el significado semántico de sus realizaciones formales:
 
 - **`SentidoLexico`**: Representa una acepción o concepto cultural único con glosa en castellano, categoría gramatical, nombre científico opcional (`nombreCientifico`), oraciones de ejemplo, par dialógico (`pregunta`/`respuesta`), estado editorial (`estado`: `"borrador"` | `"ratificado"`, `ratificadoPorId`, `ratificadoEn`) y soporte de papelera (`deletedAt`).
-- **`FormaNamtrik`**: Modela las realizaciones formales y variantes ortográficas o dialectales asociadas a un sentido (`V. 1..3`), ordenadas explícitamente (`orden`, donde `orden = 1` representa el lema o forma principal) sin duplicar la definición semántica.
+- **`FormaNamtrik`**: Modela las realizaciones formales y variantes ortográficas o dialectales asociadas a un sentido (`V. 1..3`), ordenadas explícitamente (`orden`, donde `orden = 1` representa el lema o forma principal) sin duplicar la definición semántica y reconciliadas *in-place* para preservar `medios_culturales.forma_id` (`ADR-0014`).
 - **`SentidoUbicacion`**: Relación muchos-a-muchos polimórfica que vincula cada sentido a uno o varios nodos taxonómicos (campo, subcampo o microcampo).
-- **`EquivalenciaBilingue` (`Spec 012`, migración `0014`)**: Matriz relacional determinista (`1.633` equivalencias indexadas: `glosa_directa`, `sub_acepcion`, `nucleo_nominal`, `raiz_morfologica`) que conecta sub-acepciones y familias léxicas entre Namtrik y Castellano.
-- **`AbreviaturaGramatical` (`Spec 012`, migración `0015`)**: Catálogo dinámico gobernado de `41` abreviaturas lingüísticas oficiales (`data/lexicon/v1/abreviaturas.yaml`) con protección `HTTP 409 Conflict` ante eliminación de abreviaturas en uso.
+- **`EquivalenciaBilingue` (`Spec 012`, migración `0014`)**: Matriz relacional determinista (`1.960` equivalencias indexadas en Neon · `2.055` en desarrollo local: `glosa_directa`, `sub_acepcion`, `nucleo_nominal`, `raiz_morfologica`) que conecta sub-acepciones y familias léxicas entre Namtrik y Castellano.
+- **`AbreviaturaGramatical` (`Spec 012`, `Spec 019`, migraciones `0015` y `0019`)**: Catálogo dinámico gobernado de `46` abreviaturas lingüísticas oficiales (`data/lexicon/v1/abreviaturas.yaml`) con protección `HTTP 409 Conflict` ante eliminación de abreviaturas en uso.
 
-> **Gestión de Esquema Heredado (`ADR-0007`, Estrategia Opción B)**: Las tablas iniciales `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` permanecen declaradas sin filas activas en `prisma/schema.prisma` exclusivamente para garantizar la reproducibilidad lineal del historial de migraciones `0001`–`0018` hasta su retiro físico mediante migración dedicada.
+> **Gestión de Esquema Heredado (`ADR-0007`, Estrategia Opción B)**: Las tablas iniciales `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` permanecen declaradas sin filas activas en `prisma/schema.prisma` exclusivamente para garantizar la reproducibilidad lineal del historial de migraciones `0001`–`0019` hasta su retiro físico mediante migración dedicada.
 
 ### 3.3 Búsqueda Híbrida Multinivel Semaforizada con Ranking Cultural y Deep Linking (`Spec 009`, `Spec 012`, `Spec 016`, `ADR-0008`)
 
@@ -132,3 +134,4 @@ Para evitar discrepancias visuales al renderizar la vocal central Namtrik `ɵ` (
 | [ADR-0011](../specs/adr/0011-scroll-documento-raiz-y-restauracion-determinista.md) | Scroll en documento raíz sin scroll-snap, shell público persistente, header GPU con píldora FLIP y restauración determinista (`<ScrollRestoration />`) |
 | [ADR-0012](../specs/adr/0012-pipeline-imagenes-portadas-taxonomia-hero-y-storage-cloud.md) | Pipeline de imágenes `sharp` WebP, almacenamiento agnóstico `IStorageService`, Hero multi-imagen administrable (`/admin/portada`) y portadas/galerías taxonómicas (`taxonomia_medios`) |
 | [ADR-0013](../specs/adr/0013-cloudflare-r2-y-despliegue-staging-cero-costo.md) | Arquitectura de staging a \$0 USD (`Cloudflare Pages + Render Free + Neon Free PG 18 + Cloudflare R2`), proxy Pages Functions, `edgeProxyGuard`, entrega `302` presignada y no-indexación reversible |
+| [ADR-0014](../specs/adr/0014-ingesta-no-destructiva-codigos-estables-y-home-slots-dinamicos.md) | Extractor OOXML seguro (`.xlsm`), códigos estables con reconciliación *in-place* de `FormaNamtrik`, deduplicación atómica, `HomeSlot` dinámicos extensibles a `N` y guarda `NEON_DIRECT_DATABASE_URL` |
