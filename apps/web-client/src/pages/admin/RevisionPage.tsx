@@ -688,7 +688,7 @@ export function RevisionPage() {
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
                           <a
-                            href={`${streamUrl}?download=1`}
+                            href={buildAdminMediaStreamUrl(item.id, { download: true })}
                             download={item.originalName ?? item.filename}
                             className="inline-flex items-center justify-center rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-text-secondary)] hover:text-[var(--admin-text)] hover:border-[#0055AA] transition-colors"
                           >

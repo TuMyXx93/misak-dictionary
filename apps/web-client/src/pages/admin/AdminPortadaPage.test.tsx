@@ -456,4 +456,55 @@ describe('AdminPortadaPage', () => {
       );
     });
   });
+
+  it('para Gestor Multimedia (media_admin) habilita gestión de slides, oculta Presentación y ritmo y bloquea edición de Campos destacados', () => {
+    currentMockUser = {
+      id: '5',
+      username: 'media.admin',
+      roles: ['media_admin'],
+      permissions: [
+        PERMISSIONS.MEDIOS_LEER,
+        PERMISSIONS.MEDIOS_ESCRIBIR,
+        PERMISSIONS.MEDIOS_BORRAR,
+      ],
+    };
+
+    renderPage();
+
+    expect(screen.getByRole('tab', { name: 'Imágenes de portada' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.queryByRole('tab', { name: 'Presentación y ritmo' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Seleccionar imagen del catálogo' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ratificar' })).toBeNull();
+    expect(screen.queryByText(/media:write|settings:manage|taxonomy:ratify/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Campos destacados' }));
+    expect(screen.getByText(/Vista de solo lectura/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull();
+  });
+
+  it('para Analista (analytics_viewer) muestra solo lectura limpia sin Presentación y ritmo ni claves internas', () => {
+    currentMockUser = {
+      id: '6',
+      username: 'analytics.viewer',
+      roles: ['analytics_viewer'],
+      permissions: [
+        PERMISSIONS.AUDITORIA_LEER,
+        PERMISSIONS.DICCIONARIO_LEER,
+        PERMISSIONS.MEDIOS_LEER,
+      ],
+    };
+    currentMockSlides = [];
+
+    renderPage();
+
+    expect(screen.queryByRole('tab', { name: 'Presentación y ritmo' })).toBeNull();
+    expect(screen.getByText(/Vista de solo lectura/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Seleccionar imagen del catálogo' })).toBeNull();
+    expect(screen.queryByText(/media:write|settings:manage|taxonomy:ratify/i)).toBeNull();
+  });
 });

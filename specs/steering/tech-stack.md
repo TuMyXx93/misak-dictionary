@@ -1,6 +1,6 @@
 ---
 id: tech-stack
-version: 1.2.0
+version: 1.3.0
 status: active
 description: >
   Stack técnico verificado del monorepo Diccionario Misak. Toda feature nueva se
@@ -10,7 +10,7 @@ description: >
 
 # Steering — Stack Técnico
 
-**Última verificación:** 2026-11-11 · Monorepo pnpm · 3 workspaces (root + `apps/web-client` + `apps/backend-service`).
+**Última verificación:** 2026-12-04 · Monorepo pnpm · 3 workspaces (root + `apps/web-client` + `apps/backend-service`).
 
 ## Runtime y tooling base
 
@@ -50,13 +50,17 @@ description: >
 | Prisma (ORM)               | ^7.4.2 + `@prisma/adapter-pg` 7.4.2 (cliente en `src/generated/prisma/`)  |
 | PostgreSQL (driver `pg`)   | 8.20.0 sobre PostgreSQL 18.6                                              |
 | @node-rs/argon2 + bcryptjs | 2.2.2 (Argon2id primario) + ^2.4.3 (solo migración de hashes legacy)      |
+| sharp                      | 0.35.6 (pipeline WebP y stripping EXIF/GPS `ADR-0012`)                    |
+| @aws-sdk/client-s3 + presigner | 3.1184.0 (`S3StorageAdapter` + URLs prefirmadas `302` Cloudflare R2 `ADR-0013`) |
 | jsonwebtoken + zod         | ^9.0.3 + ^4.3.6                                                           |
 | Vitest + Testcontainers    | ^4.1.0 + `@testcontainers/postgresql` 12.2.1                              |
 
 **Arquitectura:** Clean Architecture — capas `presentation` / `api` (HTTP) →
 `application` (use cases) → `domain` (entidades y puertos) ← `infrastructure`
-(repositorios Prisma, Argon2id/JWT, almacenamiento local de medios). `app.ts`
-compone; `server.ts` arranca.
+(repositorios Prisma, Argon2id/JWT, almacenamiento `local` o `s3` Cloudflare R2 vía
+`StorageFactory`). Para staging cloud (`ADR-0013`), `apps/web-client/functions/`
+provee el proxy BFF Cloudflare Pages Functions protegido por `edgeProxyGuard`.
+`app.ts` compone; `server.ts` arranca.
 
 ## Ecosistema de agentes (OpenCode + Antigravity + Engram)
 

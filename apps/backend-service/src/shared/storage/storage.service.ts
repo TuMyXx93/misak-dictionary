@@ -74,6 +74,17 @@ export interface StreamFileResult {
   lastModified?: Date | undefined;
 }
 
+export interface PresignReadUrlOptions {
+  /** Vigencia de la URL prefirmada en segundos. */
+  expiresInSeconds: number;
+  /** Sobrescribe Content-Type en la respuesta firmada. */
+  responseContentType?: string | undefined;
+  /** Sobrescribe Cache-Control en la respuesta firmada. */
+  responseCacheControl?: string | undefined;
+  /** Sobrescribe Content-Disposition (ej. attachment; filename="...") para descargas. */
+  responseContentDisposition?: string | undefined;
+}
+
 /**
  * Puerto abstracto de almacenamiento de medios agnóstico al backend (local o S3/R2).
  * Opera exclusivamente sobre `objectKey` en formato POSIX sin exponer rutas de filesystem.
@@ -83,4 +94,5 @@ export interface IStorageService {
   getObjectStream(objectKey: string, options?: StreamFileOptions): Promise<StreamFileResult>;
   deleteObjects(objectKeys: string[]): Promise<DeleteObjectsResult>;
   headObject(objectKey: string): Promise<HeadObjectResult | null>;
+  getPresignedReadUrl?(objectKey: string, options: PresignReadUrlOptions): Promise<string>;
 }

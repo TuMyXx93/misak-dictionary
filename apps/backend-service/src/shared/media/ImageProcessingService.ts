@@ -4,6 +4,17 @@ import { AppError } from '../errors/AppError.js';
 
 export const MAX_IMAGE_INPUT_PIXELS = 40_000_000;
 
+/**
+ * Configura `sharp` / `libvips` para entornos con memoria acotada (512 MB RAM).
+ * Deshabilita caché de operaciones y limita la concurrencia de hilos nativos.
+ */
+export function configureSharpLowMemory(): void {
+  sharp.cache(false);
+  sharp.concurrency(1);
+}
+
+configureSharpLowMemory();
+
 export const IMAGE_VARIANT_PROFILES = [
   { perfil: 'thumb_320', width: 320, quality: 82 },
   { perfil: 'card_640', width: 640, quality: 82 },
@@ -99,7 +110,8 @@ export class ImageProcessingService implements IImageProcessingService {
         FORMAT_TO_MIME[resolvedFormat] ??
         (inputMimeType?.startsWith('image/') ? inputMimeType : 'image/webp');
 
-      const variantPromises = IMAGE_VARIANT_PROFILES.map(async (spec) => {
+      const variants: ProcessedImageVariant[] = [];
+      for (const spec of IMAGE_VARIANT_PROFILES) {
         const variantOut = await sharp(originalOut.data, {
           limitInputPixels: MAX_IMAGE_INPUT_PIXELS,
         })
@@ -110,19 +122,17 @@ export class ImageProcessingService implements IImageProcessingService {
           .webp({ quality: spec.quality })
           .toBuffer({ resolveWithObject: true });
 
-        return {
+        variants.push({
           perfil: spec.perfil,
-          formato: 'webp' as const,
-          mimeType: 'image/webp' as const,
+          formato: 'webp',
+          mimeType: 'image/webp',
           buffer: variantOut.data,
           anchoPx: variantOut.info.width,
           altoPx: variantOut.info.height,
           sizeBytes: variantOut.info.size,
           hashSha256: computeSha256(variantOut.data),
-        };
-      });
-
-      const variants = await Promise.all(variantPromises);
+        });
+      }
 
       return {
         original: {

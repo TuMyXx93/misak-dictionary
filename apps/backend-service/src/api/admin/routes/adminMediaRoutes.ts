@@ -23,6 +23,8 @@ import {
 } from '../../../domain/entities/MedioCultural.js';
 import { PrismaMedioCulturalRepository } from '../../../infrastructure/repositories/MedioCulturalRepository.js';
 import {
+  buildContentDispositionAttachment,
+  sendMediaRedirectResponse,
   sendMediaStreamError,
   sendMediaStreamResponse,
 } from '../../../presentation/helpers/sendMediaStream.js';
@@ -36,6 +38,7 @@ import {
 } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { AuditService } from '../../../shared/audit/AuditService.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
+import { env } from '../../../shared/config/env.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { ImageProcessingService } from '../../../shared/media/ImageProcessingService.js';
 import { createStorageService } from '../../../shared/storage/storage.factory.js';
@@ -199,6 +202,12 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
     const isDownload = parsedQuery.data.download === '1' || parsedQuery.data.download === 'true';
 
     const isHead = request.method === 'HEAD';
+    const canUsePresignedRedirect =
+      env.MEDIA_DELIVERY_MODE === 'redirect' &&
+      typeof storageService.getPresignedReadUrl === 'function' &&
+      !isHead &&
+      (!isDownload || env.MEDIA_DOWNLOAD_DELIVERY === 'redirect');
+
     const ifRangeHeader =
       typeof request.headers['if-range'] === 'string' ? request.headers['if-range'] : undefined;
     const ifNoneMatchHeader =
@@ -217,7 +226,36 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
         ...(ifRangeHeader ? { ifRangeHeader } : {}),
         ...(ifNoneMatchHeader ? { ifNoneMatchHeader } : {}),
         ...(isHead ? { headOnly: true } : {}),
+        ...(canUsePresignedRedirect ? { skipStreamOpen: true } : {}),
       });
+
+      if (result.notModified) {
+        return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
+          contentType: result.contentType,
+          etag: result.etag,
+          notModified: true,
+          lastModified: result.lastModified,
+          forcePrivateNoStore: true,
+        });
+      }
+
+      if (canUsePresignedRedirect && storageService.getPresignedReadUrl) {
+        const ttlSeconds = env.MEDIA_PRESIGN_ADMIN_TTL_SECONDS;
+        const signedUrl = await storageService.getPresignedReadUrl(result.objectKey, {
+          expiresInSeconds: ttlSeconds,
+          responseContentType: result.contentType,
+          responseCacheControl: 'private, no-store',
+          ...(isDownload
+            ? { responseContentDisposition: buildContentDispositionAttachment(result.medio) }
+            : {}),
+        });
+
+        return sendMediaRedirectResponse(reply, signedUrl, {
+          cacheControl: 'private, no-store',
+          etag: result.etag,
+          lastModified: result.lastModified,
+        });
+      }
 
       return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
         contentType: result.contentType,
@@ -301,13 +339,21 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
         }
 
         if (data.file.truncated) {
-          throw new AppError('El archivo excede el límite máximo permitido de 100 MB', 400);
+          const maxUploadMb = Math.max(10, env.MAX_VIDEO_UPLOAD_MB);
+          throw new AppError(
+            `El archivo excede el límite máximo permitido de ${maxUploadMb} MB`,
+            400,
+          );
         }
 
         const buffer = await data.toBuffer();
 
         if (data.file.truncated) {
-          throw new AppError('El archivo excede el límite máximo permitido de 100 MB', 400);
+          const maxUploadMb = Math.max(10, env.MAX_VIDEO_UPLOAD_MB);
+          throw new AppError(
+            `El archivo excede el límite máximo permitido de ${maxUploadMb} MB`,
+            400,
+          );
         }
 
         // Mitigación temprana de memoria: audios e imágenes no deben superar 10 MB

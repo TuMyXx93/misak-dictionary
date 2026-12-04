@@ -1,6 +1,6 @@
 {
   "name": "@misak/backend-service",
-  "version": "0.5.0-alpha.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "Servicio API backend para el Diccionario Misak",
   "main": "dist/server.js",
@@ -38,6 +38,8 @@
   "author": "Tumi-dev",
   "license": "ISC",
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1184.0",
+    "@aws-sdk/s3-request-presigner": "3.1184.0",
     "@fastify/cookie": "11.0.2",
     "@fastify/cors": "^11.2.0",
     "@fastify/helmet": "^13.0.2",

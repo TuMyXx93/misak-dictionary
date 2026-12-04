@@ -18,11 +18,11 @@ WORKDIR /app
 # y Prisma Client se genera explícitamente a continuación.
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .node-version ./
-COPY apps/backend-service/package.json apps/backend-service/
+COPY apps/backend-service/package.json apps/backend-service/tsconfig.json apps/backend-service/
 COPY apps/backend-service/prisma ./apps/backend-service/prisma
 COPY apps/backend-service/prisma.config.ts ./apps/backend-service/prisma.config.ts
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --ignore-scripts
+    pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm/store
 # prisma.config.ts (Prisma 7) resuelve DATABASE_URL al cargar la config,
 # incluso para generate: se provee un valor dummy de build
 ARG DATABASE_URL='postgresql://build:build@localhost:5432/build'
@@ -41,8 +41,8 @@ RUN pnpm --filter @misak/backend-service exec tsc -p tsconfig.build.json
 
 # ─── deploy-deps: solo dependencias de producción ───
 FROM deps AS deploy-deps
-COPY apps/backend-service/package.json apps/backend-service/
-RUN pnpm --filter @misak/backend-service deploy --legacy --prod /deploy
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm --filter @misak/backend-service deploy --legacy --prod --ignore-scripts --store-dir /pnpm/store /deploy
 
 # ─── migrate: one-shot de migraciones ───
 FROM deps AS migrate
@@ -56,8 +56,8 @@ RUN apt-get update -y && apt-get install -y --no-install-recommends \
 WORKDIR /app
 RUN groupadd --system --gid 1001 nodejs \
     && useradd --system --uid 1001 --gid nodejs nodejs \
-    && mkdir -p /app/uploads/media \
-    && chown -R nodejs:nodejs /app/uploads
+    && mkdir -p /app/uploads/media /app/storage/media \
+    && chown -R nodejs:nodejs /app/uploads /app/storage
 COPY --from=deploy-deps --chown=nodejs:nodejs /deploy ./
 COPY --from=build --chown=nodejs:nodejs /app/apps/backend-service/dist ./dist
 # prisma-client generator emite a src/generated: se copia explícitamente
@@ -67,6 +67,9 @@ COPY --from=build --chown=nodejs:nodejs /app/apps/backend-service/prisma ./prism
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOST=0.0.0.0
+# Contención de fragmentos de arena glibc para libvips/sharp en 512 MB RAM;
+# NODE_OPTIONS (ej. --max-old-space-size=256) se inyecta en runtime sin fijarlo en imagen.
+ENV MALLOC_ARENA_MAX=2
 USER nodejs
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \

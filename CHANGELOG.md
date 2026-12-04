@@ -5,6 +5,87 @@ Todos los cambios notables del proyecto estan documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 y el proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0](https://github.com/Tumi-dev/misak-dictionary/compare/v0.5.0-alpha.0...v0.5.0) (2026-12-04)
+
+
+### Funcionalidades
+
+* **admin:** implementar catalogo de medios, modal de carga y pestana en sentido editor (Spec 007 PR C) ([99c84fd](https://github.com/Tumi-dev/misak-dictionary/commit/99c84fd9a62bf8e5cd2438c803c868f22e59f463))
+* **backend:** implementar ecosistema dam bidireccional, streaming rfc 9110 y cuotas por dominio ([6598caf](https://github.com/Tumi-dev/misak-dictionary/commit/6598caf6f252209603f9b60faa5952dcfcda27e4))
+* **backend:** implementar modelo MedioCultural, StorageService, streaming Range 206 y RBAC ([774c703](https://github.com/Tumi-dev/misak-dictionary/commit/774c7034acef071912a75b1b3b9d9dd8ca685959))
+* **backend:** migración 0011 medios culturales, video 100mb y hooks husky ([30b5589](https://github.com/Tumi-dev/misak-dictionary/commit/30b55897f1be6e7ac037a155e94eb9bfd5e42076))
+* **backend:** normalizar gestion de usuarios, desbloqueo y ajustes del panel ([0d49a4d](https://github.com/Tumi-dev/misak-dictionary/commit/0d49a4df6bac76c20e7374c4010f463085307c4c))
+* **backend:** soporte multimedia para video 100mb, magic bytes y streaming 206 ([23b9e5c](https://github.com/Tumi-dev/misak-dictionary/commit/23b9e5cebaf74752cbc0877cdfd601de7319c077))
+* **shared:** colapso boton global campos semanticos y ranking vectorizado misak ([3c17f01](https://github.com/Tumi-dev/misak-dictionary/commit/3c17f01dff7511afd93991741c3642c4c9ad4688))
+* **shared:** completar Fase 0 de endurecimiento, tests y migracion 0018 ([54206e6](https://github.com/Tumi-dev/misak-dictionary/commit/54206e66e16e3a46e493b84684b76a09059bdaa8))
+* **shared:** gobierno de usuarios, credenciales y persistencia de sesion ([c3ea380](https://github.com/Tumi-dev/misak-dictionary/commit/c3ea380aa29aee708e6212de202034a7e1546150))
+* **shared:** implementar proxy Pages Functions, edgeProxyGuard y resiliencia cold-start ([a2cdf89](https://github.com/Tumi-dev/misak-dictionary/commit/a2cdf89a4a2753a6854c41fe0a8608ac2523cabc))
+* **shared:** implementar spec 012 v0.2.0 de busqueda multinivel semaforizada y gobierno admin ([401e98a](https://github.com/Tumi-dev/misak-dictionary/commit/401e98afb45c39081dcfb4b998373c625a527996))
+* **shared:** integrar 41 abreviaturas oficiales PDF, modal CRUD admin y ajustes UI ([852c7de](https://github.com/Tumi-dev/misak-dictionary/commit/852c7deb29002f6e7fe2ac2f6b49920c3e90da32))
+* **shared:** integrar Cloudflare R2, entrega 302 y exclusion SW ([68183fc](https://github.com/Tumi-dev/misak-dictionary/commit/68183fca02c665022df4271d05d5ba19666d861d))
+* **shared:** matriz de equivalencias bilingue y busqueda hibrida RRF (Spec 012) ([750435b](https://github.com/Tumi-dev/misak-dictionary/commit/750435bba8cabda0bc9d4eb19c1b3d082e710462))
+* **shared:** rediseno de botones home, header condicional y buscador bilingue vectorizado ([9de9cff](https://github.com/Tumi-dev/misak-dictionary/commit/9de9cff795f7f92eb31b539b1471d5bdaedd7073))
+* **spec-017:** gestion visual administrable Hero multi-imagen, taxonomia y DAM ([#45](https://github.com/TuMyXx93/misak-dictionary/issues/45)) ([4ac46ff](https://github.com/Tumi-dev/misak-dictionary/commit/4ac46ff66543127fbf5eb480b1d3e3514f3afce9))
+* **web-client:** armonizacion tipografica de grafema ɵ y marca Wamtɵrmarɵpik ([#36](https://github.com/TuMyXx93/misak-dictionary/issues/36)) ([032c719](https://github.com/Tumi-dev/misak-dictionary/commit/032c719536670df6e3624d3c77f74b76f183af48))
+* **web-client:** close spec 012 v0.3.0 with deep linking, fab persistence and 41 abbreviations ([8598e60](https://github.com/Tumi-dev/misak-dictionary/commit/8598e6077b124091f8a7ee603a32747740b61b98))
+* **web-client:** container queries en termrow y registro multimedia extensible ([6112172](https://github.com/Tumi-dev/misak-dictionary/commit/61121722ea309b003172848b620993bd249a5a81))
+* **web-client:** escalado fluido de svgs C1-C4 y arquitectura responsiva 3-zonas en hero ([1720f21](https://github.com/Tumi-dev/misak-dictionary/commit/1720f211c652a0c207bd73990025da41324e1585))
+* **web-client:** implementar reproductor de audio, lightbox cultural y cache PWA (Spec 007 PR B) ([474ed5f](https://github.com/Tumi-dev/misak-dictionary/commit/474ed5fb55a055cb122f106a980b18036128f617))
+* **web-client:** integrar dam bidireccional, audio movil resiliente, lightbox y sidebar adaptativo ([94ed1ed](https://github.com/Tumi-dev/misak-dictionary/commit/94ed1ed7f1bbda9856a2eb4ecc52703c112a1717))
+* **web-client:** portal público mobile-first con azul piurek y nuevo header ([d2196a5](https://github.com/Tumi-dev/misak-dictionary/commit/d2196a5fc81c165e0ade9e61bd26a3daccdc9d67))
+* **web-client:** rediseño admin, temas light/dark y usuarios normalizados ([8596f3c](https://github.com/Tumi-dev/misak-dictionary/commit/8596f3c18706478e28057c449bfc2e7986e94603))
+* **web-client:** tarjetas flip 3D y lectura asistida en símbolos Misak (Spec 009) ([23e0786](https://github.com/Tumi-dev/misak-dictionary/commit/23e0786b5ce7f7fab5883c43634338b24f5be12e)), closes [#E52D6](https://github.com/TuMyXx93/misak-dictionary/issues/E52D6)
+* **web-client:** tokens cuatricolor misak, emblemas svg y modo claro/oscuro ([6717ae8](https://github.com/Tumi-dev/misak-dictionary/commit/6717ae816cd7039cb767fa2e5504300caa9a21a4))
+* **web-client:** unificar jerarquía tipográfica, rol cromático y escala fluida (Spec 010) ([f1de25e](https://github.com/Tumi-dev/misak-dictionary/commit/f1de25ea591826f46c7907bb15d10afda0dd838d))
+
+
+### Correcciones
+
+* **backend:** alinear rutas de gobierno editorial y papelera ([638d381](https://github.com/Tumi-dev/misak-dictionary/commit/638d38176c7c5be4be2630111d69adaed444b38f))
+* **backend:** corregir relacion sentidosUbicacion y login dual ([a5f8b5a](https://github.com/Tumi-dev/misak-dictionary/commit/a5f8b5a46fb27948552d3bf11c5f4411ffbb6f11))
+* **backend:** endurecer streaming RFC 9110, pool PG, rollback de medios y contratos admin ([17f4227](https://github.com/Tumi-dev/misak-dictionary/commit/17f42279f092ce4fdfbf153e2ac645ec143b4585))
+* **backend:** fijar importFileExtension js en Prisma y paridad Docker ([e636fb4](https://github.com/Tumi-dev/misak-dictionary/commit/e636fb4c37a436d9b205a0d8b7f9f4a08c4d50c7))
+* **backend:** pasar --ignore-scripts y --store-dir en deploy-deps del Dockerfile ([6d57995](https://github.com/Tumi-dev/misak-dictionary/commit/6d57995042ccd9a6889fd4f0e56118ae4ce81aeb))
+* **backend:** resolver tipos estrictos para exactOptionalPropertyTypes en medios y roles admin ([0afdd47](https://github.com/Tumi-dev/misak-dictionary/commit/0afdd47772138d5c6fc971f7206c0489ce15d4ce))
+* **backend:** restaurar helper requireAdmin para compatibilidad de suite unitaria ([8da64c0](https://github.com/Tumi-dev/misak-dictionary/commit/8da64c048c5ede848b7a8687ffe42f506e40822a))
+* **shared:** endurecer políticas RBAC, redirección post-login y concurrencia editorial ([5004a2c](https://github.com/Tumi-dev/misak-dictionary/commit/5004a2c6e3a5633f7f6572568e98ac99c312094c))
+* **shared:** integrar Spec 015 v0.1.1 y Spec 016 (scroll determinista, buscador, GPU y landscape) ([#44](https://github.com/TuMyXx93/misak-dictionary/issues/44)) ([771e1b2](https://github.com/Tumi-dev/misak-dictionary/commit/771e1b2644023f34cb9f36bd3346272e7a67d5e4))
+* **shared:** navegacion header /campos y optimizacion busqueda bilingue (Spec 009) ([3d50844](https://github.com/Tumi-dev/misak-dictionary/commit/3d50844a03f509118a0dc19ab919b32ae6bcc052))
+* **web-client:** alinear contratos de auditoria, debounce, accesibilidad WCAG 2.2 y proxy nginx ([c982347](https://github.com/Tumi-dev/misak-dictionary/commit/c9823472bf4fe0abbfd2925576002eea92d06998))
+* **web-client:** configurar proxy de desarrollo y alineacion de papelera ([b767c5b](https://github.com/Tumi-dev/misak-dictionary/commit/b767c5bfca8d35824c84a253bdf673d4c91cf8b9))
+* **web-client:** normalize dev proxy origin header and configure Vite 8 Rolldown chunking ([9870046](https://github.com/Tumi-dev/misak-dictionary/commit/987004694c548dce5f2232364bda42521f115689))
+* **web-client:** tipar error en mockListQueryState de AdminMediaPage.test.tsx ([e0b2568](https://github.com/Tumi-dev/misak-dictionary/commit/e0b25689e69e6bc2884fe9a110970383c0cca8cd))
+
+
+### Refactorizaciones
+
+* **backend:** eliminar casts any en auditoria y middlewares y dinamizar version de app ([88b1677](https://github.com/Tumi-dev/misak-dictionary/commit/88b1677eacf628dd39631e1eb81c3bc4dce164a0))
+* **backend:** purge dead code, un-export internals and enforce strict typing ([d3b8c02](https://github.com/Tumi-dev/misak-dictionary/commit/d3b8c025b5b15eca14be9bfa951cf7c50f12d50f))
+* **web-client:** delete orphan barrels, add getErrorMessage and clean warnings ([7c80974](https://github.com/Tumi-dev/misak-dictionary/commit/7c809741858146ee000090b225dff2a88651cbe2))
+* **web-client:** limpiar codigo muerto, consolidar helpers y silenciar warnings de test ([e0ad21f](https://github.com/Tumi-dev/misak-dictionary/commit/e0ad21f60ba1239e4735ce33863a8bb46baac719))
+
+
+### Documentacion
+
+* **release:** archive specs 011 and 012, update tech-stack and align canonical docs ([ee230e9](https://github.com/Tumi-dev/misak-dictionary/commit/ee230e97778e4799273ec6e030faf41ba7c1116b))
+* **shared:** align canonical docs and metrics with spec 012 v0.3.0 ([2fcb40a](https://github.com/Tumi-dev/misak-dictionary/commit/2fcb40a11ad1b38c6f590fee1f9ee8e4a7735bda))
+* **shared:** cerrar Spec 018 (T-024..T-025) y alinear documentacion canonica para v0.5.0 ([2d36bc3](https://github.com/Tumi-dev/misak-dictionary/commit/2d36bc3b73dff9de86ab2069c4bf8fa8ff93f24e))
+* **shared:** registrar ADR-0010 y sincronizar metricas canonicas del monorepo ([e7aae7c](https://github.com/Tumi-dev/misak-dictionary/commit/e7aae7c9e5ef9daf5de59c37971ec1e616f7a1a6))
+* **shared:** registrar spec 014 completa y notas de trazabilidad en specs 006, 007 y 008 ([69ea7fd](https://github.com/Tumi-dev/misak-dictionary/commit/69ea7fd49f91a30d971587e0f743701904e35af2))
+* **shared:** sincronizar estado actual, conteos de pruebas y referencia adr-0009 ([ca3e133](https://github.com/Tumi-dev/misak-dictionary/commit/ca3e1339003695eff173a6e86d94100394f8cd73))
+* **shared:** sincronizar metricas y consolidacion de specs 009 y 010 ([87fd7b9](https://github.com/Tumi-dev/misak-dictionary/commit/87fd7b99b2230413b41410acba3ffe23e03fef3b))
+* **specs:** aprobar spec 007, plan técnico, ADR-0005 y tareas de medios escalonados ([4cba2bf](https://github.com/Tumi-dev/misak-dictionary/commit/4cba2bffeac5c74eb438e448395ea90c40f3f541))
+
+
+### Testing
+
+* **backend:** standardize mocks and eliminate warnings in test suites ([d20ddc5](https://github.com/Tumi-dev/misak-dictionary/commit/d20ddc568e17bae82ee0c458f8c667480d56569c))
+* **shared:** completar cobertura unitaria web/backend y calibrar exclusiones CI ([5661a5a](https://github.com/Tumi-dev/misak-dictionary/commit/5661a5af5d56279f075147083bd4fa5715ddf8c6))
+* **web-client:** completar cobertura de ramas en modales admin y abreviaturas (>70%) ([6001333](https://github.com/Tumi-dev/misak-dictionary/commit/6001333c546483a8c2044e82fe955401258d113c))
+* **web-client:** expandir cobertura de branches y hooks de medios (Spec 007 PR C) ([f0d9b91](https://github.com/Tumi-dev/misak-dictionary/commit/f0d9b91a668a27b65c1ae2cddff640f80856c328))
+* **web-client:** pruebas unitarias para useAdmin, media y resolucion de cobertura en CI ([f11f475](https://github.com/Tumi-dev/misak-dictionary/commit/f11f4750e02c3b3606729746442e459a3fc681b7))
+* **web-client:** type mock returns, fix assertions and clean test warnings ([efefccd](https://github.com/Tumi-dev/misak-dictionary/commit/efefccd4280c9f4ec273fbf1bb482c7ded3bd444))
+
 ## [0.5.0-alpha.0](https://github.com/Tumi-dev/misak-dictionary/compare/v0.4.0-alpha.0...v0.5.0-alpha.0) (2026-10-17)
 
 

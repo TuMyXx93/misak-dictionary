@@ -396,4 +396,49 @@ describe('GetMediaStreamUseCase', () => {
       undefined,
     );
   });
+
+  it('skipStreamOpen resuelve metadatos exactos de la variante sin abrir getObjectStream (T-011/R-006)', async () => {
+    vi.mocked(mockMediaRepo.findByUuid).mockResolvedValue(mockImageWithVariants);
+
+    const cardVariant = mockImageWithVariants.variantes?.find((v) => v.perfil === 'card_640');
+    expect(cardVariant).toBeDefined();
+
+    const result = await useCase.execute({
+      uuid: mockImageWithVariants.uuid,
+      variant: 'card_640',
+      skipStreamOpen: true,
+    });
+
+    expect(mockStorage.getObjectStream).not.toHaveBeenCalled();
+    expect(result.notModified).toBe(false);
+    expect(result.objectKey).toBe(cardVariant?.objectKey);
+    expect(result.contentType).toBe('image/webp');
+    expect(result.sizeBytes).toBe(cardVariant?.sizeBytes);
+    expect(result.etag).toBe(`"${cardVariant?.hashSha256}"`);
+  });
+
+  it('skipStreamOpen honra If-None-Match con el ETag de la variante y rechaza borradores con 404', async () => {
+    vi.mocked(mockMediaRepo.findByUuid).mockResolvedValue(mockImageWithVariants);
+    const cardVariant = mockImageWithVariants.variantes?.find((v) => v.perfil === 'card_640');
+
+    const notModifiedResult = await useCase.execute({
+      uuid: mockImageWithVariants.uuid,
+      variant: 'card_640',
+      ifNoneMatchHeader: `"${cardVariant?.hashSha256}"`,
+      skipStreamOpen: true,
+    });
+
+    expect(notModifiedResult.notModified).toBe(true);
+    expect(notModifiedResult.objectKey).toBe(cardVariant?.objectKey);
+    expect(mockStorage.getObjectStream).not.toHaveBeenCalled();
+
+    vi.mocked(mockMediaRepo.findByUuid).mockResolvedValue(mockDraftMedio);
+    await expect(
+      useCase.execute({
+        uuid: mockDraftMedio.uuid,
+        skipStreamOpen: true,
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(mockStorage.getObjectStream).not.toHaveBeenCalled();
+  });
 });

@@ -32,7 +32,6 @@ export function useHomeHero() {
     queryKey: dictionaryKeys.homeHero(),
     queryFn: ({ signal }) => fetchHomeHero(signal),
     staleTime: 60_000,
-    retry: 1,
   });
 }
 

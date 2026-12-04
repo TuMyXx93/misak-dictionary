@@ -632,4 +632,27 @@ describe('UploadMediaUseCase', () => {
       expect.stringContaining('/thumb_320.webp'),
     ]);
   });
+
+  it('rechaza un archivo de video que supera MAX_VIDEO_UPLOAD_MB configurable (ej. 25 MB en staging)', async () => {
+    const stagingUseCase = new UploadMediaUseCase(
+      mockMediaRepo,
+      mockStorage,
+      mockImageProcessor,
+      mockAuditService,
+      25,
+    );
+    const oversizedVideoBuffer = Buffer.alloc(25 * 1024 * 1024 + 1024);
+
+    await expect(
+      stagingUseCase.execute({
+        fileBuffer: oversizedVideoBuffer,
+        originalFilename: 'video_largo.mp4',
+        declaredMimetype: 'video/mp4',
+        tipo: 'video',
+        proposito: 'relato_oral_video',
+      }),
+    ).rejects.toThrow('excede el tamaño máximo permitido de 25 MB');
+
+    expect(mockStorage.putObject).not.toHaveBeenCalled();
+  });
 });

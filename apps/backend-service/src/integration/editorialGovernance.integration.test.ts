@@ -22,6 +22,9 @@ const describeIntegration = process.env.RUN_INTEGRATION ? describe : describe.sk
 describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
   let contenedor: StartedPostgreSqlContainer | undefined;
   let prisma: PrismaClient;
+  let editor1Id: bigint;
+  let editor2Id: bigint;
+  let superAdminId: bigint;
 
   beforeAll(async () => {
     // Si no hay DATABASE_URL configurada para test, usar Testcontainers
@@ -40,6 +43,37 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
 
     const prismaModulo = await import('../shared/config/prisma.js');
     prisma = prismaModulo.prisma;
+
+    const suffix = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    const [u1, u2, uAdmin] = await Promise.all([
+      prisma.user.create({
+        data: {
+          username: `ed1_int_${suffix}`,
+          email: `ed1_int_${suffix}@misak.test`,
+          password: 'hash_not_used_in_test',
+          fullName: 'Editor 1 Test',
+        },
+      }),
+      prisma.user.create({
+        data: {
+          username: `ed2_int_${suffix}`,
+          email: `ed2_int_${suffix}@misak.test`,
+          password: 'hash_not_used_in_test',
+          fullName: 'Editor 2 Test',
+        },
+      }),
+      prisma.user.create({
+        data: {
+          username: `sa_int_${suffix}`,
+          email: `sa_int_${suffix}@misak.test`,
+          password: 'hash_not_used_in_test',
+          fullName: 'SuperAdmin Test',
+        },
+      }),
+    ]);
+    editor1Id = u1.id;
+    editor2Id = u2.id;
+    superAdminId = uAdmin.id;
   }, 240_000);
 
   afterAll(async () => {
@@ -51,9 +85,9 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
     await expect(
       prisma.$executeRawUnsafe(`
         INSERT INTO sentidos_lexicos (
-          id, codigo, estado, ratificado_at, version, created_at, updated_at
+          id, codigo, espanol_glosa, estado, ratificado_at, version, created_at, updated_at
         ) VALUES (
-          999991, 'C1.E991', 'ratificado', NULL, 1, NOW(), NOW()
+          999991, 'C1.E991', 'Glosa DDL ratificado', 'ratificado', NULL, 1, NOW(), NOW()
         );
       `),
     ).rejects.toThrow();
@@ -63,9 +97,9 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
     await expect(
       prisma.$executeRawUnsafe(`
         INSERT INTO sentidos_lexicos (
-          id, codigo, estado, ratificado_at, version, created_at, updated_at
+          id, codigo, espanol_glosa, estado, ratificado_at, version, created_at, updated_at
         ) VALUES (
-          999992, 'C1.E992', 'borrador', NOW(), 1, NOW(), NOW()
+          999992, 'C1.E992', 'Glosa DDL borrador', 'borrador', NOW(), 1, NOW(), NOW()
         );
       `),
     ).rejects.toThrow();
@@ -87,8 +121,8 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
       },
     });
 
-    const actor1 = { userId: 101n, username: 'editor1' };
-    const actor2 = { userId: 102n, username: 'editor2' };
+    const actor1 = { userId: editor1Id, username: 'editor1_int' };
+    const actor2 = { userId: editor2Id, username: 'editor2_int' };
 
     // Primer update exitoso: avanza a version 2
     const res1 = await updateUseCase.execute(
@@ -114,10 +148,11 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
     );
     const loteUseCase = new RatificarLoteUseCase(prisma);
 
-    // Crear campo y microcampo
+    // Crear campo, subcampo y microcampo
     const campo = await prisma.campoSemantico.create({
       data: {
         codigo: 'C99',
+        slug: 'campo-prueba-lote',
         espanolTermino: 'Campo de prueba lote',
         namtrikTermino: 'Campo',
         posicion: 99,
@@ -125,9 +160,23 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
       },
     });
 
+    const subcampo = await prisma.subcampoSemantico.create({
+      data: {
+        campoSemanticoId: campo.id,
+        codigo: 'C99.S1',
+        slug: 'subcampo-prueba-lote',
+        espanolTermino: 'Subcampo prueba lote',
+        namtrikTermino: 'Subcampo',
+        posicion: 1,
+        version: 1,
+      },
+    });
+
     const microcampo = await prisma.microcampo.create({
       data: {
+        subcampoSemanticoId: subcampo.id,
         codigo: 'C99.M1',
+        slug: 'microcampo-prueba-lote',
         espanolTermino: 'Microcampo prueba lote',
         namtrikTermino: 'Micro',
         posicion: 1,
@@ -139,11 +188,12 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
     const s1 = await prisma.sentidoLexico.create({
       data: {
         codigo: 'C99.M1.E001',
+        espanolGlosa: 'Glosa lote 1',
         estado: 'borrador',
         version: 1,
-        ultimoEditorId: 201n, // Editado por actor1
+        ultimoEditorId: editor1Id, // Editado por actor1
         ubicaciones: {
-          create: [{ campoSemanticoId: campo.id, microcampoId: microcampo.id, posicion: 1 }],
+          create: [{ microcampoId: microcampo.id, posicion: 1 }],
         },
       },
     });
@@ -151,19 +201,20 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
     const s2 = await prisma.sentidoLexico.create({
       data: {
         codigo: 'C99.M1.E002',
+        espanolGlosa: 'Glosa lote 2',
         estado: 'borrador',
         version: 1,
-        ultimoEditorId: 202n,
+        ultimoEditorId: editor2Id,
         ubicaciones: {
-          create: [{ campoSemanticoId: campo.id, microcampoId: microcampo.id, posicion: 2 }],
+          create: [{ microcampoId: microcampo.id, posicion: 2 }],
         },
       },
     });
 
-    // Intentar ratificar por lote siendo el actor 201 (revisor cultural, NO super_admin)
-    // s1 fue editado por 201 -> auto-ratificación prohibida (R-012)
+    // Intentar ratificar por lote siendo el actor 1 (revisor cultural, NO super_admin)
+    // s1 fue editado por editor1Id -> auto-ratificación prohibida (R-012)
     const reviewerActor = {
-      userId: 201n,
+      userId: editor1Id,
       username: 'revisor_cultural',
       roles: ['cultural_reviewer'],
     };
@@ -202,7 +253,7 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
     const papeleraUseCase = new PapeleraUseCase(prisma);
 
     const superAdminActor = {
-      userId: 1n,
+      userId: superAdminId,
       username: 'namtrik_super_admin',
       roles: ['super_admin'],
     };
@@ -211,6 +262,7 @@ describeIntegration('Editorial Governance (PostgreSQL Integration)', () => {
     const sentidoReciente = await prisma.sentidoLexico.create({
       data: {
         codigo: 'C1.E994',
+        espanolGlosa: 'Glosa purga retencion',
         estado: 'borrador',
         version: 1,
         deletedAt: new Date(), // Borrado hoy

@@ -11,6 +11,7 @@ import type { GetAuthMeUseCase } from '../../application/use-cases/auth/GetAuthM
 import type { LoginUseCase } from '../../application/use-cases/auth/LoginUseCase.js';
 import type { LogoutUseCase } from '../../application/use-cases/auth/LogoutUseCase.js';
 import type { RefreshTokenUseCase } from '../../application/use-cases/auth/RefreshTokenUseCase.js';
+import { env } from '../../shared/config/env.js';
 import { AuthController } from './AuthController.js';
 
 describe('AuthController Integration Tests', () => {
@@ -458,24 +459,45 @@ describe('AuthController Integration Tests', () => {
       expect(body.message).toContain('cookie');
     });
 
-    it('en logout borra la cookie misak_rt y retorna 200', async () => {
+    it('en logout borra misak_rt y misak_at propagando httpOnly, sameSite y secure coherentes', async () => {
       mockLogoutExecute.mockResolvedValue(undefined);
+      const prevNodeEnv = env.NODE_ENV;
+      const prevSameSite = env.COOKIE_SAME_SITE;
+      env.NODE_ENV = 'production';
+      env.COOKIE_SAME_SITE = 'none';
 
-      const response = await app.inject({
-        method: 'POST',
-        url: '/auth/logout',
-        headers: {
-          'x-client': 'web-admin',
-          cookie: 'misak_rt=token-to-revoke',
-        },
-      });
+      try {
+        const response = await app.inject({
+          method: 'POST',
+          url: '/auth/logout',
+          headers: {
+            'x-client': 'web-admin',
+            cookie: 'misak_rt=token-to-revoke',
+          },
+        });
 
-      expect(response.statusCode).toBe(200);
-      const cookieHeader = response.headers['set-cookie'];
-      expect(cookieHeader).toBeDefined();
-      const cookies = Array.isArray(cookieHeader) ? cookieHeader : [cookieHeader];
-      expect(cookies[0]).toContain('misak_rt=;');
-      expect(cookies[1]).toContain('misak_at=;');
+        expect(response.statusCode).toBe(200);
+        const cookieHeader = response.headers['set-cookie'];
+        expect(cookieHeader).toBeDefined();
+        const cookies = Array.isArray(cookieHeader) ? cookieHeader : [cookieHeader];
+        expect(cookies).toHaveLength(3);
+
+        expect(cookies[0]).toContain('misak_rt=;');
+        expect(cookies[0]).toContain('Path=/auth');
+        expect(cookies[1]).toContain('misak_at=;');
+        expect(cookies[1]).toContain('Path=/api/admin/medios');
+        expect(cookies[2]).toContain('misak_at=;');
+        expect(cookies[2]).toContain('Path=/api/media');
+
+        for (const c of cookies) {
+          expect(c).toContain('HttpOnly');
+          expect(c).toContain('SameSite=None');
+          expect(c).toContain('Secure');
+        }
+      } finally {
+        env.NODE_ENV = prevNodeEnv;
+        env.COOKIE_SAME_SITE = prevSameSite;
+      }
     });
   });
 

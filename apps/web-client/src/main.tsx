@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router-dom';
 import { AudioPlayerProvider } from '@/contexts/AudioPlayerContext';
 import { GlobalSearchProvider } from '@/contexts/GlobalSearchContext';
-import { shouldRetryQuery } from '@/lib/queryRetry';
+import { getQueryRetryDelay, shouldRetryQuery } from '@/lib/queryRetry';
 import { router } from './router/index';
 import './index.css';
 
@@ -17,6 +17,7 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 60_000,
       retry: shouldRetryQuery,
+      retryDelay: getQueryRetryDelay,
       refetchOnWindowFocus: false,
     },
   },

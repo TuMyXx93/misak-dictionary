@@ -39,7 +39,7 @@ const cardVariants = {
 
 export const CamposIndex = () => {
   const prefersReducedMotion = useReducedMotion();
-  const { data: fields, isLoading, isError, refetch } = useSemanticFieldsSummary();
+  const { data: fields, isLoading, isError, error, refetch } = useSemanticFieldsSummary();
 
   return (
     <FieldLayout pageTitle="Campos semánticos">
@@ -81,7 +81,7 @@ export const CamposIndex = () => {
           <SearchBox />
 
           {isLoading && <DataLoading label="Cargando campos semánticos…" />}
-          {isError && <DataError onRetry={() => refetch()} />}
+          {isError && <DataError error={error} onRetry={() => refetch()} />}
 
           {fields && (
             <motion.div

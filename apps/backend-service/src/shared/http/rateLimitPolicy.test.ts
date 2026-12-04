@@ -127,5 +127,12 @@ describe('rateLimitPolicy', () => {
 
     expect(allowListFn(streamHeadReq, 'stream:ip:177.73.155.18')).toBe(true);
     expect(allowListFn(publicReq, 'public:ip:177.73.155.18')).toBe(false);
+
+    const edgeValidatedReq = createMockRequest({
+      url: '/api/dictionary/home-slots',
+      ip: '10.0.0.1',
+    }) as FastifyRequest & { effectiveClientIp?: string };
+    edgeValidatedReq.effectiveClientIp = '190.10.20.30';
+    expect(keyGen(edgeValidatedReq)).toBe('public:ip:190.10.20.30');
   });
 });
