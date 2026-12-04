@@ -22,6 +22,59 @@ import { prisma as defaultPrisma } from '../../shared/config/prisma.js';
 
 type Cliente = Prisma.TransactionClient;
 
+export const DEFAULT_LEXICON_IMPORT_TX_TIMEOUT_MS = 600_000;
+export const DEFAULT_LEXICON_IMPORT_TX_MAX_WAIT_MS = 20_000;
+
+export function resolveLexiconImportTxTimeoutMs(): number {
+  const raw = process.env['LEXICON_IMPORT_TX_TIMEOUT_MS'];
+  if (!raw) return DEFAULT_LEXICON_IMPORT_TX_TIMEOUT_MS;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_LEXICON_IMPORT_TX_TIMEOUT_MS;
+}
+
+interface FormaSnapshot {
+  lema: string;
+  acepcionHomonima: number | null;
+  categoriaGramatical: string | null;
+  variante: string | null;
+  esNeologismo: boolean;
+  rasgosGramaticales: string[];
+  etiquetaOriginal: string | null;
+}
+
+function formaCambio(existente: FormaSnapshot, candidato: FormaSnapshot): boolean {
+  if (
+    existente.lema !== candidato.lema ||
+    (existente.acepcionHomonima ?? null) !== (candidato.acepcionHomonima ?? null) ||
+    (existente.categoriaGramatical ?? null) !== (candidato.categoriaGramatical ?? null) ||
+    (existente.variante ?? null) !== (candidato.variante ?? null) ||
+    Boolean(existente.esNeologismo) !== Boolean(candidato.esNeologismo) ||
+    (existente.etiquetaOriginal ?? null) !== (candidato.etiquetaOriginal ?? null)
+  ) {
+    return true;
+  }
+  const actualRasgos = existente.rasgosGramaticales ?? [];
+  const nuevosRasgos = candidato.rasgosGramaticales ?? [];
+  if (actualRasgos.length !== nuevosRasgos.length) return true;
+  return actualRasgos.some((rasgo, idx) => rasgo !== nuevosRasgos[idx]);
+}
+
+interface UbicacionSnapshot {
+  posicion: number;
+  campoSemanticoId: bigint | null;
+  subcampoSemanticoId: bigint | null;
+  microcampoId: bigint | null;
+}
+
+function ubicacionCambio(existente: UbicacionSnapshot, candidato: UbicacionSnapshot): boolean {
+  return (
+    existente.posicion !== candidato.posicion ||
+    (existente.campoSemanticoId ?? null) !== (candidato.campoSemanticoId ?? null) ||
+    (existente.subcampoSemanticoId ?? null) !== (candidato.subcampoSemanticoId ?? null) ||
+    (existente.microcampoId ?? null) !== (candidato.microcampoId ?? null)
+  );
+}
+
 export interface SolicitudAplicacionLexico {
   batchId: string;
   aprobadoPor: string;
@@ -274,29 +327,87 @@ export class LexiconRepository {
           formasPersistidas += formasBatch.length;
         }
 
+        // Precarga bulk para eliminar N+1 de SELECTs en transacciones sobre WAN
+        const idsActualizar = accionesActualizar
+          .map((acc) => acc.sentidoExistenteId)
+          .filter((id): id is bigint => id !== undefined);
+
+        const estadoPorSentido = new Map<bigint, string>();
+        const formasPorSentido = new Map<
+          bigint,
+          Array<{
+            id: bigint;
+            sentidoId: bigint;
+            orden: number;
+            lema: string;
+            acepcionHomonima: number | null;
+            categoriaGramatical: string | null;
+            variante: string | null;
+            esNeologismo: boolean;
+            rasgosGramaticales: string[];
+            etiquetaOriginal: string | null;
+          }>
+        >();
+        const ubicacionesPorSentido = new Map<
+          bigint,
+          Array<{
+            id: bigint;
+            sentidoId: bigint;
+            posicion: number;
+            campoSemanticoId: bigint | null;
+            subcampoSemanticoId: bigint | null;
+            microcampoId: bigint | null;
+          }>
+        >();
+
+        if (idsActualizar.length > 0) {
+          const [estadosActuales, todasFormasActuales, todasUbicacionesActuales] =
+            await Promise.all([
+              forzarRatificados
+                ? Promise.resolve([] as Array<{ id: bigint; estado: string }>)
+                : tx.sentidoLexico.findMany({
+                    where: { id: { in: idsActualizar } },
+                    select: { id: true, estado: true },
+                  }),
+              tx.formaNamtrik.findMany({
+                where: { sentidoId: { in: idsActualizar } },
+                orderBy: [{ sentidoId: 'asc' }, { orden: 'asc' }],
+              }),
+              tx.sentidoUbicacion.findMany({
+                where: { sentidoId: { in: idsActualizar } },
+                orderBy: [{ sentidoId: 'asc' }, { id: 'asc' }],
+              }),
+            ]);
+
+          for (const row of estadosActuales) {
+            estadoPorSentido.set(row.id, row.estado);
+          }
+          for (const forma of todasFormasActuales) {
+            const lista = formasPorSentido.get(forma.sentidoId) ?? [];
+            lista.push(forma);
+            formasPorSentido.set(forma.sentidoId, lista);
+          }
+          for (const ub of todasUbicacionesActuales) {
+            const lista = ubicacionesPorSentido.get(ub.sentidoId) ?? [];
+            lista.push(ub);
+            ubicacionesPorSentido.set(ub.sentidoId, lista);
+          }
+        }
+
         for (const acc of accionesActualizar) {
           if (acc.sentidoExistenteId === undefined) continue;
           const sentidoId = acc.sentidoExistenteId;
           const s = acc.sentido;
 
           // Defensa en profundidad (Spec 019 R-007): nunca mutar un sentido ratificado sin --force-ratified
-          if (!forzarRatificados) {
-            const actualDb = await tx.sentidoLexico.findUnique({
-              where: { id: sentidoId },
-              select: { estado: true },
-            });
-            if (actualDb?.estado === 'ratificado') {
-              sentidosRatificadosOmitidos += 1;
-              continue;
-            }
+          if (!forzarRatificados && estadoPorSentido.get(sentidoId) === 'ratificado') {
+            sentidosRatificadosOmitidos += 1;
+            continue;
           }
 
           // Reconciliación in-place de FormaNamtrik por `orden` (Spec 019 R-006):
-          // preserva `forma.id` y reasigna medios de formas excedentes a orden = 1 antes de borrar.
-          const formasActuales = await tx.formaNamtrik.findMany({
-            where: { sentidoId },
-            orderBy: { orden: 'asc' },
-          });
+          // preserva `forma.id`, evita UPDATEs no-op y reasigna medios de formas excedentes a orden = 1.
+          const formasActuales = formasPorSentido.get(sentidoId) ?? [];
           const porOrden = new Map(formasActuales.map((f) => [f.orden, f]));
           const idPorOrdenFinal = new Map<number, bigint>();
 
@@ -313,10 +424,12 @@ export class LexiconRepository {
             };
 
             if (existente) {
-              await tx.formaNamtrik.update({
-                where: { id: existente.id },
-                data: datosForma,
-              });
+              if (formaCambio(existente, datosForma)) {
+                await tx.formaNamtrik.update({
+                  where: { id: existente.id },
+                  data: datosForma,
+                });
+              }
               idPorOrdenFinal.set(f.orden, existente.id);
             } else {
               const creada = await tx.formaNamtrik.create({
@@ -352,22 +465,21 @@ export class LexiconRepository {
             });
           }
 
-          // Reconciliación in-place de SentidoUbicacion
+          // Reconciliación in-place de SentidoUbicacion (omite UPDATE cuando no hubo cambios)
           const ubicacionData = {
             posicion: s.posicion,
             campoSemanticoId: acc.nivelNodo === 'campo' ? acc.nodoId : null,
             subcampoSemanticoId: acc.nivelNodo === 'subcampo' ? acc.nodoId : null,
             microcampoId: acc.nivelNodo === 'microcampo' ? acc.nodoId : null,
           };
-          const ubicacionesActuales = await tx.sentidoUbicacion.findMany({
-            where: { sentidoId },
-            orderBy: { id: 'asc' },
-          });
+          const ubicacionesActuales = ubicacionesPorSentido.get(sentidoId) ?? [];
           if (ubicacionesActuales[0]) {
-            await tx.sentidoUbicacion.update({
-              where: { id: ubicacionesActuales[0].id },
-              data: ubicacionData,
-            });
+            if (ubicacionCambio(ubicacionesActuales[0], ubicacionData)) {
+              await tx.sentidoUbicacion.update({
+                where: { id: ubicacionesActuales[0].id },
+                data: ubicacionData,
+              });
+            }
             if (ubicacionesActuales.length > 1) {
               await tx.sentidoUbicacion.deleteMany({
                 where: { id: { in: ubicacionesActuales.slice(1).map((u) => u.id) } },
@@ -435,7 +547,10 @@ export class LexiconRepository {
           palabrasDemoRetiradas,
         };
       },
-      { timeout: 60000 },
+      {
+        timeout: resolveLexiconImportTxTimeoutMs(),
+        maxWait: DEFAULT_LEXICON_IMPORT_TX_MAX_WAIT_MS,
+      },
     );
   }
 }

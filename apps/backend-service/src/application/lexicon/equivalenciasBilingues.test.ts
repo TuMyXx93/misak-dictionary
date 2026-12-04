@@ -9,6 +9,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import {
   coincideSentidoLema,
+  DEFAULT_EQUIVALENCIAS_TX_MAX_WAIT_MS,
+  DEFAULT_EQUIVALENCIAS_TX_TIMEOUT_MS,
   extractEquivalenciasFromSentido,
   extractGlosaCabeza,
   getDefaultYamlPath,
@@ -150,8 +152,16 @@ describe('equivalenciasBilingues', () => {
       );
 
       try {
-        const upsertMock = vi.fn((args: unknown) => args);
-        const txMock = vi.fn(async (ops: unknown[]) => ops);
+        const upsertMock = vi.fn().mockResolvedValue({});
+        const txClient = {
+          equivalenciaBilingue: {
+            upsert: upsertMock,
+          },
+        };
+        const txMock = vi.fn(
+          async (cb: (client: typeof txClient) => Promise<unknown>, _opts?: unknown) =>
+            cb(txClient),
+        );
         const prismaMock = {
           sentidoLexico: {
             findMany: vi.fn().mockResolvedValue([
@@ -170,13 +180,12 @@ describe('equivalenciasBilingues', () => {
             ]),
           },
           equivalenciaBilingue: {
-            upsert: upsertMock,
             count: vi.fn().mockResolvedValue(4),
           },
           $transaction: txMock,
         } as unknown as PrismaClient;
 
-        // batchSize=2 para verificar partición en múltiples lotes transaccionales
+        // batchSize=2 para verificar partición en múltiples lotes transaccionales con timeout WAN
         const res = await syncEquivalenciasBilingues(prismaMock, tmpYaml, 2);
 
         expect(res.curadasRechazadas).toHaveLength(1);
@@ -187,6 +196,10 @@ describe('equivalenciasBilingues', () => {
         });
         expect(res.lotesProcesados).toBe(2); // 4 equivalencias válidas en lotes de 2
         expect(txMock).toHaveBeenCalledTimes(2);
+        expect(txMock).toHaveBeenCalledWith(expect.any(Function), {
+          timeout: DEFAULT_EQUIVALENCIAS_TX_TIMEOUT_MS,
+          maxWait: DEFAULT_EQUIVALENCIAS_TX_MAX_WAIT_MS,
+        });
         expect(
           upsertMock.mock.calls.some(
             (call) =>

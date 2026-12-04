@@ -227,6 +227,8 @@ export interface ResultadoSyncEquivalencias {
 }
 
 export const DEFAULT_EQUIVALENCIAS_BATCH_SIZE = 100;
+export const DEFAULT_EQUIVALENCIAS_TX_TIMEOUT_MS = 120_000;
+export const DEFAULT_EQUIVALENCIAS_TX_MAX_WAIT_MS = 15_000;
 
 /**
  * Valida que `sentidoLema` declarado en el YAML curado coincida con al menos una forma
@@ -333,36 +335,42 @@ export async function syncEquivalenciasBilingues(
 
   for (let i = 0; i < items.length; i += tamLote) {
     const lote = items.slice(i, i + tamLote);
-    const operaciones = lote.map((eq) => {
-      const sentidoId = eq.sentidoId as bigint;
-      const terminoNamtrik = eq.terminoNamtrik ?? null;
-      return prisma.equivalenciaBilingue.upsert({
-        where: {
-          sentidoId_terminoEs_tipoRelacion: {
-            sentidoId,
-            terminoEs: eq.terminoEs,
-            tipoRelacion: eq.tipoRelacion,
-          },
-        },
-        create: {
-          sentidoId,
-          terminoEs: eq.terminoEs,
-          terminoNamtrik,
-          tipoRelacion: eq.tipoRelacion,
-          peso: eq.peso,
-          origen: eq.origen,
-          ratificado: eq.ratificado,
-        },
-        update: {
-          terminoNamtrik,
-          peso: eq.peso,
-          origen: eq.origen,
-          ratificado: eq.ratificado,
-        },
-      });
-    });
-
-    await prisma.$transaction(operaciones);
+    await prisma.$transaction(
+      async (tx) => {
+        for (const eq of lote) {
+          const sentidoId = eq.sentidoId as bigint;
+          const terminoNamtrik = eq.terminoNamtrik ?? null;
+          await tx.equivalenciaBilingue.upsert({
+            where: {
+              sentidoId_terminoEs_tipoRelacion: {
+                sentidoId,
+                terminoEs: eq.terminoEs,
+                tipoRelacion: eq.tipoRelacion,
+              },
+            },
+            create: {
+              sentidoId,
+              terminoEs: eq.terminoEs,
+              terminoNamtrik,
+              tipoRelacion: eq.tipoRelacion,
+              peso: eq.peso,
+              origen: eq.origen,
+              ratificado: eq.ratificado,
+            },
+            update: {
+              terminoNamtrik,
+              peso: eq.peso,
+              origen: eq.origen,
+              ratificado: eq.ratificado,
+            },
+          });
+        }
+      },
+      {
+        timeout: DEFAULT_EQUIVALENCIAS_TX_TIMEOUT_MS,
+        maxWait: DEFAULT_EQUIVALENCIAS_TX_MAX_WAIT_MS,
+      },
+    );
     lotesProcesados += 1;
   }
 
