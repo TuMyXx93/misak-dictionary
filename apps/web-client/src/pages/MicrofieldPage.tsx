@@ -18,7 +18,7 @@ import { findInField, useSemanticField } from '@/hooks/useDictionary';
 export const MicrofieldPage = () => {
   const { fieldSlug, subfieldSlug, microfieldSlug } = useParams();
   const prefersReducedMotion = useReducedMotion();
-  const { data: field, isLoading, isError, refetch } = useSemanticField(fieldSlug);
+  const { data: field, isLoading, isError, error, refetch } = useSemanticField(fieldSlug);
   const { subfield, microfield } = findInField(field, subfieldSlug, microfieldSlug);
   const subniveles = microfield?.subniveles ?? [];
 
@@ -36,7 +36,7 @@ export const MicrofieldPage = () => {
     return (
       <FieldLayout pageTitle="Error">
         <div className="min-h-[60dvh] bg-background text-white">
-          <DataError onRetry={() => refetch()} />
+          <DataError error={error} onRetry={() => refetch()} />
         </div>
       </FieldLayout>
     );

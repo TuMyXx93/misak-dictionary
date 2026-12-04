@@ -1,9 +1,9 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
-**Última Actualización**: 2026-12-02  
-**Versión**: `v0.5.0-alpha.0`  
-**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 017` consolidadas; `Spec 017` implementada en `feat/017-gestion-visual-hero-taxonomia-dam`)  
-**Estado Operativo**: Plataforma funcional de extremo a extremo (Exploración Pública + Buscador Global Híbrido Multinivel con Deep Linking Anti-CLS + Catálogo Dinámico de Abreviaturas + Panel Editorial RBAC Endurecido con Máquina de Estados Editorial y Fuente Única de Rutas `ADMIN_ROUTE_POLICIES`)
+**Última Actualización**: 2026-12-04  
+**Versión**: `v0.5.0`  
+**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 018` consolidadas; `Spec 018` verificada en staging y lista para integración desde `feat/018-despliegue-staging-cloudflare-r2`)  
+**Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y staging cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Free Docker + Neon PostgreSQL 18 + Cloudflare R2`) con búsqueda híbrida multinivel, panel editorial RBAC endurecido y entrega multimedia `302` presignada.
 
 ---
 
@@ -11,7 +11,7 @@
 
 **Wamtɵrmarɵpik — Diccionario Misak** es la plataforma digital bilingüe (`Namtrik – Castellano`) del pueblo Misak. El sistema integra una aplicación web progresiva (**PWA**) de alto rendimiento visual y cultural con un servicio **API Clean Architecture** sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18**.
 
-### Hitos Consolidados (`Spec 001` – `Spec 017`)
+### Hitos Consolidados (`Spec 001` – `Spec 018`)
 
 1. **Gobernanza SDD y Ecosistema Multi-Agente (`Spec 001`, `ADR-0001`, `ADR-0002`)**: Constitución del proyecto, contratos EARS + Gherkin, sincronización determinista `.opencode/` → `.agents/` y gates de calidad (`/version-gate`, `/docs-gate`, `/merge-gate`).
 2. **Seguridad, Autenticación y RBAC (`Spec 002`, `Spec 008`, `ADR-0004`)**: Hashing primario **Argon2id** (`@node-rs/argon2`) con migración transparente de hashes heredados, `accessToken` JWT en memoria (`15m`), `refreshToken` opaco en cookie `HttpOnly` (`7d`) con rotación *single-flight*, bloqueo ante intentos fallidos, flujo forzoso de cambio de clave temporal y 6 roles con permisos granulares.
@@ -40,6 +40,10 @@
     - **Pipeline WebP Cloud-Ready y Gobernanza OCC**: Incorporación de `sharp` (`ImageProcessingService`: stripping EXIF/GPS, `.rotate()`, 4 perfiles WebP `thumb_320`, `card_640`, `medium_1024`, `hero_1600`), refactor de `IStorageService` sobre claves POSIX (`StorageFactory`, almacenamiento local en `storage/media/`), tablas `medios_variantes`, `hero_slides` (con índice único parcial `uq_hero_slides_medio_active` en migración `0017` impidiendo duplicados activos por `medio_id`), `taxonomia_medios` (migración `0016`) y control de concurrencia optimista (`409 VERSION_CONFLICT` + `ConflictoVersionDialog`).
     - **Hero Multi-Imagen `/admin/portada`, Taxonomía Visual y Curación Cruzada**: Retiro de dependencias externas (`lh3.googleusercontent.com` y `api.iconify.design`); consola `/admin/portada` con gestión de slides DAM, filtro *"Desde Taxonomía"*, badges de origen (`Campo`/`Subcampo`/`Microcampo` vs. `Directa`), `HOME_HERO_CONFIG` y `HomeSlots`; `HeroSection` adaptativo con autoplay determinista en móvil y escritorio (eliminando trampas `focusin`/`mouseenter` sobre el Hero completo y acotando pausa por puntero fino o teclado a `controlsRef`), controles minimalistas siempre visibles sin cápsula ni `backdrop-blur` (indicadores visibles en móvil y escritorio, targets `>= 44px`/`48px`, `priority` LCP acotado a slide `0`), y pausa automática por visibilidad/movimiento reducido/viewport; endpoint `?view=summary` liviano y `TaxonomyCoverImage` con exclusión estricta del emblema SVG cuando existe portada; galería/lightbox multi-ítem (`CulturalMediaLightbox`); gestión `TaxonomyMediaSection` en `TaxonomiaAdminPage` con curación bidireccional *"Mostrar en Hero"* / *"Quitar del Hero"* (`media:write`); modernización de modales DAM (`Drag & Drop`, `altText`, `consentimientoComunitario`, `CampoNamtrik`, `usos`) y cola de **Slides del Hero** en `RevisionPage`.
     - **Seguridad HTTP, Accesibilidad y UX/RBAC Editorial (`R-019`, `R-021`..`R-023`)**: Endurecimiento CSP y cabeceras de seguridad en `apps/web-client/nginx.conf` (caché para `/brand/*`), refactor de `SymbolFlipCard.tsx` eliminando el anidamiento interactivo (`<article>` limpio + botón frontal nativo con retorno de foco), y saneamiento de permisos y microcopy administrativo (`AdminAccessNotice`, vistas de solo lectura limpias en `/admin/portada` y `/admin/ajustes`, mensajes `403` y UI libres de claves internas `resource:action`).
+15. **Despliegue Staging a \$0 USD con Cloudflare R2, Proxy Pages Functions y Endurecimiento Operativo (`Spec 018`, `ADR-0013`)**:
+    - **Almacenamiento S3/R2 y Entrega `302` (`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`)**: Implementación de `S3StorageAdapter` (`requestChecksumCalculation/responseChecksumValidation: 'WHEN_REQUIRED'`, `S3_FORCE_PATH_STYLE=true`, lotes `deleteObjects <= 1000`), entrega `302 Found` en modo `MEDIA_DELIVERY_MODE=redirect` (`Cache-Control: private, max-age=240` público con `TTL=300s` y `private, no-store` admin con `TTL=60s`), preservación de `HEAD`, `304` y `404` homogéneo en borradores, reintento resiliente en `PapeleraUseCase.ts` y exclusión de `/api/media/*/stream` y `/api/admin/medios/*/stream` en Workbox con `cleanupOutdatedCaches: true`.
+    - **Proxy BFF Edge y Protección Anti-Spoofing (`edgeProxyGuard`)**: `apps/web-client/functions/` (`proxyToBackend`) sanea `host`/`hop-by-hop`/`x-misak-*`, preserva `Origin`/`Range`/`Cookie`, reenvía múltiples `Set-Cookie` vía `getSetCookie()` + `append()` y fuerza `body: null` en `204`/`205`/`304`/`HEAD`; en backend, `edgeProxyGuard` (registrado en `onRequest` antes de `@fastify/rate-limit`) valida `X-Misak-Edge-Secret` en tiempo constante en `/api/*`, `/auth/*` y `/health/ready` (`403 EDGE_PROXY_REQUIRED`, eximiendo `GET /health`), valida `X-Misak-Client-IP` vía `node:net` `isIP()` (`clientIp.ts`) y enlaza IP efectiva a `rateLimitPolicy.ts`, `authRateLimitKey`, `/auth/refresh` y `AuditLog`.
+    - **Endurecimiento 512 MB RAM, Resiliencia Cold-Start y No-Indexación Reversible**: Contención `sharp` (`concurrency=1`, `cache=false`), `NODE_OPTIONS=--max-old-space-size=256`, `ARGON2_MEMORY_KIB=19456`, `PG_CONNECT_TIMEOUT_MS=15000`, `PG_POOL_MAX=8`, backoff acotado `502`/`503`/`504` (`queryRetry.ts` + `DataError` en `QueryBoundary.tsx`), migración `0018_users_profile_and_lockout`, generador `generate-edge-files.mjs` (`dist/_headers` + `dist/robots.txt` condicionados por `VITE_ROBOTS_POLICY=noindex|allow`), manifiesto `render.yaml`, workflows CI (`.github/workflows/backup-db.yml` con `postgres:18-alpine` + AES-256 → R2 y `deploy-pages-staging.yml`), runbook operativo y *smoke test* E2E verificado sobre `https://misak-dictionary.pages.dev` + `https://misak-dictionary-api-staging.onrender.com`.
 
 ---
 
@@ -49,10 +53,10 @@
 
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
-| `apps/web-client` | `100` archivos | `710` tests | `100% PASS` |
-| `apps/backend-service` (unitarios / API) | `75` archivos | `570` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`175` archivos** | **`1.280` tests** | **`100% PASS`** |
-| `apps/backend-service` (integración PG) | `2` PASS / `3` FAIL | PostgreSQL 18 (`TaxonomyRepository` `5/5`, `searchRankingMisak` `13/13` PASS; resto requiere migrar esquema local) | `PARCIAL` |
+| `apps/web-client` | `104` archivos | `734` tests | `100% PASS` |
+| `apps/backend-service` (unitarios / API) | `79` archivos | `620` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`183` archivos** | **`1.354` tests** | **`100% PASS`** |
+| `apps/backend-service` (integración PG) | `5` PASS / `0` FAIL | PostgreSQL 18 (`pgvector/pgvector:pg18`, migraciones `0001`–`0018`) | `100% PASS` |
 
 ### Corpus y Base de Datos
 

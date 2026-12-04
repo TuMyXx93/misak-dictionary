@@ -21,9 +21,9 @@ const globalForPrisma = globalThis as unknown as {
  */
 const adapter = new PrismaPg({
   connectionString: env.DATABASE_URL,
-  max: 15,
+  max: env.PG_POOL_MAX,
   idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 5_000,
+  connectionTimeoutMillis: env.PG_CONNECT_TIMEOUT_MS,
 });
 
 /**

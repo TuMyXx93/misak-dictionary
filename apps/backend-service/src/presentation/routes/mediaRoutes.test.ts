@@ -7,6 +7,8 @@ import { mediaRoutes } from './mediaRoutes.js';
 const mocks = vi.hoisted(() => ({
   getMediaStreamExecute: vi.fn(),
   findByUuid: vi.fn(),
+  getPresignedReadUrl: vi.fn(),
+  storageService: {} as Record<string, unknown>,
 }));
 
 const mockGetMediaStreamExecute = mocks.getMediaStreamExecute;
@@ -25,7 +27,7 @@ vi.mock('../../infrastructure/repositories/MedioCulturalRepository.js', () => ({
 }));
 
 vi.mock('../../shared/storage/storage.factory.js', () => ({
-  createStorageService: () => ({}),
+  createStorageService: () => mocks.storageService,
 }));
 
 describe('Public Media Routes (GET /api/media)', () => {
@@ -333,6 +335,208 @@ describe('Public Media Routes (GET /api/media)', () => {
       });
 
       expect(response.statusCode).toBe(404);
+    });
+  });
+
+  describe('Entrega presignada R2 en modo redirect (T-011 / R-006 / R-007)', () => {
+    it('emite 302 con Cache-Control private, max-age=240 (acotado por TTL), ETag y Vary para variante', async () => {
+      const { env } = await import('../../shared/config/env.js');
+      const prevMode = env.MEDIA_DELIVERY_MODE;
+      const prevTtl = env.MEDIA_PRESIGN_PUBLIC_TTL_SECONDS;
+      mocks.storageService.getPresignedReadUrl = mocks.getPresignedReadUrl;
+      mocks.getPresignedReadUrl.mockResolvedValue(
+        'https://acct.r2.cloudflarestorage.com/misak/media/imagen/2026/12/uuid-img/card_640.webp?X-Amz-Signature=ok',
+      );
+      mockGetMediaStreamExecute.mockResolvedValue({
+        notModified: false,
+        objectKey: 'media/imagen/2026/12/uuid-img/card_640.webp',
+        contentType: 'image/webp',
+        sizeBytes: 18400,
+        etag: '"var640"',
+        isImmutableCache: true,
+        medio: { estado: 'ratificado', uuid: 'uuid-img', mimetype: 'image/jpeg' },
+      });
+
+      try {
+        env.MEDIA_DELIVERY_MODE = 'redirect';
+        env.MEDIA_PRESIGN_PUBLIC_TTL_SECONDS = 300;
+
+        const res = await app.inject({
+          method: 'GET',
+          url: '/uuid-img/stream?v=card_640&h=abcd1234',
+        });
+
+        expect(res.statusCode).toBe(302);
+        expect(res.headers.location).toContain('r2.cloudflarestorage.com');
+        expect(res.headers['cache-control']).toBe('private, max-age=240');
+        expect(res.headers.etag).toBe('"var640"');
+        expect(res.headers.vary).toBe('Accept');
+        expect(mockGetMediaStreamExecute).toHaveBeenCalledWith(
+          expect.objectContaining({ variant: 'card_640', skipStreamOpen: true }),
+        );
+        expect(mocks.getPresignedReadUrl).toHaveBeenCalledWith(
+          'media/imagen/2026/12/uuid-img/card_640.webp',
+          {
+            expiresInSeconds: 300,
+            responseContentType: 'image/webp',
+            responseCacheControl: 'public, max-age=31536000, immutable',
+            responseContentDisposition: undefined,
+          },
+        );
+
+        // Acotamiento de max-age cuando TTL = 120 -> Math.max(0, Math.min(240, 120 - 60)) = 60
+        env.MEDIA_PRESIGN_PUBLIC_TTL_SECONDS = 120;
+        const resShort = await app.inject({
+          method: 'GET',
+          url: '/uuid-img/stream?v=card_640',
+        });
+        expect(resShort.statusCode).toBe(302);
+        expect(resShort.headers['cache-control']).toBe('private, max-age=60');
+      } finally {
+        env.MEDIA_DELIVERY_MODE = prevMode;
+        env.MEDIA_PRESIGN_PUBLIC_TTL_SECONDS = prevTtl;
+        delete mocks.storageService.getPresignedReadUrl;
+      }
+    });
+
+    it('HEAD no emite 302 ni firma URL, 304 no firma, y borrador retorna 404 sin firmar', async () => {
+      const { env } = await import('../../shared/config/env.js');
+      const prevMode = env.MEDIA_DELIVERY_MODE;
+      mocks.storageService.getPresignedReadUrl = mocks.getPresignedReadUrl;
+
+      try {
+        env.MEDIA_DELIVERY_MODE = 'redirect';
+
+        mockGetMediaStreamExecute.mockResolvedValueOnce({
+          notModified: false,
+          objectKey: 'media/imagen/2026/12/uuid-img/card_640.webp',
+          contentType: 'image/webp',
+          sizeBytes: 18400,
+          etag: '"var640"',
+          cacheControl: 'public, max-age=31536000, immutable',
+          streamResult: {
+            stream: Readable.from([]),
+            totalBytes: 18400,
+            start: 0,
+            end: 18399,
+            contentLength: 18400,
+            isPartial: false,
+          },
+          medio: { estado: 'ratificado', uuid: 'uuid-img', mimetype: 'image/jpeg' },
+        });
+        const headRes = await app.inject({
+          method: 'HEAD',
+          url: '/uuid-img/stream?v=card_640',
+        });
+        expect(headRes.statusCode).toBe(200);
+        expect(headRes.headers['content-length']).toBe('18400');
+        expect(mocks.getPresignedReadUrl).not.toHaveBeenCalled();
+
+        mockGetMediaStreamExecute.mockResolvedValueOnce({
+          notModified: true,
+          objectKey: 'media/imagen/2026/12/uuid-img/card_640.webp',
+          contentType: 'image/webp',
+          sizeBytes: 18400,
+          etag: '"var640"',
+          cacheControl: 'public, max-age=31536000, immutable',
+          medio: { estado: 'ratificado', uuid: 'uuid-img', mimetype: 'image/jpeg' },
+        });
+        const res304 = await app.inject({
+          method: 'GET',
+          url: '/uuid-img/stream?v=card_640',
+          headers: { 'if-none-match': '"var640"' },
+        });
+        expect(res304.statusCode).toBe(304);
+        expect(mocks.getPresignedReadUrl).not.toHaveBeenCalled();
+
+        mockGetMediaStreamExecute.mockRejectedValueOnce(new AppError('Medio no encontrado', 404));
+        const res404 = await app.inject({
+          method: 'GET',
+          url: '/uuid-borrador/stream',
+        });
+        expect(res404.statusCode).toBe(404);
+        expect(mocks.getPresignedReadUrl).not.toHaveBeenCalled();
+      } finally {
+        env.MEDIA_DELIVERY_MODE = prevMode;
+        delete mocks.storageService.getPresignedReadUrl;
+      }
+    });
+
+    it('soporta ?download=1 en redirect y fallback proxy según MEDIA_DOWNLOAD_DELIVERY', async () => {
+      const { env } = await import('../../shared/config/env.js');
+      const prevMode = env.MEDIA_DELIVERY_MODE;
+      const prevDl = env.MEDIA_DOWNLOAD_DELIVERY;
+      mocks.storageService.getPresignedReadUrl = mocks.getPresignedReadUrl;
+      mocks.getPresignedReadUrl.mockResolvedValue(
+        'https://acct.r2.cloudflarestorage.com/misak/media/audio/u1/original.mp3?X-Amz-Signature=dl',
+      );
+
+      try {
+        env.MEDIA_DELIVERY_MODE = 'redirect';
+        env.MEDIA_DOWNLOAD_DELIVERY = 'redirect';
+        mockGetMediaStreamExecute.mockResolvedValueOnce({
+          notModified: false,
+          objectKey: 'media/audio/u1/original.mp3',
+          contentType: 'audio/mpeg',
+          sizeBytes: 5000,
+          etag: '"aud1"',
+          cacheControl: 'public, max-age=3600, s-maxage=86400',
+          medio: {
+            estado: 'ratificado',
+            uuid: 'u1',
+            mimetype: 'audio/mpeg',
+            originalName: 'u1.mp3',
+          },
+        });
+
+        const dlRedirect = await app.inject({
+          method: 'GET',
+          url: '/u1/stream?download=1',
+        });
+        expect(dlRedirect.statusCode).toBe(302);
+        expect(dlRedirect.headers['cache-control']).toBe('private, no-store');
+        expect(mocks.getPresignedReadUrl).toHaveBeenCalledWith(
+          'media/audio/u1/original.mp3',
+          expect.objectContaining({
+            responseContentDisposition: 'attachment; filename="u1.mp3"',
+          }),
+        );
+
+        env.MEDIA_DOWNLOAD_DELIVERY = 'proxy';
+        mockGetMediaStreamExecute.mockResolvedValueOnce({
+          notModified: false,
+          objectKey: 'media/audio/u1/original.mp3',
+          contentType: 'audio/mpeg',
+          sizeBytes: 9,
+          etag: '"aud1"',
+          cacheControl: 'public, max-age=3600, s-maxage=86400',
+          streamResult: {
+            stream: Readable.from([Buffer.from('audio-bin')]),
+            totalBytes: 9,
+            start: 0,
+            end: 8,
+            contentLength: 9,
+            isPartial: false,
+          },
+          medio: {
+            estado: 'ratificado',
+            uuid: 'u1',
+            mimetype: 'audio/mpeg',
+            originalName: 'u1.mp3',
+          },
+        });
+
+        const dlProxy = await app.inject({
+          method: 'GET',
+          url: '/u1/stream?download=1',
+        });
+        expect(dlProxy.statusCode).toBe(200);
+        expect(dlProxy.headers['content-disposition']).toBe('attachment; filename="u1.mp3"');
+      } finally {
+        env.MEDIA_DELIVERY_MODE = prevMode;
+        env.MEDIA_DOWNLOAD_DELIVERY = prevDl;
+        delete mocks.storageService.getPresignedReadUrl;
+      }
     });
   });
 });

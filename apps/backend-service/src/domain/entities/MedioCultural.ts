@@ -245,8 +245,19 @@ export const MIMETYPES_VIDEO_PERMITIDOS = ['video/mp4', 'video/webm', 'video/ogg
 export const MAX_SIZE_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_SIZE_IMAGEN_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_SIZE_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
+export const DEFAULT_MAX_VIDEO_UPLOAD_MB = 100;
 export const MAX_SIZE_DOCUMENTO_BYTES = 25 * 1024 * 1024; // 25 MB
 export const MAX_SIZE_MODELO_3D_BYTES = 50 * 1024 * 1024; // 50 MB
+
+export function resolveMaxVideoUploadBytes(
+  maxVideoUploadMb: number = DEFAULT_MAX_VIDEO_UPLOAD_MB,
+): number {
+  const normalizedMb = Number.isFinite(maxVideoUploadMb)
+    ? Math.trunc(maxVideoUploadMb)
+    : DEFAULT_MAX_VIDEO_UPLOAD_MB;
+  const clampedMb = Math.min(Math.max(normalizedMb, 1), DEFAULT_MAX_VIDEO_UPLOAD_MB);
+  return clampedMb * 1024 * 1024;
+}
 
 export function isTipoMedioValido(tipo: string): tipo is TipoMedio {
   return TIPOS_MEDIO_VALIDOS.includes(tipo as TipoMedio);

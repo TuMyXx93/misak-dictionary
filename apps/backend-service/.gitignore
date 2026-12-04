@@ -13,7 +13,7 @@ build/
 *.tsbuildinfo
 
 # Local media storage
-storage/
+/storage/
 
 # Testing
 coverage/

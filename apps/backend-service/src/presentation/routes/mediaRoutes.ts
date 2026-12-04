@@ -2,9 +2,16 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { GetMediaStreamUseCase } from '../../application/use-cases/media/GetMediaStreamUseCase.js';
 import { PrismaMedioCulturalRepository } from '../../infrastructure/repositories/MedioCulturalRepository.js';
+import { env } from '../../shared/config/env.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { createStorageService } from '../../shared/storage/storage.factory.js';
-import { sendMediaStreamError, sendMediaStreamResponse } from '../helpers/sendMediaStream.js';
+import {
+  buildContentDispositionAttachment,
+  computePublicRedirectMaxAge,
+  sendMediaRedirectResponse,
+  sendMediaStreamError,
+  sendMediaStreamResponse,
+} from '../helpers/sendMediaStream.js';
 
 const PublicStreamQuerySchema = z.object({
   download: z.enum(['0', '1', 'true', 'false']).optional(),
@@ -50,6 +57,11 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
       const isDownload = parsedQuery.data.download === '1' || parsedQuery.data.download === 'true';
 
       const isHead = request.method === 'HEAD';
+      const canUsePresignedRedirect =
+        env.MEDIA_DELIVERY_MODE === 'redirect' &&
+        typeof storageService.getPresignedReadUrl === 'function' &&
+        !isHead &&
+        (!isDownload || env.MEDIA_DOWNLOAD_DELIVERY === 'redirect');
 
       try {
         const result = await getMediaStreamUseCase.execute({
@@ -61,7 +73,43 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
           ...(ifRangeHeader ? { ifRangeHeader } : {}),
           ...(ifNoneMatchHeader ? { ifNoneMatchHeader } : {}),
           ...(isHead ? { headOnly: true } : {}),
+          ...(canUsePresignedRedirect ? { skipStreamOpen: true } : {}),
         });
+
+        if (result.notModified) {
+          return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
+            contentType: result.contentType,
+            etag: result.etag,
+            notModified: true,
+            lastModified: result.lastModified,
+            isImmutableCache: Boolean(result.isImmutableCache) && !isDownload,
+          });
+        }
+
+        if (canUsePresignedRedirect && storageService.getPresignedReadUrl) {
+          const ttlSeconds = env.MEDIA_PRESIGN_PUBLIC_TTL_SECONDS;
+          const redirectMaxAge = computePublicRedirectMaxAge(ttlSeconds);
+          const presignedCacheControl = isDownload
+            ? 'private, no-store'
+            : result.isImmutableCache
+              ? 'public, max-age=31536000, immutable'
+              : 'public, max-age=3600, s-maxage=86400';
+
+          const signedUrl = await storageService.getPresignedReadUrl(result.objectKey, {
+            expiresInSeconds: ttlSeconds,
+            responseContentType: result.contentType,
+            responseCacheControl: presignedCacheControl,
+            ...(isDownload
+              ? { responseContentDisposition: buildContentDispositionAttachment(result.medio) }
+              : {}),
+          });
+
+          return sendMediaRedirectResponse(reply, signedUrl, {
+            cacheControl: isDownload ? 'private, no-store' : `private, max-age=${redirectMaxAge}`,
+            etag: result.etag,
+            lastModified: result.lastModified,
+          });
+        }
 
         return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
           contentType: result.contentType,

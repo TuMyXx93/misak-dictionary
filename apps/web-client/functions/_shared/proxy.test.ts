@@ -1,0 +1,237 @@
+import { describe, expect, it, vi } from 'vitest';
+import { onRequest as apiOnRequest } from '../api/[[path]].ts';
+import { onRequest as authOnRequest } from '../auth/[[path]].ts';
+import { normalizeBackendOrigin, proxyToBackend } from './proxy.ts';
+
+describe('Cloudflare Pages Functions proxy (Spec 018 T-016 / R-009)', () => {
+  it('normalizeBackendOrigin elimina barras finales y rechaza protocolos inválidos', () => {
+    expect(normalizeBackendOrigin('https://misak-api.onrender.com///')).toBe(
+      'https://misak-api.onrender.com',
+    );
+    expect(normalizeBackendOrigin('http://localhost:3000/base/')).toBe(
+      'http://localhost:3000/base',
+    );
+    expect(normalizeBackendOrigin('ftp://invalid.example')).toBeNull();
+    expect(normalizeBackendOrigin('   ')).toBeNull();
+  });
+
+  it('retorna 503 JSON sin consultar origen si faltan BACKEND_ORIGIN o EDGE_PROXY_SECRET', async () => {
+    const fetchSpy = vi.fn();
+    const res = await proxyToBackend(
+      {
+        request: new Request('https://misak.pages.dev/api/dictionary/home-hero'),
+        env: { BACKEND_ORIGIN: '', EDGE_PROXY_SECRET: '' },
+      },
+      fetchSpy,
+    );
+
+    expect(res.status).toBe(503);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toMatchObject({
+      statusCode: 503,
+      code: 'PROXY_MISCONFIGURED',
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('limpia host, hop-by-hop y x-misak-* entrantes; preserva Origin/Range/Cookie y omite body en GET/HEAD', async () => {
+    const fetchSpy = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const sentHeaders = new Headers(init?.headers);
+      expect(sentHeaders.has('host')).toBe(false);
+      expect(sentHeaders.has('connection')).toBe(false);
+      expect(sentHeaders.has('keep-alive')).toBe(false);
+      expect(sentHeaders.has('x-custom-hop')).toBe(false);
+      expect(sentHeaders.get('origin')).toBe('https://misak.pages.dev');
+      expect(sentHeaders.get('range')).toBe('bytes=0-99');
+      expect(sentHeaders.get('cookie')).toBe('misak_at=abc');
+      expect(sentHeaders.get('x-misak-edge-secret')).toBe('real-edge-secret-32-chars-minimum!!');
+      expect(sentHeaders.get('x-misak-client-ip')).toBe('190.10.20.30');
+      expect(sentHeaders.get('x-misak-extra')).toBeNull();
+      expect(init?.redirect).toBe('manual');
+      expect(init && 'body' in init).toBe(false);
+
+      return new Response(null, {
+        status: 302,
+        headers: {
+          location: 'https://bucket.r2.cloudflarestorage.com/object?X-Amz-Signature=1',
+          'cache-control': 'private, max-age=240',
+        },
+      });
+    });
+
+    const req = new Request('https://misak.pages.dev/api/media/u1/stream?v=card_640', {
+      method: 'GET',
+      headers: {
+        host: 'misak.pages.dev',
+        connection: 'keep-alive, x-custom-hop',
+        'keep-alive': 'timeout=5',
+        'x-custom-hop': 'should-strip',
+        origin: 'https://misak.pages.dev',
+        range: 'bytes=0-99',
+        cookie: 'misak_at=abc',
+        'cf-connecting-ip': '190.10.20.30',
+        'x-misak-edge-secret': 'spoofed-secret',
+        'x-misak-client-ip': '1.2.3.4',
+        'x-misak-extra': 'should-strip',
+      },
+    });
+
+    const res = await proxyToBackend(
+      {
+        request: req,
+        env: {
+          BACKEND_ORIGIN: 'https://misak-api.onrender.com/',
+          EDGE_PROXY_SECRET: 'real-edge-secret-32-chars-minimum!!',
+        },
+      },
+      fetchSpy,
+    );
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://misak-api.onrender.com/api/media/u1/stream?v=card_640',
+      expect.any(Object),
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toContain('r2.cloudflarestorage.com');
+    expect(res.headers.get('cache-control')).toBe('private, max-age=240');
+  });
+
+  it('propaga múltiples cabeceras Set-Cookie usando getSetCookie() y append() en POST /auth/login', async () => {
+    const upstreamHeaders = new Headers({
+      'content-type': 'application/json',
+    });
+    upstreamHeaders.append('set-cookie', 'misak_rt=refresh-val; Path=/auth; HttpOnly; Secure');
+    upstreamHeaders.append('set-cookie', 'misak_at=access-val; Path=/api; HttpOnly; Secure');
+
+    const fetchSpy = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      expect(init?.method).toBe('POST');
+      expect(init?.body).toBeDefined();
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: upstreamHeaders,
+      });
+    });
+
+    const req = new Request('https://misak.pages.dev/auth/login', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'https://misak.pages.dev',
+      },
+      body: JSON.stringify({ identifier: 'admin', password: 'secret' }),
+    });
+
+    const res = await proxyToBackend(
+      {
+        request: req,
+        env: {
+          BACKEND_ORIGIN: 'https://misak-api.onrender.com',
+          EDGE_PROXY_SECRET: 'real-edge-secret-32-chars-minimum!!',
+        },
+      },
+      fetchSpy,
+    );
+
+    expect(res.status).toBe(200);
+    const setCookies = (res.headers as Headers & { getSetCookie: () => string[] }).getSetCookie();
+    expect(setCookies).toHaveLength(2);
+    expect(setCookies[0]).toContain('misak_rt=refresh-val');
+    expect(setCookies[1]).toContain('misak_at=access-val');
+  });
+
+  it('retorna 502 JSON cuando falla la conexión hacia BACKEND_ORIGIN', async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new TypeError('connect ECONNREFUSED'));
+    const res = await proxyToBackend(
+      {
+        request: new Request('https://misak.pages.dev/api/dictionary/words'),
+        env: {
+          BACKEND_ORIGIN: 'https://misak-api.onrender.com',
+          EDGE_PROXY_SECRET: 'real-edge-secret-32-chars-minimum!!',
+        },
+      },
+      fetchSpy,
+    );
+
+    expect(res.status).toBe(502);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toMatchObject({
+      statusCode: 502,
+      code: 'UPSTREAM_UNAVAILABLE',
+    });
+  });
+
+  it('handlers catch-all functions/api y functions/auth delegan en proxyToBackend', async () => {
+    const apiRes = await apiOnRequest({
+      request: new Request('https://misak.pages.dev/api/ping'),
+      env: {},
+    });
+    const authRes = await authOnRequest({
+      request: new Request('https://misak.pages.dev/auth/me'),
+      env: {},
+    });
+
+    expect(apiRes.status).toBe(503);
+    expect(authRes.status).toBe(503);
+  });
+
+  it('fuerza body=null en respuestas 204/304 y peticiones HEAD sin lanzar TypeError', async () => {
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: 204,
+        statusText: 'No Content',
+        headers: new Headers(),
+        body: new ReadableStream(),
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        status: 304,
+        statusText: 'Not Modified',
+        headers: new Headers({ etag: '"v1"' }),
+        body: new ReadableStream(),
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers({ 'content-length': '128' }),
+        body: new ReadableStream(),
+      } as unknown as Response);
+
+    const env = {
+      BACKEND_ORIGIN: 'https://misak-api.onrender.com',
+      EDGE_PROXY_SECRET: 'real-edge-secret-32-chars-minimum!!',
+    };
+
+    const res204 = await proxyToBackend(
+      {
+        request: new Request('https://misak.pages.dev/api/admin/papelera/medio/1', {
+          method: 'DELETE',
+        }),
+        env,
+      },
+      fetchSpy,
+    );
+    expect(res204.status).toBe(204);
+    expect(res204.body).toBeNull();
+
+    const res304 = await proxyToBackend(
+      {
+        request: new Request('https://misak.pages.dev/api/media/u1/stream', { method: 'GET' }),
+        env,
+      },
+      fetchSpy,
+    );
+    expect(res304.status).toBe(304);
+    expect(res304.body).toBeNull();
+    expect(res304.headers.get('etag')).toBe('"v1"');
+
+    const resHead = await proxyToBackend(
+      {
+        request: new Request('https://misak.pages.dev/api/media/u1/stream', { method: 'HEAD' }),
+        env,
+      },
+      fetchSpy,
+    );
+    expect(resHead.status).toBe(200);
+    expect(resHead.body).toBeNull();
+  });
+});

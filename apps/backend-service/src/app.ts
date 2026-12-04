@@ -11,9 +11,16 @@ import rateLimit from '@fastify/rate-limit';
 import sensible from '@fastify/sensible';
 import type { FastifyError, FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
+import {
+  MAX_SIZE_IMAGEN_BYTES,
+  resolveMaxVideoUploadBytes,
+} from './domain/entities/MedioCultural.js';
 import { TokenService } from './infrastructure/auth/TokenService.js';
+import { createEdgeProxyGuard } from './presentation/middleware/edgeProxyGuard.js';
 import { APP_VERSION, corsOrigins, env, isDevelopment, logConfig } from './shared/config/env.js';
+import { prisma } from './shared/config/prisma.js';
 import { AppError } from './shared/errors/AppError.js';
+import { getEffectiveClientIp } from './shared/http/clientIp.js';
 import { createRateLimitPluginOptions } from './shared/http/rateLimitPolicy.js';
 
 /**
@@ -22,7 +29,7 @@ import { createRateLimitPluginOptions } from './shared/http/rateLimitPolicy.js';
 export const buildApp = async (): Promise<FastifyInstance> => {
   const app = Fastify({
     logger: logConfig,
-    trustProxy: true,
+    trustProxy: env.TRUST_PROXY_HOPS,
     requestIdLogLabel: 'reqId',
     disableRequestLogging: !isDevelopment,
   });
@@ -45,8 +52,8 @@ export const buildApp = async (): Promise<FastifyInstance> => {
         defaultSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         scriptSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'https:'],
-        mediaSrc: ["'self'", 'blob:', 'data:', 'https:'],
+        imgSrc: ["'self'", 'data:', 'https:', 'https://*.r2.cloudflarestorage.com'],
+        mediaSrc: ["'self'", 'blob:', 'data:', 'https:', 'https://*.r2.cloudflarestorage.com'],
       },
     },
   });
@@ -106,12 +113,22 @@ export const buildApp = async (): Promise<FastifyInstance> => {
    */
   await app.register(multipart, {
     limits: {
-      fileSize: 100 * 1024 * 1024, // 100 MB máx por archivo (soporte video, Spec 007)
+      fileSize: Math.max(
+        MAX_SIZE_IMAGEN_BYTES,
+        resolveMaxVideoUploadBytes(env.MAX_VIDEO_UPLOAD_MB),
+      ),
       files: 1,
       fields: 25,
     },
     attachFieldsToBody: false,
   });
+
+  /**
+   * Edge Proxy Guard (Spec 018 T-015 / R-010)
+   * Registrado en `onRequest` ANTES de `@fastify/rate-limit` para validar `X-Misak-Edge-Secret`,
+   * resolver `effectiveClientIp` y bloquear peticiones directas sin consumir cuotas ni tocar BD.
+   */
+  app.addHook('onRequest', createEdgeProxyGuard());
 
   /**
    * Plugin: Rate Limiting
@@ -136,7 +153,7 @@ export const buildApp = async (): Promise<FastifyInstance> => {
   );
 
   /**
-   * Health Check Endpoint
+   * Health Check Endpoint (Liveness puro — sin acceso a BD)
    */
   app.get('/health', async () => {
     return {
@@ -146,6 +163,44 @@ export const buildApp = async (): Promise<FastifyInstance> => {
       environment: env.NODE_ENV,
     };
   });
+
+  /**
+   * Readiness Check Endpoint (SELECT 1 con rate limit estricto de ruta 10 req/min)
+   * Protegido por `edgeProxyGuard` cuando `EDGE_PROXY_ENFORCE=true`.
+   */
+  app.get(
+    '/health/ready',
+    {
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '1 minute',
+          keyGenerator: (request) => `ready:ip:${getEffectiveClientIp(request)}`,
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await prisma.$queryRaw`SELECT 1`;
+        return reply.code(200).send({
+          status: 'ready',
+          database: 'up',
+          timestamp: new Date().toISOString(),
+        });
+      } catch (error) {
+        request.log.warn({ err: error }, 'Readiness check failed: PostgreSQL unreachable');
+        return reply.code(503).send({
+          statusCode: 503,
+          error: 'Service Unavailable',
+          code: 'SERVICE_UNAVAILABLE',
+          status: 'not_ready',
+          database: 'down',
+          message:
+            'La base de datos no está disponible en este momento. Intente nuevamente en unos segundos.',
+        });
+      }
+    },
+  );
 
   /**
    * Root Endpoint

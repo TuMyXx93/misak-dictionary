@@ -1,0 +1,108 @@
+name: Backup PostgreSQL Staging to R2
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-db
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: pg_dump 18 + AES-256 -> R2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Validate required secrets
+        env:
+          NEON_DIRECT_DATABASE_URL: ${{ secrets.NEON_DIRECT_DATABASE_URL }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_BACKUP_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          for var in \
+            NEON_DIRECT_DATABASE_URL \
+            BACKUP_ENCRYPTION_PASSPHRASE \
+            R2_ENDPOINT \
+            R2_BUCKET \
+            R2_BACKUP_ACCESS_KEY_ID \
+            R2_BACKUP_SECRET_ACCESS_KEY; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Falta el secreto obligatorio: $var"
+              exit 1
+            fi
+          done
+
+      - name: Generate PostgreSQL 18 custom dump
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DIRECT_DATABASE_URL }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/misak-backup"
+          chmod 777 "$RUNNER_TEMP/misak-backup"
+          TIMESTAMP="$(date -u +%Y-%m-%dT%H-%M-%SZ)"
+          BACKUP_FILE="misak-staging-${TIMESTAMP}.dump"
+          echo "BACKUP_FILE=$BACKUP_FILE" >> "$GITHUB_ENV"
+
+          docker run --rm \
+            -e DATABASE_URL \
+            -e BACKUP_FILE \
+            -v "$RUNNER_TEMP/misak-backup:/backup" \
+            postgres:18-alpine \
+            sh -c 'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges --file="/backup/$BACKUP_FILE"'
+
+          if [ ! -s "$RUNNER_TEMP/misak-backup/$BACKUP_FILE" ]; then
+            echo "::error::El archivo de respaldo está vacío o no se generó."
+            exit 1
+          fi
+
+      - name: Encrypt dump with AES-256 and remove plaintext
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          cd "$RUNNER_TEMP/misak-backup"
+          ENC_FILE="${BACKUP_FILE}.enc"
+          SHA_FILE="${ENC_FILE}.sha256"
+
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -in "$BACKUP_FILE" \
+            -out "$ENC_FILE" \
+            -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+
+          rm -f "$BACKUP_FILE"
+
+          if [ ! -s "$ENC_FILE" ]; then
+            echo "::error::El archivo cifrado está vacío."
+            exit 1
+          fi
+
+          sha256sum "$ENC_FILE" > "$SHA_FILE"
+          echo "ENC_FILE=$ENC_FILE" >> "$GITHUB_ENV"
+          echo "SHA_FILE=$SHA_FILE" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup to Cloudflare R2 (backups/db/)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          cd "$RUNNER_TEMP/misak-backup"
+          aws s3 cp "$ENC_FILE" "s3://${R2_BUCKET}/backups/db/${ENC_FILE}" --endpoint-url "$R2_ENDPOINT"
+          aws s3 cp "$SHA_FILE" "s3://${R2_BUCKET}/backups/db/${SHA_FILE}" --endpoint-url "$R2_ENDPOINT"
+          echo "✅ Respaldo subido a s3://${R2_BUCKET}/backups/db/${ENC_FILE}"
+
+      - name: Cleanup temporary backup artifacts
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/misak-backup"

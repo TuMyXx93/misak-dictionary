@@ -4,6 +4,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('../config/prisma.js', () => ({
   prisma: {
     $queryRaw: vi.fn().mockResolvedValue([{ ok: 1 }]),
+    user: {
+      findFirst: vi.fn().mockResolvedValue({ isActive: true, mustChangePassword: false }),
+      findUnique: vi.fn().mockResolvedValue({ isActive: true, mustChangePassword: false }),
+    },
+    rolePermission: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     systemSetting: {
       findUnique: vi.fn().mockResolvedValue(null),
     },
@@ -34,10 +41,22 @@ describe('Rate limiting integration in buildApp()', () => {
     await app.close();
   });
 
-  it('aplica límites independientes para /api/dictionary/* (300/m), /api/admin/* (600/m) y /api/health (100/15m)', async () => {
-    const resHealth = await app.inject({ method: 'GET', url: '/api/health' });
+  it('aplica límites independientes para /api/dictionary/* (300/m), /api/admin/* (600/m) y /health (100/15m)', async () => {
+    const tokenService = new TokenService();
+    const tokenAdmin = tokenService.generateAccessToken({
+      userId: 303n,
+      username: 'admin.bucket',
+      email: 'bucket@misak.edu',
+      roles: ['admin'],
+    });
+
+    const resHealth = await app.inject({ method: 'GET', url: '/health' });
     const resPublic = await app.inject({ method: 'GET', url: '/api/dictionary/home-slots' });
-    const resAdmin = await app.inject({ method: 'GET', url: '/api/admin/sentidos' });
+    const resAdmin = await app.inject({
+      method: 'GET',
+      url: '/api/admin/dictionary/sentidos',
+      headers: { authorization: `Bearer ${tokenAdmin}` },
+    });
 
     expect(resHealth.headers['x-ratelimit-limit']).toBe('100');
     expect(resPublic.headers['x-ratelimit-limit']).toBe('300');
@@ -61,12 +80,12 @@ describe('Rate limiting integration in buildApp()', () => {
 
     const r1 = await app.inject({
       method: 'GET',
-      url: '/api/admin/sentidos',
+      url: '/api/admin/dictionary/sentidos',
       headers: { authorization: `Bearer ${tokenUser1}` },
     });
     const r2 = await app.inject({
       method: 'GET',
-      url: '/api/admin/sentidos',
+      url: '/api/admin/dictionary/sentidos',
       headers: { authorization: `Bearer ${tokenUser2}` },
     });
 

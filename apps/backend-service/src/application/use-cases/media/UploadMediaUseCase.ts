@@ -12,10 +12,11 @@ import {
   MAX_SIZE_DOCUMENTO_BYTES,
   MAX_SIZE_IMAGEN_BYTES,
   MAX_SIZE_MODELO_3D_BYTES,
-  MAX_SIZE_VIDEO_BYTES,
+  resolveMaxVideoUploadBytes,
 } from '../../../domain/entities/MedioCultural.js';
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { env } from '../../../shared/config/env.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import {
   type IImageProcessingService,
@@ -74,6 +75,7 @@ export class UploadMediaUseCase {
     private readonly storageService: IStorageService,
     private readonly imageProcessingService: IImageProcessingService = new ImageProcessingService(),
     private readonly auditService?: AuditService,
+    private readonly maxVideoUploadMb: number = env.MAX_VIDEO_UPLOAD_MB,
   ) {}
 
   async execute(input: UploadMediaInput): Promise<MedioCultural> {
@@ -98,9 +100,11 @@ export class UploadMediaUseCase {
         400,
       );
     }
-    if (input.tipo === 'video' && input.fileBuffer.length > MAX_SIZE_VIDEO_BYTES) {
+    const maxVideoBytes = resolveMaxVideoUploadBytes(this.maxVideoUploadMb);
+    if (input.tipo === 'video' && input.fileBuffer.length > maxVideoBytes) {
+      const maxVideoMb = Math.round(maxVideoBytes / (1024 * 1024));
       throw new AppError(
-        `El archivo de video excede el tamaño máximo permitido de 100 MB (${(input.fileBuffer.length / (1024 * 1024)).toFixed(2)} MB)`,
+        `El archivo de video excede el tamaño máximo permitido de ${maxVideoMb} MB (${(input.fileBuffer.length / (1024 * 1024)).toFixed(2)} MB)`,
         400,
       );
     }

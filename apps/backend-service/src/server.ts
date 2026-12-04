@@ -18,11 +18,21 @@ const start = async (): Promise<void> => {
     // Construir aplicación Fastify para disponer de logger estructurado desde el arranque
     app = await buildApp();
 
-    // Intentar conectar a la base de datos (opcional para testing)
+    // Conectar a la base de datos (fail-fast en producción si FAIL_ON_DB_STARTUP_ERROR=true)
     try {
       await connectDatabase();
-    } catch {
-      app.log.warn('Database connection failed. Running in NO-DB mode for testing.');
+    } catch (dbError) {
+      if (env.NODE_ENV === 'production' && env.FAIL_ON_DB_STARTUP_ERROR) {
+        app.log.fatal(
+          { err: dbError },
+          'Database connection failed during startup (FAIL_ON_DB_STARTUP_ERROR=true). Aborting.',
+        );
+        throw dbError;
+      }
+      app.log.warn(
+        { err: dbError },
+        'Database connection failed. Running in NO-DB mode for testing.',
+      );
     }
 
     // Spec 002 R-008: bootstrap del usuario root (idempotente, no-op sin env)

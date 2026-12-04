@@ -18,6 +18,7 @@ import { SessionRepository } from '../../infrastructure/repositories/SessionRepo
 import { UserRepository } from '../../infrastructure/repositories/UserRepository.js';
 import { AuditService } from '../../shared/audit/AuditService.js';
 import { env, isDevelopment } from '../../shared/config/env.js';
+import { getEffectiveClientIp } from '../../shared/http/clientIp.js';
 import { AuthController } from '../controllers/AuthController.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 
@@ -26,14 +27,18 @@ import { authMiddleware } from '../middleware/authMiddleware.js';
  * Se ejecuta en el hook `preValidation` para garantizar que `request.body` ya esté
  * parseado por Fastify y no colisionen distintos usuarios bajo una misma IP.
  */
-export function authRateLimitKey(request: { ip?: string; body?: unknown }): string {
+export function authRateLimitKey(request: {
+  effectiveClientIp?: string | undefined;
+  ip?: string | undefined;
+  body?: unknown;
+}): string {
   const body =
     typeof request.body === 'object' && request.body !== null
       ? (request.body as { username?: unknown; email?: unknown })
       : {};
   const rawIdentifier = body.username ?? body.email ?? '';
   const identifier = String(rawIdentifier).trim().toLowerCase();
-  return `${request.ip ?? 'unknown'}:${identifier}`;
+  return `${getEffectiveClientIp(request)}:${identifier}`;
 }
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
@@ -111,6 +116,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
             rateLimit: {
               max: 60,
               timeWindow: '1 minute',
+              keyGenerator: (request) => getEffectiveClientIp(request),
             },
           },
         },

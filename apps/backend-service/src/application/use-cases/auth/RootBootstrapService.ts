@@ -34,11 +34,13 @@ export class RootBootstrapService {
     // ¿Ya existe un super_admin activo?
     const superAdmins = await this.userRepository.countSuperAdmins();
     if (superAdmins > 0) {
+      if (env.NODE_ENV !== 'development') {
+        return false;
+      }
       // En entorno de desarrollo, si el usuario bootstrap quedó bloqueado o en estado
       // mustChangePassword sin clave conocida, sincronizar con ROOT_BOOTSTRAP_PASSWORD
       // para garantizar recuperación de acceso del super_admin.
       if (
-        env.NODE_ENV === 'development' &&
         'findByEmail' in this.userRepository &&
         typeof this.userRepository.findByEmail === 'function' &&
         'resetPasswordWithTemporary' in this.userRepository &&
