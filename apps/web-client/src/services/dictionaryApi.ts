@@ -163,6 +163,7 @@ export interface ApiSemanticFieldSummary {
   estado?: string;
   _count: {
     subcampos: number;
+    sentidosUbicacion?: number;
   };
   portada: PublicVisualMedia | null;
 }

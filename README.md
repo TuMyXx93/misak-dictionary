@@ -16,7 +16,7 @@ Plataforma digital bilingüe (**Namtrik – Castellano**) del **Diccionario Misa
 
 ## Documentación Canónica
 
-- **[Documento Maestro de Arquitectura y Dominio](docs/project.md)** — Visión integral, modelo lingüístico, decisiones arquitectónicas (`ADR-0001`..`ADR-0013`) y seguridad.
+- **[Documento Maestro de Arquitectura y Dominio](docs/project.md)** — Visión integral, modelo lingüístico, decisiones arquitectónicas (`ADR-0001`..`ADR-0014`) y seguridad.
 - **[Estado Actual del Proyecto](docs/CURRENT-STATE.md)** — Capacidades consolidadas, métricas verificadas y hoja de ruta vigente.
 - **[Web Client (`apps/web-client`)](apps/web-client/README.md)** — PWA en React 19, Vite 8 (`Rolldown` + `Oxc`), TailwindCSS 4 (`Lightning CSS`), sistema cromático oficial Misak y tipografía compuesta.
 - **[Backend Service (`apps/backend-service`)](apps/backend-service/README.md)** — API HTTP en Fastify 5, Prisma 7, PostgreSQL 18, Clean Architecture y RBAC de 6 roles.
@@ -60,8 +60,8 @@ misak-dictionary/
 │   ├── web-client/             # Frontend PWA (React 19 + Vite 8 + TailwindCSS 4 + Framer Motion)
 │   └── backend-service/        # Backend API (Fastify 5 + Prisma 7 + PostgreSQL 18, Clean Architecture)
 ├── data/
-│   ├── taxonomy/v1/            # Taxonomía declarativa oficial (4 campos, 18 subcampos, 43 microcampos + 7 Home Slots)
-│   └── lexicon/v1/             # Corpus curado (1.351 sentidos, 1.451 formas Namtrik, 1.633 equivalencias y 41 abreviaturas)
+│   ├── taxonomy/v1/            # Taxonomía declarativa oficial (6 campos, 27 subcampos, 43 microcampos + 6 Home Slots)
+│   └── lexicon/v1/             # Corpus curado (1.671 sentidos, 1.789 formas Namtrik, 1.960+ equivalencias y 46 abreviaturas)
 ├── docker/
 │   ├── compose.yml             # Stack Docker base + desarrollo con hot-reload
 │   ├── compose.prod.yml        # Override de producción endurecido (hardening + proxy Nginx)
@@ -82,8 +82,8 @@ misak-dictionary/
 | **Frontend (`web-client`)** | React 19.2 · Vite 8.3 (`Rolldown` + `Oxc`) · TailwindCSS 4.2 (`@tailwindcss/vite` + `Lightning CSS`) · Framer Motion 12 · React Router 7 · TanStack Query 5 · Zustand 5 · PWA Workbox 7 |
 | **Backend (`@misak/backend-service`)** | Fastify 5.8 · Prisma 7.4 (`@prisma/adapter-pg`) · PostgreSQL 18.1 · Argon2id (`@node-rs/argon2`) · JWT + Cookie `HttpOnly` · Zod 4 |
 | **Identidad Visual Misak** | Paleta oficial de 4 colores (`#e52d6d` magenta, `#0055aa` azul, `#ffffff` blanco, `#000000` negro) + modo Claro/Oscuro WCAG 2.2 AA en administración y armonización tipográfica del grafema `ɵ` (`U+0275`) |
-| **Corpus Persistido (`v1`)** | `65` nodos taxonómicos recursivos (`4` campos, `18` subcampos, `43` microcampos), `7` Home Slots (`4` activos), `1.351` sentidos léxicos activos, `1.451` formas en Namtrik, `1.633` equivalencias bilingües y `41` abreviaturas gramaticales |
-| **Calidad Automatizada** | `1.354` pruebas unitarias/API (`734` frontend en `104` suites + `620` backend en `79` suites) + `5` suites de integración PostgreSQL 18 (`100% PASS`) |
+| **Corpus Persistido (`v1`)** | `76` nodos taxonómicos recursivos (`6` campos, `27` subcampos, `43` microcampos), `6` Home Slots activos 1:1 (extensible a `N`), `1.671` sentidos léxicos activos, `1.789` formas en Namtrik, `1.960` equivalencias en Neon (`2.055` en dev local) y `46` abreviaturas gramaticales |
+| **Calidad Automatizada** | `1.387` pruebas unitarias/API (`737` frontend en `104` suites + `650` backend en `86` suites) + `5` suites de integración PostgreSQL 18 (`32` tests, `100% PASS`) |
 
 ---
 

@@ -76,7 +76,33 @@ export const botonesHomeSchema = z.object({
         campo: codigoCampo.nullable(),
       }),
     )
-    .length(7, 'el home tiene exactamente 7 botones'),
+    .min(1, 'el home requiere al menos 1 botón')
+    .superRefine((botones, ctx) => {
+      const clavesVistas = new Set<string>();
+      const camposVistos = new Set<string>();
+      botones.forEach((boton, idx) => {
+        if (clavesVistas.has(boton.clave)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [idx, 'clave'],
+            message: `clave de botón duplicada: "${boton.clave}"`,
+          });
+        } else {
+          clavesVistas.add(boton.clave);
+        }
+        if (boton.campo !== null) {
+          if (camposVistos.has(boton.campo)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: [idx, 'campo'],
+              message: `campo duplicado en home_slots: "${boton.campo}"`,
+            });
+          } else {
+            camposVistos.add(boton.campo);
+          }
+        }
+      });
+    }),
 });
 
 export type TaxonomiaArchivo = z.infer<typeof taxonomiaSchema>;

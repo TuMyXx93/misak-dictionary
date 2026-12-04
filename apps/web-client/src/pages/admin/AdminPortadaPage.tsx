@@ -57,18 +57,18 @@ export function AdminPortadaPage() {
 
   const headerDescription = (() => {
     if (canManageSettings && canEditSlides) {
-      return 'Gestiona las fotografías principales de la portada, su ritmo de presentación y los 7 campos destacados del mapa cultural.';
+      return 'Gestiona las fotografías principales de la portada, su ritmo de presentación y los campos destacados del mapa cultural.';
     }
     if (canManageSettings) {
-      return 'Administra el ritmo de presentación y los 7 campos destacados de la portada pública, y consulta las fotografías vigentes.';
+      return 'Administra el ritmo de presentación y los campos destacados de la portada pública, y consulta las fotografías vigentes.';
     }
     if (canEditSlides) {
-      return 'Gestiona las fotografías principales de la portada pública y consulta los 7 campos destacados vigentes.';
+      return 'Gestiona las fotografías principales de la portada pública y consulta los campos destacados vigentes.';
     }
     if (canRatifySlides) {
-      return 'Revisa y ratifica las fotografías principales pendientes de publicación y consulta los 7 campos destacados de la portada.';
+      return 'Revisa y ratifica las fotografías principales pendientes de publicación y consulta los campos destacados de la portada.';
     }
-    return 'Consulta las fotografías principales y los 7 campos destacados de la portada pública.';
+    return 'Consulta las fotografías principales y los campos destacados de la portada pública.';
   })();
 
   const focusTabAt = (index: number) => {

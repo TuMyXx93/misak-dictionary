@@ -123,3 +123,18 @@ abreviaturas:
   - codigo: "Zool."
     etiquetaCompleta: "Zoología"
     orden: 41
+  - codigo: "loc. adv."
+    etiquetaCompleta: "Locución adverbial"
+    orden: 42
+  - codigo: "entom."
+    etiquetaCompleta: "Entomología"
+    orden: 43
+  - codigo: "polit."
+    etiquetaCompleta: "Política"
+    orden: 44
+  - codigo: "gén."
+    etiquetaCompleta: "Género"
+    orden: 45
+  - codigo: "s.c."
+    etiquetaCompleta: "Sustantivo compuesto"
+    orden: 46

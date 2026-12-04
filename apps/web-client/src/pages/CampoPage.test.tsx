@@ -114,6 +114,81 @@ describe('CampoPage', () => {
     });
   });
 
+  it('renderiza C5 Tusrmera con 0 subcampos y términos directos usando el icono flora (Spec 019)', async () => {
+    vi.mocked(fetchSemanticFieldBySlug).mockResolvedValueOnce({
+      id: '5',
+      codigo: 'C5',
+      namtrikTermino: 'Tusrmera',
+      espanolTermino: 'Las plantas',
+      namtrikDescripcion: null,
+      espanolDescripcion: 'Flora silvestre y plantas del páramo.',
+      slug: 'tusrmera',
+      sentidos: [
+        {
+          id: '501',
+          codigo: 'C5.E001',
+          posicion: 1,
+          tipo: 'estandar',
+          namtrikTermino: 'Muin tusr',
+          espanolTermino: 'Frailejón',
+          espanolGlosa: 'Frailejón',
+          nombreCientifico: 'Espeletia',
+          formas: [
+            {
+              orden: 1,
+              lema: 'Muin tusr',
+              categoriaGramatical: 's.',
+              esNeologismo: false,
+              rasgosGramaticales: [],
+            },
+          ],
+        },
+        {
+          id: '502',
+          codigo: 'C5.E002',
+          posicion: 2,
+          tipo: 'estandar',
+          namtrikTermino: 'Pinpur',
+          espanolTermino: 'Helecho arbóreo',
+          espanolGlosa: 'Helecho arbóreo',
+          formas: [
+            {
+              orden: 1,
+              lema: 'Pinpur',
+              categoriaGramatical: 's.',
+              esNeologismo: false,
+              rasgosGramaticales: [],
+            },
+          ],
+        },
+      ],
+      subcampos: [],
+    });
+
+    const { container } = renderCampoPage('/campos/tusrmera');
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Tusrmera' })).toBeInTheDocument();
+      expect(screen.getByText('Campo disponible')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /Subcampos/i })).toBeNull();
+      expect(
+        screen.getByRole('heading', { name: /Términos del campo \(2\)/i }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Muin tusr')).toBeInTheDocument();
+      expect(screen.getByText('Pinpur')).toBeInTheDocument();
+      expect(container.querySelector('[data-icon-key="flora"]')).toBeInTheDocument();
+    });
+  });
+
+  it('renderiza C6 Namui nu pirɵ con icono territory y sus subcampos (Spec 019)', async () => {
+    const { container } = renderCampoPage('/campos/namui-nu-piro');
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Namui nu pirɵ' })).toBeInTheDocument();
+      expect(screen.getByText('Campo disponible')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Subcampos/i })).toBeInTheDocument();
+      expect(container.querySelector('[data-icon-key="territory"]')).toBeInTheDocument();
+    });
+  });
+
   it('muestra no encontrado para slug inexistente', async () => {
     vi.mocked(fetchSemanticFieldBySlug).mockResolvedValueOnce(null as never);
     renderCampoPage('/campos/no-existe');

@@ -92,7 +92,8 @@ export const CamposIndex = () => {
             >
               {fields.map((field, index) => {
                 const config = getSemanticFieldConfig(field.slug);
-                const isAvailable = field._count.subcampos > 0;
+                const directTermsCount = field._count.sentidosUbicacion ?? 0;
+                const isAvailable = field._count.subcampos > 0 || directTermsCount > 0;
                 const { title, subtitle } = resolveBilingualTitle(
                   field.namtrikTermino,
                   field.espanolTermino,
@@ -174,8 +175,11 @@ export const CamposIndex = () => {
                             </span>
                           )}
                           <span className="text-xs text-gray-400">
-                            {field._count.subcampos} subcampo
-                            {field._count.subcampos !== 1 ? 's' : ''}
+                            {field._count.subcampos > 0
+                              ? `${field._count.subcampos} subcampo${field._count.subcampos !== 1 ? 's' : ''}`
+                              : directTermsCount > 0
+                                ? `${directTermsCount} término${directTermsCount !== 1 ? 's' : ''}`
+                                : '0 subcampos'}
                           </span>
                         </div>
                       </div>
