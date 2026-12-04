@@ -13,7 +13,7 @@ export type SemanticFieldLayoutMode =
   | 'grid-mobile';
 
 export interface SemanticFieldButtonProps {
-  /** Variante: 'field-node' (1..7 campos) o 'global-catalog' (8.º botón hacia /campos) */
+  /** Variante: 'field-node' (1..N campos activos) o 'global-catalog' (acceso hacia /campos) */
   variant?: SemanticFieldButtonVariant;
   /** Configuración del campo semántico o del catálogo */
   field: SemanticFieldSummary;
@@ -161,7 +161,7 @@ export const SemanticFieldButton = ({
   };
 
   // --------------------------------------------------------------------------
-  // VARIANTE: 'global-catalog' (8.º botón hacia /campos con texto "Campos Semánticos")
+  // VARIANTE: 'global-catalog' (acceso global hacia /campos con texto "Campos Semánticos")
   // Sin punto magenta, sin flecha de dirección, con icono SVG "cosmos-grid",
   // paleta institucional de alto contraste y comportamiento contraíble homologado.
   // --------------------------------------------------------------------------
@@ -243,7 +243,7 @@ export const SemanticFieldButton = ({
   }
 
   // --------------------------------------------------------------------------
-  // VARIANTE: 'field-node' (Nodos 1..7 de campos semánticos)
+  // VARIANTE: 'field-node' (Nodos dinámicos de campos semánticos)
   // --------------------------------------------------------------------------
   const staggerDelay = 0.15 + index * 0.08;
   const hasCssDrift = isSpatial && !prefersReducedMotion && (field.drift?.duration ?? 0) > 0;

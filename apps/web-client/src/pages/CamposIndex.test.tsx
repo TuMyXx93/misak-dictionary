@@ -31,7 +31,10 @@ vi.mock('@/services/dictionaryApi', async () => {
           imagen: f.imagen ?? null,
           posicion: index + 1,
           estado: 'ratificado',
-          _count: { subcampos: f.subcampos.length },
+          _count: {
+            subcampos: f.subcampos.length,
+            sentidosUbicacion: f.sentidos?.length ?? 0,
+          },
           portada: null,
         }),
       );
@@ -80,20 +83,64 @@ describe('CamposIndex', () => {
     });
   });
 
-  it('renderiza los campos desde la API', async () => {
+  it('renderiza los campos desde la API incluyendo C5 Tusrmera y C6 Namui nu pirɵ', async () => {
     renderCamposIndex();
     await waitFor(() => {
       expect(screen.getByText('Ya')).toBeInTheDocument();
       expect(screen.getByText('La Casa')).toBeInTheDocument();
-      expect(screen.getByText('Kaumpu Ushamera')).toBeInTheDocument();
+      expect(screen.getByText('Kau ushamera')).toBeInTheDocument();
+      expect(screen.getByText('Tusrmera')).toBeInTheDocument();
+      expect(screen.getByText('Namui nu pirɵ')).toBeInTheDocument();
     });
   });
 
-  it('marca como Próximamente los campos sin jerarquía', async () => {
+  it('marca como Próximamente los campos sin subcampos ni términos directos', async () => {
     renderCamposIndex();
     await waitFor(() => {
       expect(screen.getAllByText('Próximamente').length).toBe(2);
     });
+  });
+
+  it('habilita C5 Tusrmera con 0 subcampos y 143 términos directos (plural y singular)', async () => {
+    vi.mocked(fetchSemanticFieldsSummary).mockResolvedValueOnce([
+      {
+        id: '5',
+        codigo: 'C5',
+        slug: 'tusrmera',
+        namtrikTermino: 'Tusrmera',
+        espanolTermino: 'Las plantas',
+        namtrikDescripcion: null,
+        espanolDescripcion: 'Árboles, frailejones y helechos del territorio Misak.',
+        posicion: 5,
+        _count: { subcampos: 0, sentidosUbicacion: 143 },
+        portada: null,
+      },
+      {
+        id: '99',
+        codigo: 'C99',
+        slug: 'campo-unitario',
+        namtrikTermino: 'Campo unitario',
+        espanolTermino: 'Prueba singular',
+        namtrikDescripcion: null,
+        espanolDescripcion: 'Campo con un único término directo.',
+        posicion: 6,
+        _count: { subcampos: 0, sentidosUbicacion: 1 },
+        portada: null,
+      },
+    ]);
+
+    const { container } = renderCamposIndex();
+    await waitFor(() => {
+      expect(screen.getByText('Tusrmera')).toBeInTheDocument();
+      expect(screen.getByText('143 términos')).toBeInTheDocument();
+      expect(screen.getByText('1 término')).toBeInTheDocument();
+    });
+
+    const tusrmeraLink = container.querySelector('a[href="/campos/tusrmera"]');
+    expect(tusrmeraLink).toBeInTheDocument();
+    expect(tusrmeraLink).toHaveAttribute('aria-disabled', 'false');
+    expect(container.querySelector('[data-icon-key="flora"]')).toBeInTheDocument();
+    expect(screen.queryByText('Próximamente')).toBeNull();
   });
 
   it('muestra estado de error con reintento cuando la API falla', async () => {

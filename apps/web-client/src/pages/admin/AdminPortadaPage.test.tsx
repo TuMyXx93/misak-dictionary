@@ -209,7 +209,8 @@ describe('AdminPortadaPage', () => {
 
     fireEvent.keyDown(configTab, { key: 'End' });
     expect(slotsTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('Los 7 campos destacados de la portada')).toBeInTheDocument();
+    expect(screen.getByText('Campos destacados de la portada (1)')).toBeInTheDocument();
+    expect(screen.queryByText(/los 7 campos/i)).toBeNull();
 
     fireEvent.keyDown(slotsTab, { key: 'Home' });
     expect(slidesTab).toHaveAttribute('aria-selected', 'true');
