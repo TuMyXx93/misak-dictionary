@@ -426,7 +426,7 @@ describe('CampoSemanticoRepository', () => {
 
   // ========== findHomeSlots ==========
   describe('findHomeSlots', () => {
-    it('debería mapear slots y excluir campos borrados', async () => {
+    it('debería filtrar y devolver únicamente slots con campo activo vinculado (Spec 019 R-011)', async () => {
       // Arrange
       const mockSlots = [
         {
@@ -459,6 +459,13 @@ describe('CampoSemanticoRepository', () => {
             deletedAt: new Date(),
           },
         },
+        {
+          id: BigInt(3),
+          clave: 'slot_vacio',
+          etiqueta: 'Sin campo',
+          posicion: 3,
+          campo: null,
+        },
       ];
       // biome-ignore lint/suspicious/noExplicitAny: mock Prisma
       vi.mocked(prisma.homeSlot.findMany).mockResolvedValue(mockSlots as any);
@@ -467,9 +474,8 @@ describe('CampoSemanticoRepository', () => {
       const result = await repository.findHomeSlots();
 
       // Assert
-      expect(result).toHaveLength(2);
+      expect(result).toHaveLength(1);
       expect(result[0]?.campo?.codigo).toBe('C1');
-      expect(result[1]?.campo).toBeNull();
     });
   });
 
@@ -813,11 +819,11 @@ describe('CampoSemanticoRepository', () => {
       });
 
       const slots = await repository.findHomeSlots();
+      expect(slots).toHaveLength(1);
       expect(slots[0]?.campo?.codigo).toBe('C1');
-      expect(slots[1]?.campo).toBeNull();
     });
 
-    it('findSummary() consulta vista ligera sin sentidos y proyecta portada desde taxonomia_medios (Spec 017 T-024)', async () => {
+    it('findSummary() consulta vista ligera con _count.sentidosUbicacion y proyecta portada desde taxonomia_medios (Spec 017 T-024 / Spec 019 R-011)', async () => {
       vi.mocked(prisma.systemSetting.findUnique).mockResolvedValue(null);
       vi.mocked(prisma.campoSemantico.findMany).mockResolvedValue([
         {
@@ -831,7 +837,7 @@ describe('CampoSemanticoRepository', () => {
           imagen: null,
           posicion: 1,
           estado: 'ratificado',
-          _count: { subcampos: 3 },
+          _count: { subcampos: 3, sentidosUbicacion: 0 },
           taxonomiaMedios: [
             {
               rol: 'portada',
@@ -862,15 +868,37 @@ describe('CampoSemanticoRepository', () => {
             },
           ],
         },
+        {
+          id: 5n,
+          codigo: 'C5',
+          slug: 'tusrmera',
+          namtrikTermino: 'Tusrmera',
+          espanolTermino: 'Las plantas',
+          namtrikDescripcion: null,
+          espanolDescripcion: null,
+          imagen: null,
+          posicion: 5,
+          estado: 'borrador',
+          _count: { subcampos: 0, sentidosUbicacion: 143 },
+          taxonomiaMedios: [],
+        },
       ] as never);
 
       const summary = await repository.findSummary();
-      expect(summary).toHaveLength(1);
+      expect(summary).toHaveLength(2);
       expect(summary[0]?.portada?.altText).toBe('Portada Ya');
       expect(summary[0]?.portada?.focalX).toBe(40);
       expect(summary[0]?._count.subcampos).toBe(3);
+      expect(summary[1]?._count).toEqual({ subcampos: 0, sentidosUbicacion: 143 });
       expect((summary[0] as Record<string, unknown>).sentidos).toBeUndefined();
       expect((summary[0] as Record<string, unknown>).taxonomiaMedios).toBeUndefined();
+
+      const findManyArg = vi.mocked(prisma.campoSemantico.findMany).mock.calls[0]?.[0] as {
+        select: { _count: { select: { sentidosUbicacion: { where: { sentido: unknown } } } } };
+      };
+      expect(findManyArg.select._count.select.sentidosUbicacion.where.sentido).toEqual({
+        deletedAt: null,
+      });
     });
 
     it('conArbol() elimina sentidosUbicacion y campos internos y separa portada/galeria por nivel sin contagiar ancestros', async () => {

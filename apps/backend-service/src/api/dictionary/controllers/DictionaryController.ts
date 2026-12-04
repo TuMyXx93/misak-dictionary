@@ -176,7 +176,7 @@ export class DictionaryController {
 
   /**
    * GET /api/dictionary/home-slots
-   * Spec 004 R-013: Obtener los 7 slots del home persistidos con sus campos asociados
+   * Spec 004 / Spec 019 R-011: Obtener los slots activos del home con sus campos semánticos vinculados
    */
   async getHomeSlots(request: FastifyRequest, reply: FastifyReply) {
     try {

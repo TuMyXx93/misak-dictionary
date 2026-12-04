@@ -52,6 +52,7 @@ export interface InformeImportacion {
     creadas: number;
     actualizadas: number;
     botonesActualizados: number;
+    botonesRetirados: number;
   } | null;
 }
 
@@ -161,6 +162,7 @@ export class TaxonomyImportUseCase {
         posicion: indice + 1,
         campoCodigo: boton.campo,
       })),
+      botonesARetirar: accionesBotones.filter((b) => b.tipo === 'retirar').map((b) => b.clave),
     });
 
     return { ...informe, aplicado: true, batchId, resultado };

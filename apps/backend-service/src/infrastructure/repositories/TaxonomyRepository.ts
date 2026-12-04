@@ -25,6 +25,7 @@ export interface ResultadoAplicacion {
   creadas: number;
   actualizadas: number;
   botonesActualizados: number;
+  botonesRetirados: number;
 }
 
 export interface AplicacionPlan {
@@ -39,6 +40,7 @@ export interface AplicacionPlan {
     posicion: number;
     campoCodigo: string | null;
   }[];
+  botonesARetirar?: string[] | undefined;
 }
 
 export class TaxonomyRepository {
@@ -246,6 +248,16 @@ export class TaxonomyRepository {
           registro.push({ codigo: nodo.codigo, accion: 'crear' });
         }
 
+        // Spec 019 R-010: retirar slots obsoletos ausentes de home-slots.yaml
+        const clavesARetirar = plan.botonesARetirar ?? [];
+        let botonesRetirados = 0;
+        if (clavesARetirar.length > 0) {
+          const eliminados = await tx.homeSlot.deleteMany({
+            where: { clave: { in: clavesARetirar } },
+          });
+          botonesRetirados = eliminados.count;
+        }
+
         let botonesActualizados = 0;
         for (const boton of plan.botones) {
           const campoId =
@@ -284,6 +296,8 @@ export class TaxonomyRepository {
               creadas,
               actualizadas,
               botonesActualizados,
+              botonesRetirados,
+              clavesBotonesRetirados: clavesARetirar,
               nodos: registro,
             },
           },
@@ -295,6 +309,7 @@ export class TaxonomyRepository {
           creadas,
           actualizadas,
           botonesActualizados,
+          botonesRetirados,
         };
       },
       { timeout: 60_000 },
@@ -313,11 +328,14 @@ export class TaxonomyRepository {
       espanolDescripcion: string | null;
     },
   ): Promise<void> {
+    // Spec 019 R-007: no sobrescribir espanolDescripcion existente con null cuando glosa no viene definida
     const data = {
       slug: datosComunes.slug,
       posicion: datosComunes.posicion,
       espanolTermino: datosComunes.espanolTermino,
-      espanolDescripcion: datosComunes.espanolDescripcion,
+      ...(datosComunes.espanolDescripcion !== null
+        ? { espanolDescripcion: datosComunes.espanolDescripcion }
+        : {}),
       version: { increment: 1 },
     };
 

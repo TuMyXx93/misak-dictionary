@@ -245,10 +245,13 @@ export function compararPlan(nodos: NodoPlan[], existentes: FilaExistente[]): Ac
           'cambia de nivel, de padre o de profundidad; usar el panel administrativo',
         );
       }
+      // Spec 019 R-007: no blanquear ni marcar cambio si el YAML no define `glosa` (descripcion === null)
+      const cambiaDescripcion =
+        nodo.descripcion !== null && actual.descripcion !== nodo.descripcion;
       const cambia =
         actual.namtrik !== nodo.namtrik ||
         actual.espanol !== nodo.espanol ||
-        actual.descripcion !== nodo.descripcion ||
+        cambiaDescripcion ||
         actual.slug !== nodo.slug ||
         actual.posicion !== nodo.posicion;
       return {
@@ -290,14 +293,16 @@ export interface FilaBoton {
 
 export interface AccionBoton {
   clave: string;
-  tipo: 'actualizar' | 'sin_cambios';
+  tipo: 'actualizar' | 'sin_cambios' | 'retirar';
   etiqueta: string;
   campoCodigo: string | null;
 }
 
 export function compararBotones(archivo: BotonesHomeArchivo, actuales: FilaBoton[]): AccionBoton[] {
   const porClave = new Map(actuales.map((fila) => [fila.clave, fila]));
-  return archivo.botones.map((boton, indice) => {
+  const clavesEnArchivo = new Set(archivo.botones.map((b) => b.clave));
+
+  const acciones: AccionBoton[] = archivo.botones.map((boton, indice) => {
     const actual = porClave.get(boton.clave);
     const cambia =
       !actual ||
@@ -311,4 +316,18 @@ export function compararBotones(archivo: BotonesHomeArchivo, actuales: FilaBoton
       campoCodigo: boton.campo,
     };
   });
+
+  // Spec 019 R-010: detectar slots obsoletos en BD ausentes en home-slots.yaml
+  for (const actual of actuales) {
+    if (!clavesEnArchivo.has(actual.clave)) {
+      acciones.push({
+        clave: actual.clave,
+        tipo: 'retirar',
+        etiqueta: actual.etiqueta,
+        campoCodigo: actual.campoCodigo,
+      });
+    }
+  }
+
+  return acciones;
 }

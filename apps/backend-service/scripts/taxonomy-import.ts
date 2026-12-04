@@ -13,6 +13,10 @@ import {
   type InformeImportacion,
   TaxonomyImportUseCase,
 } from '../src/application/taxonomy/taxonomyImport.js';
+import {
+  assertDirectDatabaseUrl,
+  DirectDatabaseUrlRequiredError,
+} from '../src/shared/config/directDatabaseGuard.js';
 import { prisma } from '../src/shared/config/prisma.js';
 
 interface Argumentos {
@@ -44,9 +48,14 @@ function imprimirInforme(informe: InformeImportacion): void {
       `sin cambios ${informe.resumenNodos.sinCambios} · conflicto ${informe.resumenNodos.conflicto}`,
   );
   console.log(`  filas legadas (demo) a retirar: ${informe.legadosARetirar}`);
+  const botonesActualizar = informe.botones.filter((b) => b.tipo === 'actualizar').length;
+  const botonesRetirar = informe.botones.filter((b) => b.tipo === 'retirar');
   console.log(
-    `  botones del home: ${informe.botones.filter((b) => b.tipo === 'actualizar').length} a actualizar`,
+    `  botones del home: ${botonesActualizar} a actualizar · ${botonesRetirar.length} a retirar`,
   );
+  if (botonesRetirar.length > 0) {
+    console.log(`    slots a retirar: ${botonesRetirar.map((b) => b.clave).join(', ')}`);
+  }
 
   if (informe.cambiosOrtograficos.length > 0) {
     console.log(`\n  Normalización ortográfica (${informe.cambiosOrtograficos.length}):`);
@@ -64,16 +73,18 @@ function imprimirInforme(informe: InformeImportacion): void {
     const r = informe.resultado;
     console.log(
       `\n  Resultado: creadas ${r.creadas}, actualizadas ${r.actualizadas}, ` +
-        `retiradas ${r.retiradas} (palabras demo ${r.palabrasRetiradas}), botones ${r.botonesActualizados}`,
+        `retiradas ${r.retiradas} (palabras demo ${r.palabrasRetiradas}), ` +
+        `botones actualizados ${r.botonesActualizados}, botones retirados ${r.botonesRetirados}`,
     );
   }
 }
 
 async function main(): Promise<number> {
   const argumentos = leerArgumentos(process.argv.slice(2));
-  const caso = new TaxonomyImportUseCase();
 
   try {
+    assertDirectDatabaseUrl(process.env.DATABASE_URL, 'taxonomy:import');
+    const caso = new TaxonomyImportUseCase();
     const informe = await caso.ejecutar({
       taxonomiaPath: resolve(argumentos.directorio, 'taxonomia.yaml'),
       botonesPath: resolve(argumentos.directorio, 'home-slots.yaml'),
@@ -84,6 +95,10 @@ async function main(): Promise<number> {
     if (informe.errores.length > 0) return 1;
     return 0;
   } catch (error) {
+    if (error instanceof DirectDatabaseUrlRequiredError) {
+      console.error(`\n✖ ${error.message}`);
+      return 2;
+    }
     if (error instanceof ImportacionRechazada) {
       imprimirInforme(error.informe);
       console.error(`\n✖ ${error.message}. No se escribió nada.`);

@@ -11,7 +11,10 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { parse } from 'yaml';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { PasswordService } from '../src/infrastructure/auth/PasswordService.js';
 import { PERMISSION_CATALOG, ROLE_CATALOG } from '../src/shared/auth/permissions.js';
@@ -138,12 +141,44 @@ async function seedSystemSettings() {
   console.log('  ✅ System setting PUBLIC_ONLY_RATIFIED initialized');
 }
 
+interface AbreviaturasYaml {
+  version: number;
+  abreviaturas: Array<{
+    codigo: string;
+    etiquetaCompleta: string;
+    orden: number;
+  }>;
+}
+
+async function seedAbreviaturas() {
+  console.log('\n📚 Syncing grammatical abbreviations catalog...');
+  const rutaYaml = resolve(import.meta.dirname, '../../../data/lexicon/v1/abreviaturas.yaml');
+  const contenido = readFileSync(rutaYaml, 'utf8');
+  const datos = parse(contenido) as AbreviaturasYaml;
+
+  for (const abrev of datos.abreviaturas ?? []) {
+    await prisma.abreviaturaGramatical.upsert({
+      where: { codigo: abrev.codigo },
+      update: {},
+      create: {
+        codigo: abrev.codigo,
+        etiquetaCompleta: abrev.etiquetaCompleta,
+        dimension: 'categoria',
+        orden: abrev.orden,
+        activo: true,
+      },
+    });
+  }
+  console.log(`  ✅ ${datos.abreviaturas?.length ?? 0} abreviatura(s) verificadas`);
+}
+
 async function main() {
   console.log('🌱 Starting database seed...');
 
   await seedPermissionsAndRoles();
   await seedAdminUser();
   await seedSystemSettings();
+  await seedAbreviaturas();
 
   console.log('\n✅ Seed completed successfully!');
 }
