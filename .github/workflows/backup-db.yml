@@ -48,12 +48,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/misak-backup"
           chmod 777 "$RUNNER_TEMP/misak-backup"
           TIMESTAMP="$(date -u +%Y-%m-%dT%H-%M-%SZ)"
-          BACKUP_FILE="misak-staging-${TIMESTAMP}.dump"
+          export BACKUP_FILE="misak-staging-${TIMESTAMP}.dump"
           echo "BACKUP_FILE=$BACKUP_FILE" >> "$GITHUB_ENV"
 
           docker run --rm \
             -e DATABASE_URL \
-            -e BACKUP_FILE \
+            -e "BACKUP_FILE=$BACKUP_FILE" \
             -v "$RUNNER_TEMP/misak-backup:/backup" \
             postgres:18-alpine \
             sh -c 'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges --file="/backup/$BACKUP_FILE"'
