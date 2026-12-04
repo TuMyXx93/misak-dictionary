@@ -2,12 +2,18 @@
  * Equivalencias Bilingües Tests (Spec 012 / ADR-0008)
  */
 
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '../../generated/prisma/client.js';
 import {
+  coincideSentidoLema,
   extractEquivalenciasFromSentido,
   extractGlosaCabeza,
   getDefaultYamlPath,
   loadCuratedYamlManifest,
+  syncEquivalenciasBilingues,
 } from './equivalenciasBilingues.js';
 
 describe('equivalenciasBilingues', () => {
@@ -101,18 +107,98 @@ describe('equivalenciasBilingues', () => {
   });
 
   describe('loadCuratedYamlManifest', () => {
-    it('carga correctamente el manifiesto curado YAML de equivalencias', () => {
+    it('carga el manifiesto saneado sin colisión C6.S5.E028 y con códigos reales C1.S3.M2.E004 y C2.S2.E013 (Spec 019 R-009)', () => {
       const yamlPath = getDefaultYamlPath();
       const manifest = loadCuratedYamlManifest(yamlPath);
 
       expect(manifest.version).toBe('1.0.0');
       expect(manifest.equivalencias.length).toBeGreaterThan(0);
       expect(
-        manifest.equivalencias.some((e) => e.codigo === 'C1.S3.E013' && e.terminoEs === 'estrella'),
+        manifest.equivalencias.some(
+          (e) => e.codigo === 'C1.S3.M2.E004' && e.terminoEs === 'estrella',
+        ),
       ).toBe(true);
       expect(
-        manifest.equivalencias.some((e) => e.codigo === 'C6.S5.E028' && e.terminoEs === 'flor'),
+        manifest.equivalencias.some((e) => e.codigo === 'C2.S2.E013' && e.terminoEs === 'flor'),
       ).toBe(true);
+      expect(manifest.equivalencias.some((e) => e.codigo === 'C6.S5.E028')).toBe(false);
+    });
+  });
+
+  describe('syncEquivalenciasBilingues — validación sentidoLema y batching transaccional (Spec 019 R-009)', () => {
+    it('rechaza entradas curadas cuyo sentidoLema no coincide con el destino (evita colisión Piurmera vs Ú) y agrupa upserts por lotes', async () => {
+      expect(coincideSentidoLema('Ú', [{ lema: 'Ú' }])).toBe(true);
+      expect(coincideSentidoLema('Ú', [{ lema: 'Piurmera' }])).toBe(false);
+
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'misak-eq-'));
+      const tmpYaml = path.join(tmpDir, 'equivalencias.yaml');
+      fs.writeFileSync(
+        tmpYaml,
+        [
+          'version: "1.0.0"',
+          'equivalencias:',
+          '  - codigo: "C6.S5.E028"',
+          '    sentidoLema: "Ú"',
+          '    terminoEs: "flor"',
+          '    tipoRelacion: "glosa_directa"',
+          '  - codigo: "C2.S2.E013"',
+          '    sentidoLema: "Ú"',
+          '    terminoEs: "pétalo"',
+          '    tipoRelacion: "sinonimo_es"',
+        ].join('\n'),
+        'utf8',
+      );
+
+      try {
+        const upsertMock = vi.fn((args: unknown) => args);
+        const txMock = vi.fn(async (ops: unknown[]) => ops);
+        const prismaMock = {
+          sentidoLexico: {
+            findMany: vi.fn().mockResolvedValue([
+              {
+                id: 1n,
+                codigo: 'C6.S5.E028',
+                espanolGlosa: 'Cascadas, chorreras.',
+                formas: [{ lema: 'Piurmera', orden: 1 }],
+              },
+              {
+                id: 2n,
+                codigo: 'C2.S2.E013',
+                espanolGlosa: 'Flor',
+                formas: [{ lema: 'Ú', orden: 1 }],
+              },
+            ]),
+          },
+          equivalenciaBilingue: {
+            upsert: upsertMock,
+            count: vi.fn().mockResolvedValue(4),
+          },
+          $transaction: txMock,
+        } as unknown as PrismaClient;
+
+        // batchSize=2 para verificar partición en múltiples lotes transaccionales
+        const res = await syncEquivalenciasBilingues(prismaMock, tmpYaml, 2);
+
+        expect(res.curadasRechazadas).toHaveLength(1);
+        expect(res.curadasRechazadas[0]).toMatchObject({
+          codigo: 'C6.S5.E028',
+          sentidoLema: 'Ú',
+          lemasDestino: ['Piurmera'],
+        });
+        expect(res.lotesProcesados).toBe(2); // 4 equivalencias válidas en lotes de 2
+        expect(txMock).toHaveBeenCalledTimes(2);
+        expect(
+          upsertMock.mock.calls.some(
+            (call) =>
+              (call[0] as { create: { sentidoId: bigint; terminoEs: string } }).create.sentidoId ===
+                1n &&
+              (call[0] as { create: { sentidoId: bigint; terminoEs: string } }).create.terminoEs ===
+                'flor',
+          ),
+        ).toBe(false);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
     });
   });
 });

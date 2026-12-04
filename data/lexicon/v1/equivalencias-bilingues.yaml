@@ -12,7 +12,7 @@
 
 version: "1.0.0"
 equivalencias:
-  - codigo: "C1.S3.E013"
+  - codigo: "C1.S3.M2.E004"
     sentidoLema: "Kɵnchapik"
     terminoEs: "estrella"
     tipoRelacion: "nucleo_nominal"
@@ -20,7 +20,7 @@ equivalencias:
     origen: "curaduria_linguistica"
     ratificado: true
 
-  - codigo: "C1.S3.E013"
+  - codigo: "C1.S3.M2.E004"
     sentidoLema: "Kɵnchapik"
     terminoEs: "lucero"
     tipoRelacion: "sinonimo_es"
@@ -52,7 +52,7 @@ equivalencias:
     origen: "curaduria_linguistica"
     ratificado: true
 
-  - codigo: "C6.S5.E028"
+  - codigo: "C2.S2.E013"
     sentidoLema: "Ú"
     terminoEs: "flor"
     tipoRelacion: "glosa_directa"

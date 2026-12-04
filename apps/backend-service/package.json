@@ -15,6 +15,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "taxonomy:import": "tsx scripts/taxonomy-import.ts",
     "lexicon:extract": "tsx scripts/lexicon-extract.ts",
+    "lexicon:consolidate": "tsx scripts/lexicon-consolidate.ts",
     "lexicon:import": "tsx scripts/lexicon-import.ts",
     "equivalencias:sync": "tsx scripts/equivalencias-sync.ts",
     "media:backfill-variants": "tsx scripts/media-backfill-variants.ts",

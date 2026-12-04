@@ -212,13 +212,53 @@ export function loadCuratedYamlManifest(yamlPath: string): CuratedYamlManifest {
   return YAML.parse(content) as CuratedYamlManifest;
 }
 
+export interface CuradaRechazada {
+  codigo: string;
+  sentidoLema: string;
+  lemasDestino: string[];
+  motivo: string;
+}
+
+export interface ResultadoSyncEquivalencias {
+  totalSentidos: number;
+  totalEquivalencias: number;
+  lotesProcesados: number;
+  curadasRechazadas: CuradaRechazada[];
+}
+
+export const DEFAULT_EQUIVALENCIAS_BATCH_SIZE = 100;
+
 /**
- * Sincroniza la matriz de equivalencias bilingües en PostgreSQL de forma idempotente.
+ * Valida que `sentidoLema` declarado en el YAML curado coincida con al menos una forma
+ * del sentido destino (evita colisiones semánticas silenciosas como `C6.S5.E028` `Ú` vs `Piurmera`).
+ */
+export function coincideSentidoLema(
+  sentidoLema: string | undefined,
+  formas: ReadonlyArray<{ lema: string }>,
+): boolean {
+  if (!sentidoLema || sentidoLema.trim() === '') {
+    return true;
+  }
+  const esperado = normalizeNamtrikEsQuery(sentidoLema).replace(/[^a-z0-9]+/g, '');
+  if (!esperado) {
+    return true;
+  }
+  return formas.some((f) => {
+    const actual = normalizeNamtrikEsQuery(f.lema).replace(/[^a-z0-9]+/g, '');
+    return actual === esperado;
+  });
+}
+
+/**
+ * Sincroniza la matriz de equivalencias bilingües en PostgreSQL de forma idempotente,
+ * validando `sentidoLema` y agrupando los upserts en lotes transaccionales acotados
+ * tolerantes a la latencia WAN de Neon (Spec 019 R-009).
  */
 export async function syncEquivalenciasBilingues(
   prisma: PrismaClient,
   yamlPath = getDefaultYamlPath(),
-): Promise<{ totalSentidos: number; totalEquivalencias: number }> {
+  batchSize = DEFAULT_EQUIVALENCIAS_BATCH_SIZE,
+): Promise<ResultadoSyncEquivalencias> {
   // 1. Obtener todos los sentidos activos con sus formas
   const sentidos = await prisma.sentidoLexico.findMany({
     where: { deletedAt: null },
@@ -230,68 +270,107 @@ export async function syncEquivalenciasBilingues(
   });
 
   const sentidoByCodigo = new Map(sentidos.map((s) => [s.codigo, s]));
+  const curadasRechazadas: CuradaRechazada[] = [];
 
   // 2. Extraer equivalencias automáticas
-  const toUpsert: ExtractedEquivalencia[] = [];
+  const deduped = new Map<string, ExtractedEquivalencia>();
+  const registrar = (eq: ExtractedEquivalencia) => {
+    if (!eq.sentidoId) return;
+    const clave = `${eq.sentidoId.toString()}::${eq.terminoEs.toLowerCase()}::${eq.tipoRelacion}`;
+    deduped.set(clave, eq);
+  };
+
   for (const s of sentidos) {
-    const extracted = extractEquivalenciasFromSentido(s);
-    toUpsert.push(...extracted);
+    for (const extracted of extractEquivalenciasFromSentido(s)) {
+      registrar(extracted);
+    }
   }
 
-  // 3. Incorporar equivalencias curadas del YAML si el archivo existe
+  // 3. Incorporar equivalencias curadas del YAML validando `sentidoLema` contra el sentido destino
   if (fs.existsSync(yamlPath)) {
     const manifest = loadCuratedYamlManifest(yamlPath);
     for (const entry of manifest.equivalencias ?? []) {
       const targetSentido = sentidoByCodigo.get(entry.codigo);
-      if (targetSentido) {
-        toUpsert.push({
-          sentidoId: targetSentido.id,
-          codigo: entry.codigo,
-          terminoEs: entry.terminoEs,
-          terminoNamtrik: entry.terminoNamtrik ?? targetSentido.formas[0]?.lema ?? null,
-          tipoRelacion: entry.tipoRelacion,
-          peso: entry.peso ?? 1.0,
-          origen: entry.origen ?? 'curaduria_linguistica',
-          ratificado: entry.ratificado ?? true,
-        });
+      if (!targetSentido) {
+        if (entry.sentidoLema) {
+          curadasRechazadas.push({
+            codigo: entry.codigo,
+            sentidoLema: entry.sentidoLema,
+            lemasDestino: [],
+            motivo: 'código de sentido no encontrado activo en BD',
+          });
+        }
+        continue;
       }
+
+      if (!coincideSentidoLema(entry.sentidoLema, targetSentido.formas)) {
+        curadasRechazadas.push({
+          codigo: entry.codigo,
+          sentidoLema: entry.sentidoLema ?? '',
+          lemasDestino: targetSentido.formas.map((f) => f.lema),
+          motivo: 'sentidoLema no coincide con ningún lema del sentido destino',
+        });
+        continue;
+      }
+
+      registrar({
+        sentidoId: targetSentido.id,
+        codigo: entry.codigo,
+        terminoEs: entry.terminoEs,
+        terminoNamtrik: entry.terminoNamtrik ?? targetSentido.formas[0]?.lema ?? null,
+        tipoRelacion: entry.tipoRelacion,
+        peso: entry.peso ?? 1.0,
+        origen: entry.origen ?? 'curaduria_linguistica',
+        ratificado: entry.ratificado ?? true,
+      });
     }
   }
 
-  // 4. Upsert idempotente en base de datos
-  for (const eq of toUpsert) {
-    const sentidoId = eq.sentidoId;
-    if (!sentidoId) continue;
-    const terminoNamtrik = eq.terminoNamtrik ?? null;
-    await prisma.equivalenciaBilingue.upsert({
-      where: {
-        sentidoId_terminoEs_tipoRelacion: {
+  // 4. Upsert idempotente por lotes acotados en transacción (tolerante a latencia WAN)
+  const items = [...deduped.values()];
+  const tamLote = Math.max(1, batchSize);
+  let lotesProcesados = 0;
+
+  for (let i = 0; i < items.length; i += tamLote) {
+    const lote = items.slice(i, i + tamLote);
+    const operaciones = lote.map((eq) => {
+      const sentidoId = eq.sentidoId as bigint;
+      const terminoNamtrik = eq.terminoNamtrik ?? null;
+      return prisma.equivalenciaBilingue.upsert({
+        where: {
+          sentidoId_terminoEs_tipoRelacion: {
+            sentidoId,
+            terminoEs: eq.terminoEs,
+            tipoRelacion: eq.tipoRelacion,
+          },
+        },
+        create: {
           sentidoId,
           terminoEs: eq.terminoEs,
+          terminoNamtrik,
           tipoRelacion: eq.tipoRelacion,
+          peso: eq.peso,
+          origen: eq.origen,
+          ratificado: eq.ratificado,
         },
-      },
-      create: {
-        sentidoId,
-        terminoEs: eq.terminoEs,
-        terminoNamtrik,
-        tipoRelacion: eq.tipoRelacion,
-        peso: eq.peso,
-        origen: eq.origen,
-        ratificado: eq.ratificado,
-      },
-      update: {
-        terminoNamtrik,
-        peso: eq.peso,
-        origen: eq.origen,
-        ratificado: eq.ratificado,
-      },
+        update: {
+          terminoNamtrik,
+          peso: eq.peso,
+          origen: eq.origen,
+          ratificado: eq.ratificado,
+        },
+      });
     });
+
+    await prisma.$transaction(operaciones);
+    lotesProcesados += 1;
   }
 
   const totalCount = await prisma.equivalenciaBilingue.count();
   return {
     totalSentidos: sentidos.length,
     totalEquivalencias: totalCount,
+    lotesProcesados,
+    curadasRechazadas,
   };
 }

@@ -1,7 +1,14 @@
 /**
  * LexiconRepository
  * Lectura del estado actual de nodos taxonómicos y sentidos léxicos, y aplicación
- * transaccional de un plan de importación léxica (Spec 005).
+ * transaccional no destructiva de un plan de importación léxica (Spec 005 y Spec 019 R-006, R-007).
+ *
+ * Garantías de integridad:
+ *  - Reconciliación in-place de `FormaNamtrik` por `orden` (preserva `forma.id` y `medios_culturales.forma_id`).
+ *  - Si un sentido reduce su número de formas, reasigna atómicamente los `medios_culturales.forma_id`
+ *    de formas excedentes hacia la forma principal (`orden = 1`) antes de eliminar excedentes.
+ *  - Nunca sobrescribe `nombreCientifico` poblado con `null`.
+ *  - Protege sentidos en `estado = 'ratificado'` salvo `forzarRatificados = true`.
  */
 
 import type {
@@ -10,8 +17,8 @@ import type {
   NodoTaxonomicoRef,
   SentidoExistenteSnapshot,
 } from '../../application/lexicon/lexiconPlan.js';
-import type { Prisma } from '../../generated/prisma/client.js';
-import { prisma } from '../../shared/config/prisma.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { prisma as defaultPrisma } from '../../shared/config/prisma.js';
 
 type Cliente = Prisma.TransactionClient;
 
@@ -20,6 +27,7 @@ export interface SolicitudAplicacionLexico {
   aprobadoPor: string;
   fuenteSha256: string;
   duplicadosColapsados: number;
+  forzarRatificados?: boolean | undefined;
   descripciones: AccionDescripcionNodo[];
   sentidos: AccionSentido[];
 }
@@ -28,12 +36,16 @@ export interface ResultadoAplicacionLexico {
   descripcionesActualizadas: number;
   sentidosCreados: number;
   sentidosActualizados: number;
+  sentidosRatificadosOmitidos: number;
   formasPersistidas: number;
+  mediosFormaReasignados: number;
   palabrasDemoRetiradas: number;
 }
 
 export class LexiconRepository {
-  async cargarNodosActivos(cliente: Cliente = prisma): Promise<Map<string, NodoTaxonomicoRef>> {
+  constructor(private readonly db: PrismaClient = defaultPrisma) {}
+
+  async cargarNodosActivos(cliente: Cliente = this.db): Promise<Map<string, NodoTaxonomicoRef>> {
     const [campos, subcampos, microcampos] = await Promise.all([
       cliente.campoSemantico.findMany({ where: { deletedAt: null } }),
       cliente.subcampoSemantico.findMany({ where: { deletedAt: null } }),
@@ -74,12 +86,15 @@ export class LexiconRepository {
   }
 
   async cargarSentidosActivos(
-    cliente: Cliente = prisma,
+    cliente: Cliente = this.db,
   ): Promise<Map<string, SentidoExistenteSnapshot>> {
     const sentidos = await cliente.sentidoLexico.findMany({
       where: { deletedAt: null },
       include: {
-        formas: { orderBy: { orden: 'asc' } },
+        formas: {
+          orderBy: { orden: 'asc' },
+          include: { _count: { select: { medios: true } } },
+        },
         ubicaciones: {
           include: {
             campo: { select: { codigo: true } },
@@ -112,6 +127,8 @@ export class LexiconRepository {
         respuestaEspanolGlosa: s.respuestaEspanolGlosa,
         respuestaEspanolExplicacion: s.respuestaEspanolExplicacion,
         observacionEditorial: s.observacionEditorial,
+        estado: s.estado,
+        ultimoEditorId: s.ultimoEditorId,
         formas: s.formas.map((f) => {
           const item: SentidoExistenteSnapshot['formas'][number] = {
             orden: f.orden,
@@ -125,13 +142,18 @@ export class LexiconRepository {
           if (f.etiquetaOriginal !== null) item.etiquetaOriginal = f.etiquetaOriginal;
           return item;
         }),
+        formasExistentes: s.formas.map((f) => ({
+          id: f.id,
+          orden: f.orden,
+          mediosCount: f._count.medios,
+        })),
       });
     }
 
     return mapa;
   }
 
-  async contarPalabrasDemoActivas(cliente: Cliente = prisma): Promise<number> {
+  async contarPalabrasDemoActivas(cliente: Cliente = this.db): Promise<number> {
     const [m1, m2] = await Promise.all([
       cliente.palabraModelo1.count({ where: { deletedAt: null } }),
       cliente.palabraModelo2.count({ where: { deletedAt: null } }),
@@ -142,13 +164,18 @@ export class LexiconRepository {
   async aplicarEnTransaccion(
     solicitud: SolicitudAplicacionLexico,
   ): Promise<ResultadoAplicacionLexico> {
-    return prisma.$transaction(
+    return this.db.$transaction(
       async (tx) => {
         const ahora = new Date();
+        const forzarRatificados = solicitud.forzarRatificados ?? false;
         let descripcionesActualizadas = 0;
         let sentidosCreados = 0;
         let sentidosActualizados = 0;
+        let sentidosRatificadosOmitidos = solicitud.sentidos.filter(
+          (acc) => acc.tipo === 'protegido_ratificado',
+        ).length;
         let formasPersistidas = 0;
+        let mediosFormaReasignados = 0;
 
         // 1) Retirar lógicamente palabras demo legadas que siguieran activas
         const [retM1, retM2] = await Promise.all([
@@ -184,7 +211,7 @@ export class LexiconRepository {
           descripcionesActualizadas += 1;
         }
 
-        // 3) Crear en lote los sentidos nuevos y actualizar los modificados
+        // 3) Crear en lote los sentidos nuevos y actualizar los modificados in-place
         const accionesCrear = solicitud.sentidos.filter((acc) => acc.tipo === 'crear');
         const accionesActualizar = solicitud.sentidos.filter((acc) => acc.tipo === 'actualizar');
 
@@ -249,55 +276,134 @@ export class LexiconRepository {
 
         for (const acc of accionesActualizar) {
           if (acc.sentidoExistenteId === undefined) continue;
+          const sentidoId = acc.sentidoExistenteId;
           const s = acc.sentido;
-          const datosSentido = {
-            codigo: s.codigo,
-            tipo: s.tipo,
-            namtrikContexto: s.namtrikContexto ?? null,
-            espanolGlosa: s.espanolGlosa,
-            espanolExplicacion: s.espanolExplicacion ?? null,
-            nombreCientifico: s.nombreCientifico ?? null,
-            respuestaNamtrik: s.dialogo?.respuestaNamtrik ?? null,
-            respuestaNamtrikContexto: s.dialogo?.respuestaNamtrikContexto ?? null,
-            respuestaEspanolGlosa: s.dialogo?.respuestaEspanolGlosa ?? null,
-            respuestaEspanolExplicacion: s.dialogo?.respuestaEspanolExplicacion ?? null,
-            observacionEditorial: s.observacionEditorial ?? null,
-          };
 
-          const formasCreate = s.formas.map((f) => ({
-            orden: f.orden,
-            lema: f.lema,
-            acepcionHomonima: f.acepcionHomonima ?? null,
-            categoriaGramatical: f.categoriaGramatical ?? null,
-            variante: f.variante ?? null,
-            esNeologismo: f.esNeologismo,
-            rasgosGramaticales: f.rasgosGramaticales,
-            etiquetaOriginal: f.etiquetaOriginal ?? null,
-          }));
+          // Defensa en profundidad (Spec 019 R-007): nunca mutar un sentido ratificado sin --force-ratified
+          if (!forzarRatificados) {
+            const actualDb = await tx.sentidoLexico.findUnique({
+              where: { id: sentidoId },
+              select: { estado: true },
+            });
+            if (actualDb?.estado === 'ratificado') {
+              sentidosRatificadosOmitidos += 1;
+              continue;
+            }
+          }
 
-          const ubicacionCreate = {
+          // Reconciliación in-place de FormaNamtrik por `orden` (Spec 019 R-006):
+          // preserva `forma.id` y reasigna medios de formas excedentes a orden = 1 antes de borrar.
+          const formasActuales = await tx.formaNamtrik.findMany({
+            where: { sentidoId },
+            orderBy: { orden: 'asc' },
+          });
+          const porOrden = new Map(formasActuales.map((f) => [f.orden, f]));
+          const idPorOrdenFinal = new Map<number, bigint>();
+
+          for (const f of s.formas) {
+            const existente = porOrden.get(f.orden);
+            const datosForma = {
+              lema: f.lema,
+              acepcionHomonima: f.acepcionHomonima ?? null,
+              categoriaGramatical: f.categoriaGramatical ?? null,
+              variante: f.variante ?? null,
+              esNeologismo: f.esNeologismo,
+              rasgosGramaticales: f.rasgosGramaticales,
+              etiquetaOriginal: f.etiquetaOriginal ?? null,
+            };
+
+            if (existente) {
+              await tx.formaNamtrik.update({
+                where: { id: existente.id },
+                data: datosForma,
+              });
+              idPorOrdenFinal.set(f.orden, existente.id);
+            } else {
+              const creada = await tx.formaNamtrik.create({
+                data: {
+                  sentidoId,
+                  orden: f.orden,
+                  ...datosForma,
+                },
+                select: { id: true },
+              });
+              idPorOrdenFinal.set(f.orden, creada.id);
+            }
+          }
+
+          const ordenesNuevos = new Set(s.formas.map((f) => f.orden));
+          const excedentes = formasActuales.filter((f) => !ordenesNuevos.has(f.orden));
+          if (excedentes.length > 0) {
+            const idsExcedentes = excedentes.map((f) => f.id);
+            const ordenMinimo = Math.min(...s.formas.map((f) => f.orden));
+            const formaPrincipalId =
+              idPorOrdenFinal.get(1) ?? idPorOrdenFinal.get(ordenMinimo) ?? null;
+
+            if (formaPrincipalId !== null) {
+              const reasignados = await tx.medioCultural.updateMany({
+                where: { formaId: { in: idsExcedentes } },
+                data: { formaId: formaPrincipalId },
+              });
+              mediosFormaReasignados += reasignados.count;
+            }
+
+            await tx.formaNamtrik.deleteMany({
+              where: { id: { in: idsExcedentes } },
+            });
+          }
+
+          // Reconciliación in-place de SentidoUbicacion
+          const ubicacionData = {
             posicion: s.posicion,
             campoSemanticoId: acc.nivelNodo === 'campo' ? acc.nodoId : null,
             subcampoSemanticoId: acc.nivelNodo === 'subcampo' ? acc.nodoId : null,
             microcampoId: acc.nivelNodo === 'microcampo' ? acc.nodoId : null,
           };
+          const ubicacionesActuales = await tx.sentidoUbicacion.findMany({
+            where: { sentidoId },
+            orderBy: { id: 'asc' },
+          });
+          if (ubicacionesActuales[0]) {
+            await tx.sentidoUbicacion.update({
+              where: { id: ubicacionesActuales[0].id },
+              data: ubicacionData,
+            });
+            if (ubicacionesActuales.length > 1) {
+              await tx.sentidoUbicacion.deleteMany({
+                where: { id: { in: ubicacionesActuales.slice(1).map((u) => u.id) } },
+              });
+            }
+          } else {
+            await tx.sentidoUbicacion.create({
+              data: { sentidoId, ...ubicacionData },
+            });
+          }
 
-          await tx.formaNamtrik.deleteMany({ where: { sentidoId: acc.sentidoExistenteId } });
-          await tx.sentidoUbicacion.deleteMany({ where: { sentidoId: acc.sentidoExistenteId } });
+          // Spec 019 R-007: no sobrescribir `nombreCientifico` poblado con `null`
+          const datosSentido: Prisma.SentidoLexicoUpdateInput = {
+            codigo: s.codigo,
+            tipo: s.tipo,
+            namtrikContexto: s.namtrikContexto ?? null,
+            espanolGlosa: s.espanolGlosa,
+            espanolExplicacion: s.espanolExplicacion ?? null,
+            ...(s.nombreCientifico !== undefined ? { nombreCientifico: s.nombreCientifico } : {}),
+            respuestaNamtrik: s.dialogo?.respuestaNamtrik ?? null,
+            respuestaNamtrikContexto: s.dialogo?.respuestaNamtrikContexto ?? null,
+            respuestaEspanolGlosa: s.dialogo?.respuestaEspanolGlosa ?? null,
+            respuestaEspanolExplicacion: s.dialogo?.respuestaEspanolExplicacion ?? null,
+            observacionEditorial: s.observacionEditorial ?? null,
+            version: { increment: 1 },
+          };
+
           await tx.sentidoLexico.update({
-            where: { id: acc.sentidoExistenteId },
-            data: {
-              ...datosSentido,
-              version: { increment: 1 },
-              formas: { create: formasCreate },
-              ubicaciones: { create: [ubicacionCreate] },
-            },
+            where: { id: sentidoId },
+            data: datosSentido,
           });
           sentidosActualizados += 1;
-          formasPersistidas += formasCreate.length;
+          formasPersistidas += s.formas.length;
         }
 
-        // 4) Registrar en audit_log (R-008)
+        // 4) Registrar en audit_log
         await tx.auditLog.create({
           data: {
             actorUsername: solicitud.aprobadoPor,
@@ -309,9 +415,12 @@ export class LexiconRepository {
               descripcionesActualizadas,
               sentidosCreados,
               sentidosActualizados,
+              sentidosRatificadosOmitidos,
               formasPersistidas,
+              mediosFormaReasignados,
               palabrasDemoRetiradas,
               duplicadosColapsados: solicitud.duplicadosColapsados,
+              forzarRatificados,
             },
           },
         });
@@ -320,7 +429,9 @@ export class LexiconRepository {
           descripcionesActualizadas,
           sentidosCreados,
           sentidosActualizados,
+          sentidosRatificadosOmitidos,
           formasPersistidas,
+          mediosFormaReasignados,
           palabrasDemoRetiradas,
         };
       },
