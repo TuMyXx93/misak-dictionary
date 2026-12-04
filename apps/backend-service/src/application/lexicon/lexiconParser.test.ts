@@ -212,6 +212,23 @@ describe('lexiconParser — modelo Sentido + Formas (Spec 005 y Spec 019)', () =
       nombreCientifico: 'Leschenaultia sp',
     });
 
+    expect(parsearContenidoEspanol('Cebolla larga (Allium fistulosum L.)', 'biologico')).toEqual({
+      espanolGlosa: 'Cebolla larga',
+      nombreCientifico: 'Allium fistulosum L.',
+    });
+
+    expect(parsearContenidoEspanol('Cerdo (Sus scrofa domesticus)', 'biologico')).toEqual({
+      espanolGlosa: 'Cerdo',
+      nombreCientifico: 'Sus scrofa domesticus',
+    });
+
+    expect(parsearContenidoEspanol('Pavo (Meleagris gallopavo f. domestica)', 'biologico')).toEqual(
+      {
+        espanolGlosa: 'Pavo',
+        nombreCientifico: 'Meleagris gallopavo f. domestica',
+      },
+    );
+
     // No debe extraer "Identificación taxonómica pendiente" ni prosa en español como nombre científico
     const pendiente = parsearContenidoEspanol(
       'Ciruelo (Identificación taxonómica pendiente)',

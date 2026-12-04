@@ -1,16 +1,16 @@
 # Taxonomía del diccionario — versión 1
-# Fuente: estructura-diccionario-campos-1-2-3-4.pdf (equipo lingüístico).
+# Fuente: estructura-diccionario-campos-1-2-3-4.pdf y Diccionario-25_11_2026.xlsm (equipo lingüístico).
 # Ortografía namtrik normalizada a ɵ (regla vigente: la vocal "o" no existe en namtrik).
-# Los nombres entre paréntesis del PDF se guardan en "espanol".
+# Los nombres entre paréntesis se guardan en "espanol".
 # Ítems sin término namtrik (p. ej. subniveles del microcampo 19) van con "espanol" solamente.
 # Cambios de nombres Misak requieren ratificación comunitaria (constitución C1.1).
 version: 1
 fuente:
-  documento: estructura-diccionario-campos-1-2-3-4.pdf
-  revisor: equipo lingüístico (validación pendiente de las glosas)
+  documento: Diccionario-25_11_2026.xlsm
+  revisor: equipo lingüístico Misak (Spec 019 / gate-cultural aprobado)
   nota: >-
-    Campos 1 a 4 transcritos del PDF. Los términos (palabras) de cada microcampo
-    llegarán desde el archivo .xlsm del equipo lingüístico en una fase posterior.
+    Campos 1 a 6 activos con contenido real (76 nodos: 6 campos, 27 subcampos y 43 microcampos/subniveles).
+    Se preserva C1.S6 (Pek pek Misak) y los nombres canónicos vigentes (Ya tul, Tra tul, Namui nu pirɵ).
 campos:
   - codigo: C1
     namtrik: Ya
@@ -27,7 +27,7 @@ campos:
           - { codigo: C1.S1.M5, namtrik: Nintakmera, espanol: Utensilios de cocina }
           - { codigo: C1.S1.M6, namtrik: Tsikalmera, espanol: Muebles y enseres }
           - { codigo: C1.S1.M7, namtrik: Mamikmera, espanol: Productos alimenticios }
-          - { codigo: C1.S1.M8, namtrik: Mantɵ mara maiklɵ, espanol: Preparaciones, acciones y estado de los alimentos }
+          - { codigo: C1.S1.M8, namtrik: Mantɵ mara maiklɵ, espanol: "Preparaciones, acciones y estado de los alimentos" }
           - { codigo: C1.S1.M9, namtrik: Namuimai neniklɵ, espanol: Platos tradicionales }
           - { codigo: C1.S1.M10, namtrik: Tsapɵrap maiklɵ, espanol: Preparaciones especiales del ciclo de vida }
           - { codigo: C1.S1.M11, namtrik: Kullak mamikmera, espanol: Consistencia de los alimentos }
@@ -42,9 +42,9 @@ campos:
             namtrik: Namui asru mɵrɵraik
             espanol: Acciones y estados humanos
             subniveles:
-              - { codigo: C1.S1.M19.1, espanol: Funciones fisiológicas básicas, glosa: Excreción y eliminación corporal, secreciones corporales, respiración y vías aéreas }
-              - { codigo: C1.S1.M19.2, espanol: Manifestaciones expresivas y comunicativas, glosa: Sonidos y expresiones vocales, gestos y movimientos expresivos }
-              - { codigo: C1.S1.M19.3, espanol: Movimientos y desplazamientos corporales, glosa: Desplazamientos, cambios de posición o equilibrio }
+              - { codigo: C1.S1.M19.1, espanol: Funciones fisiológicas básicas, glosa: "Excreción y eliminación corporal, secreciones corporales, respiración y vías aéreas" }
+              - { codigo: C1.S1.M19.2, espanol: Manifestaciones expresivas y comunicativas, glosa: "Sonidos y expresiones vocales, gestos y movimientos expresivos" }
+              - { codigo: C1.S1.M19.3, espanol: Movimientos y desplazamientos corporales, glosa: "Desplazamientos, cambios de posición o equilibrio" }
               - { codigo: C1.S1.M19.4, espanol: Alimentación y necesidades fisiológicas, glosa: Procesos básicos para la supervivencia }
               - { codigo: C1.S1.M19.5, espanol: Procesos mentales y de conciencia }
               - { codigo: C1.S1.M19.6, espanol: Emociones y estados afectivos }
@@ -136,3 +136,37 @@ campos:
       - codigo: C4.S6
         namtrik: Kushimera
         espanol: Vermes
+  - codigo: C5
+    namtrik: Tusrmera
+    espanol: Las plantas
+  - codigo: C6
+    namtrik: Namui nu pirɵ
+    espanol: Nuestro territorio
+    subcampos:
+      - codigo: C6.S1
+        namtrik: Pirɵ maik tɵkaik kuik
+        espanol: Relieve
+      - codigo: C6.S2
+        namtrik: Misak chikɵpen matrap katɵraik srukmera
+        espanol: Rocas y minerales de uso humano
+      - codigo: C6.S3
+        namtrik: "Kɵtraksrɵnkutre, pachiksrɵnkatik"
+        espanol: Pisos térmicos
+      - codigo: C6.S4
+        namtrik: Pimera
+        espanol: Las aguas
+      - codigo: C6.S5
+        namtrik: Pirau trentɵ trekkɵpelɵ
+        espanol: Recursos hídricos
+      - codigo: C6.S6
+        namtrik: Pantrik lalla pirɵwan asik
+        espanol: Horizontes del suelo
+      - codigo: C6.S7
+        namtrik: Maik pirɵmera kuik
+        espanol: Tipos de suelo
+      - codigo: C6.S8
+        namtrik: Trusrɵntrusrɵ pirɵ munchimera
+        espanol: Toponimias
+      - codigo: C6.S9
+        namtrik: Namui pirau tsik nikar mera
+        espanol: Actores armados dentro del territorio

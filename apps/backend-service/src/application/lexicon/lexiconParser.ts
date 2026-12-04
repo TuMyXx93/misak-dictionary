@@ -154,7 +154,7 @@ const REGEX_TAXONOMIA_PENDIENTE =
   /(?:identificaci[oó]n|clasificaci[oó]n)\s+taxon[oó]mica\s+pendiente/i;
 
 const REGEX_STOPWORDS_ESPANOL_TAXON =
-  /\b(?:de|del|la|las|el|los|en|con|por|para|que|no|son|como|un|una|al|se|su|sus|o|y|principales|secundarias|venenosas|pelos|limpiar|mocos|tradicional|planta|arbol|árbol|agua|tierra|frio|frío|caliente|negra|blanca|roja|amarilla|fertil|fértil|col|georgia|southern|swallowtail|caterpillar|música|musica|casa|persona)\b/i;
+  /\b(?:de|del|la|las|el|los|en|con|por|para|que|no|son|como|un|una|al|se|su|o|y|principales|secundarias|venenosas|pelos|limpiar|mocos|tradicional|planta|arbol|árbol|agua|tierra|frio|frío|caliente|negra|blanca|roja|amarilla|fertil|fértil|col|georgia|southern|swallowtail|caterpillar|música|musica|casa|persona)\b/i;
 
 const STOPWORDS_GENERO_UNICO = new Set([
   'chilka',
@@ -503,7 +503,7 @@ function esTaxonBiologicoValido(crudo: string, estrictoContextual: boolean): boo
   //    `Humb. & Bonpl. ex Schult.`, `var. everta`, `sp.`, `spp.`, epítetos con guion (`ensifera-ensifera`)
   //    y casos reales con minúscula inicial o tilde en `.xlsm` (`othoprocta curvirostris`, `Nasuella olivácea`).
   const regexBinomialAmpliado =
-    /^(?:[A-Z][a-z]+(?:aceae|ptera|dae)\s+)?[A-Za-z][a-z]{2,}(?:-[a-z]{3,}|\s+(?:[A-Za-z][a-záéíóú]{2,}|sp\.?|spp\.?))(?:\s+(?:var\.\s*[A-Za-z][a-z]{2,}\.?|[a-z]{2,}|[A-Z][a-záéíóú-]+\.?|l\.|benth|&|ex|\([^()]+\)))*\.?$/;
+    /^(?:[A-Z][a-z]+(?:aceae|ptera|dae)\s+)?[A-Za-z][a-z]{2,}(?:-[a-z]{3,}|\s+(?:[A-Za-z][a-záéíóú]{2,}|sp\.?|spp\.?))(?:\s+(?:var\.\s*[A-Za-z][a-z]{2,}\.?|f\.\s*[a-z]{2,}|[a-z]{2,}|[A-Z][A-Za-záéíóú-]*\.?|l\.|benth|&|ex|\([^()]+\)))*\.?$/;
   if (regexBinomialAmpliado.test(limpio)) {
     return true;
   }
