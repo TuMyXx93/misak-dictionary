@@ -155,7 +155,7 @@ export const envSchema = z
     ),
     npm_package_version: z.preprocess(
       (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-      z.string().default('0.5.0-alpha.0'),
+      z.string().default('0.5.0'),
     ),
   })
   .superRefine((data, ctx) => {
