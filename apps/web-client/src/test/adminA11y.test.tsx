@@ -41,7 +41,7 @@ vi.mock('@/hooks/useAdmin', () => ({
     isError: false,
   }),
   useSystemSettings: vi.fn().mockReturnValue({
-    data: { publicOnlyRatified: false },
+    data: { publicOnlyRatified: false, publicAccessEnabled: true },
     isLoading: false,
     isError: false,
   }),
@@ -176,13 +176,17 @@ describe('Auditoría de Accesibilidad (T-052, R-021, R-022, R-026)', () => {
     }
   });
 
-  it('AjustesPage implementa interruptor accesible role="switch" con aria-checked y tap target >= 44px', () => {
+  it('AjustesPage implementa interruptores accesibles role="switch" con aria-checked y tap target >= 44px', () => {
     render(<AjustesPage />);
 
-    const toggle = screen.getByRole('switch');
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
-    expect(toggle.className).toMatch(/min-h-\[44px\]/);
-    expect(toggle.className).toMatch(/min-w-\[44px\]/);
+    const toggles = screen.getAllByRole('switch');
+    expect(toggles).toHaveLength(2);
+    expect(toggles[0]).toHaveAttribute('aria-checked', 'false');
+    expect(toggles[1]).toHaveAttribute('aria-checked', 'true');
+    for (const toggle of toggles) {
+      expect(toggle.className).toMatch(/min-h-\[44px\]/);
+      expect(toggle.className).toMatch(/min-w-\[44px\]/);
+    }
   });
 
   it('AdminLayout garantiza tap targets >= 48px en enlaces laterales y botón del cajón móvil (Spec 014 R-015)', () => {

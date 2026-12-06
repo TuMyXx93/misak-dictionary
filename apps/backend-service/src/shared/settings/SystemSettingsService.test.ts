@@ -5,6 +5,7 @@ import {
   CACHE_TTL_MS,
   DEFAULT_HOME_HERO_CONFIG,
   KEY_HOME_HERO_CONFIG,
+  KEY_PUBLIC_ACCESS_ENABLED,
   KEY_PUBLIC_ONLY_RATIFIED,
   SystemSettingsService,
 } from './SystemSettingsService.js';
@@ -221,6 +222,85 @@ describe('SystemSettingsService', () => {
     ).rejects.toMatchObject({
       statusCode: 409,
       code: 'VERSION_CONFLICT',
+    });
+  });
+
+  describe('PUBLIC_ACCESS_ENABLED', () => {
+    it('devuelve true por defecto cuando el ajuste no existe en BD y lo cachea', async () => {
+      mockPrisma.systemSetting.findUnique.mockResolvedValue(null);
+
+      const valor1 = await service.getPublicAccessEnabled();
+      expect(valor1).toBe(true);
+      expect(mockPrisma.systemSetting.findUnique).toHaveBeenCalledWith({
+        where: { key: KEY_PUBLIC_ACCESS_ENABLED },
+      });
+
+      const valor2 = await service.getPublicAccessEnabled();
+      expect(valor2).toBe(true);
+      expect(mockPrisma.systemSetting.findUnique).toHaveBeenCalledTimes(1);
+    });
+
+    it('actualiza PUBLIC_ACCESS_ENABLED, registra auditoría e invalida caché compartida', async () => {
+      mockPrisma.systemSetting.findUnique.mockResolvedValue(null);
+      mockPrisma.systemSetting.upsert.mockResolvedValue({});
+
+      const updated = await service.setPublicAccessEnabled(false, {
+        ...actor,
+        ipAddress: '127.0.0.1',
+        userAgent: 'Vitest',
+      });
+
+      expect(updated).toBe(false);
+      expect(mockPrisma.systemSetting.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { key: KEY_PUBLIC_ACCESS_ENABLED },
+          update: expect.objectContaining({ value: false, updatedById: 1n }),
+        }),
+      );
+      expect(mockAuditService.recordInTx).toHaveBeenCalledWith(
+        mockPrisma,
+        expect.objectContaining({
+          action: 'update_setting',
+          entity: 'system_setting',
+          entityId: KEY_PUBLIC_ACCESS_ENABLED,
+          oldData: { value: true },
+          newData: { value: false },
+          ipAddress: '127.0.0.1',
+          userAgent: 'Vitest',
+        }),
+      );
+
+      mockPrisma.systemSetting.findUnique.mockClear();
+      const otraInstancia = new SystemSettingsService(
+        mockPrisma as unknown as PrismaClient,
+        mockAuditService as unknown as AuditService,
+      );
+      expect(await otraInstancia.getPublicAccessEnabled()).toBe(false);
+      expect(mockPrisma.systemSetting.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('reconsulta la BD tras expirar el TTL de caché de PUBLIC_ACCESS_ENABLED', async () => {
+      vi.useFakeTimers();
+
+      mockPrisma.systemSetting.findUnique.mockResolvedValue({
+        key: KEY_PUBLIC_ACCESS_ENABLED,
+        value: false,
+      });
+
+      expect(await service.getPublicAccessEnabled()).toBe(false);
+      expect(mockPrisma.systemSetting.findUnique).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(CACHE_TTL_MS + 1000);
+
+      mockPrisma.systemSetting.findUnique.mockResolvedValue({
+        key: KEY_PUBLIC_ACCESS_ENABLED,
+        value: true,
+      });
+
+      expect(await service.getPublicAccessEnabled()).toBe(true);
+      expect(mockPrisma.systemSetting.findUnique).toHaveBeenCalledTimes(2);
+
+      vi.useRealTimers();
     });
   });
 });

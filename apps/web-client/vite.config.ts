@@ -134,6 +134,22 @@ export default defineConfig({
               cacheableResponse: {
                 statuses: [200],
               },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    if (response.headers.get('x-misak-preview') === '1') {
+                      return null;
+                    }
+                    const cacheControl = (
+                      response.headers.get('cache-control') ?? ''
+                    ).toLowerCase();
+                    if (cacheControl.includes('no-store') || cacheControl.includes('private')) {
+                      return null;
+                    }
+                    return response;
+                  },
+                },
+              ],
             },
           },
           {
@@ -156,6 +172,22 @@ export default defineConfig({
               cacheableResponse: {
                 statuses: [200],
               },
+              plugins: [
+                {
+                  cacheWillUpdate: async ({ response }) => {
+                    if (response.headers.get('x-misak-preview') === '1') {
+                      return null;
+                    }
+                    const cacheControl = (
+                      response.headers.get('cache-control') ?? ''
+                    ).toLowerCase();
+                    if (cacheControl.includes('no-store') || cacheControl.includes('private')) {
+                      return null;
+                    }
+                    return response;
+                  },
+                },
+              ],
             },
           },
         ],

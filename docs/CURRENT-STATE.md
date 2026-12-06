@@ -52,6 +52,11 @@
     - **Frente A — Sesiones `/admin` y Conexión a BD**: `SessionRepository.rotateSession()` atómico dentro de `$transaction` (CAS `revokedAt: null`) combinado con `RefreshGraceStore` en memoria (deduplicación *in-flight* + ventana idempotente de `15 s` acotada a `512` entradas, manteniendo detección de reuso RFC 9700 y purga por `familyId`/`userId` en logout, cambio de contraseña, suspensión y reset de clave); `prisma.ts` con `keepAlive` y hooks de error de pool; mapeo unificado `isTransientDatabaseError` → `503` en `app.ts` y `AuthController.ts`; reclasificación de `/auth/me`, `/auth/logout` y `/auth/change-password` fuera de `'global'` más micro-caché RBAC de `15 s` (`rbacMicroCache.ts`) invalidada en cambios de rol/estado/clave; proxy Edge (`proxy.ts`) con `AbortSignal.timeout(28_000)` y hasta `2` reintentos `GET`/`HEAD`; y resiliencia no destructiva en `authStore.ts`/`adminHttp.ts`/`AdminLayout.tsx`/`RequireAuth.tsx` (`navigator.locks` + `BroadcastChannel`, refresh proactivo `12 min` y banner accesible `Conexión temporalmente inestable` sin perder formularios abiertos).
     - **Frente B — Streaming Mismo Origen (`$0 USD`), Caché HTTP y WebP Progresivo**: Pages Function `functions/api/media/[uuid]/stream.ts` (mismo origen `200`/`206` en streaming directo, *pass-through* local/E2E, validación anti-SSRF en `Location` R2, whitelist estricta `Range`/`If-Range`/`If-None-Match` y `caches.default` solo imagen `200`); Workbox restringido a `request.destination === 'image'` + `statuses: [200]` (`CacheFirst` con `&h=`, `StaleWhileRevalidate` sin `&h=`); consulta liviana `findByUuidForStream()` con `RatifiedMediaMetaCache` (`60 s`, invalidada en edición, ratificación, borrado y papelera); `Cache-Control` (`public, max-age=60, stale-while-revalidate=300`) + `ETag`/`304` en catálogo del diccionario; proyección pública sin `objectKey`; consumo de variantes WebP `&h=` (`thumb_320`, `medium_1024`, `hero_1600`) en `TermRow` y `CulturalMediaLightbox`; `TermList` con `content-visibility: auto`, simplificación de `LazyImage` sin ocultar `srcSet`, eliminación de bloqueo en tarjetas LCP iniciales de `CamposIndex` y precarga adaptativa en `HeroSection`.
     - **Frente C — Verificación E2E (`Slow 3G`), WCAG 2.2 AA e Integridad**: Infraestructura Playwright + `@axe-core/playwright` (`pnpm test:e2e`, `workers: 1`, Chromium) con guarda *fail-closed* anti-Neon (`e2e/helpers/localDbGuard.ts`), workflow `.github/workflows/e2e.yml` (`workflow_dispatch` y `pull_request` → `main` sobre `pgvector:pg18`), corrección WCAG 2.5.3 (*Label in Name*) en `UsuariosPage.tsx` y `0` cambios sobre `data/`, migraciones SQL o Neon.
+18. **Hotfix P1 Lightbox Top-Layer, Control de Acceso Público y Monitor Keep-Warm (`pre-v0.7.1`, rama `fix/020-lightbox-portal-y-acceso-publico`)**:
+    - **Corrección P1 `CulturalMediaLightbox` (`createPortal` + `<dialog>` Top Layer)**: Migración de `CulturalMediaLightbox.tsx` a `<dialog>` nativo portaleado a `document.body` (`showModal()`, `closedby="any"`, `overscroll-behavior: contain` en `dialog:modal` y `dialog::backdrop`, sin mutar `document.body.style.overflow`), escapando la contención `layout style paint` de `content-visibility: auto` en `.misak-term-row-item` sin sacrificar el rendimiento de `TermList` (verificado en escritorio y móvil `375×667`).
+    - **Control de Acceso Público con Vista Previa Editorial (`PUBLIC_ACCESS_ENABLED`, Mejora #7)**: Bandera gobernada en `SystemSettingsService` (default `true`, `0` migraciones SQL), `GET/PATCH /api/admin/settings` con auditoría `settings:manage`, endpoint `GET /api/public/status` (`200 OK`, `Cache-Control: no-store`, exento de bloqueo), middleware `publicAccessGuard` sobre `/api/dictionary/*` y `/api/media/*` (`503 PUBLIC_ACCESS_RESTRICTED` + `Cache-Control: no-store` + `Retry-After: 3600` para anónimos; paso de vista previa con `Cache-Control: private, no-store` + `X-Misak-Preview: 1` para sesiones editoriales vía `Bearer` o cookie `misak_at` `Path=/api`, preservando siempre `/health`, `/auth/*`, `/api/admin/*` y `/api/public/status`), protección no-cache en Edge Functions (`stream.ts` y `proxy.ts`), interruptor con diálogo de confirmación en `AjustesPage.tsx`, pantalla institucional WCAG 2.2 AA (`PublicRestrictedScreen.tsx`) y banner editorial en `PublicLayout.tsx`.
+    - **Validación `:id` entero positivo (`DictionaryController.ts`)**: `GET /api/dictionary/semantic-fields/:id` (y `words/modelo1/:id`, `modelo2/:id`) validan enteros positivos vía Zod retornando `400 INVALID_ID` sin consultar Prisma.
+    - **Monitor Keep-Warm Activo (`cron-job.org`)**: Título `Keep-warm Diccionario Misak API` → `GET https://misak-dictionary-api-staging.onrender.com/health` (exento de `edgeProxyGuard`, liveness puro sin consultar PostgreSQL ni despertar Neon Free) cada `10 minutos` (`*/10 * * * *`, zona `America/Bogota`, 24/7, `744 h/mes <= 750 h/mes`), timeout `30 segundos` y notificaciones por correo tras `3` fallos consecutivos, recuperación y deshabilitación automática.
 
 ---
 
@@ -61,11 +66,11 @@
 
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
-| `apps/web-client` | `105` archivos | `764` tests | `100% PASS` |
-| `apps/backend-service` (unitarios / API) | `92` archivos | `686` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`197` archivos** | **`1.450` tests** | **`100% PASS`** |
+| `apps/web-client` | `106` archivos | `772` tests | `100% PASS` |
+| `apps/backend-service` (unitarios / API) | `93` archivos | `700` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`199` archivos** | **`1.472` tests** | **`100% PASS`** |
 | `apps/backend-service` (integración PG) | `5` PASS (`32` tests) / `0` FAIL | PostgreSQL 18 (`pgvector/pgvector:pg18`, migraciones `0001`–`0019`) | `100% PASS` |
-| E2E Playwright + `@axe-core/playwright` | `4` pruebas (`57.6s`) | Chromium CDP `Slow 3G` + WCAG 2.2 AA sobre PG 18 local (`CLS <= 0.0008`) | `100% PASS` |
+| E2E Playwright + `@axe-core/playwright` | `7` pruebas (`56.8s`) | Chromium CDP `Slow 3G` + Lightbox Desktop/Móvil + Acceso Público + WCAG 2.2 AA (`CLS <= 0.0008`) | `100% PASS` |
 
 ### Corpus y Base de Datos
 
@@ -81,8 +86,8 @@
 ### Calidad Estática, Build y PWA
 
 - **Runtime**: Node.js `24.15.0` LTS · pnpm `10.20.0` · TypeScript `5.9.3` (`0` errores en `web-client` y `backend-service`).
-- **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `499` archivos sin advertencias ni errores).
-- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `74.80 kB` (`-68.39%` vs baseline de `236.67 kB`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
+- **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `505` archivos sin advertencias ni errores).
+- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `80.87 kB` (`82.81 kB` SI / `24.27 kB` gzip, `-65.83%` vs baseline de `236.67 kB`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
 - **Infraestructura Contenedorizada**: `docker/compose.yml` (desarrollo) y `docker/compose.prod.yml` (producción endurecida con `read_only: true`, `cap_drop: ALL`, `media_data` persistente y proxy reverso Nginx) validados con `docker compose config`.
 
 ---

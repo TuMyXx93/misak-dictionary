@@ -267,6 +267,11 @@ const API_FIELDS_ALL: ApiSemanticField[] = [
 
 /** Mock por defecto del cliente de API (éxito) */
 export const apiClientMockOk = {
+  fetchPublicStatus: async () => ({
+    publicAccessEnabled: true,
+    previewAllowed: false,
+    message: 'El diccionario público está disponible.',
+  }),
   fetchSemanticFields: async () => API_FIELDS_ALL,
   fetchSemanticFieldBySlug: async (slug: string) =>
     API_FIELDS_ALL.find((f) => f.slug === slug) ?? API_FIELDS_ALL[0],

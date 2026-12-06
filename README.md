@@ -83,7 +83,7 @@ misak-dictionary/
 | **Backend (`@misak/backend-service`)** | Fastify 5.8 · Prisma 7.4 (`@prisma/adapter-pg`) · PostgreSQL 18.1 · Argon2id (`@node-rs/argon2`) · JWT + Cookie `HttpOnly` · Zod 4 |
 | **Identidad Visual Misak** | Paleta oficial de 4 colores (`#e52d6d` magenta, `#0055aa` azul, `#ffffff` blanco, `#000000` negro) + modo Claro/Oscuro WCAG 2.2 AA en administración y armonización tipográfica del grafema `ɵ` (`U+0275`) |
 | **Corpus Persistido (`v1`)** | `76` nodos taxonómicos recursivos (`6` campos, `27` subcampos, `43` microcampos), `6` Home Slots activos 1:1 (extensible a `N`), `1.671` sentidos léxicos activos, `1.789` formas en Namtrik, `1.960` equivalencias en Neon (`2.055` en dev local) y `46` abreviaturas gramaticales |
-| **Calidad Automatizada** | `1.450` pruebas unitarias/API (`764` frontend en `105` suites + `686` backend en `92` suites) + `5` suites de integración PostgreSQL 18 (`32` tests, `100% PASS`) + `4` pruebas E2E Playwright (`Slow 3G` + WCAG 2.2 AA, `100% PASS`) |
+| **Calidad Automatizada** | `1.472` pruebas unitarias/API (`772` frontend en `106` suites + `700` backend en `93` suites) + `5` suites de integración PostgreSQL 18 (`32` tests, `100% PASS`) + `7` pruebas E2E Playwright (`Slow 3G` + Lightbox + Acceso Público + WCAG 2.2 AA, `100% PASS`) |
 
 ---
 

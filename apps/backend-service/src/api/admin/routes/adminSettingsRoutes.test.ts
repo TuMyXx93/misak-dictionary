@@ -7,6 +7,8 @@ import { adminSettingsRoutes } from './adminSettingsRoutes.js';
 
 const mockGetPublicOnlyRatified = vi.fn();
 const mockSetPublicOnlyRatified = vi.fn();
+const mockGetPublicAccessEnabled = vi.fn();
+const mockSetPublicAccessEnabled = vi.fn();
 const mockGetHomeHeroConfig = vi.fn();
 const mockUpdateHomeHeroConfig = vi.fn();
 
@@ -18,6 +20,8 @@ vi.mock('../../../shared/settings/SystemSettingsService.js', async (importOrigin
     SystemSettingsService: class {
       getPublicOnlyRatified = mockGetPublicOnlyRatified;
       setPublicOnlyRatified = mockSetPublicOnlyRatified;
+      getPublicAccessEnabled = mockGetPublicAccessEnabled;
+      setPublicAccessEnabled = mockSetPublicAccessEnabled;
       getHomeHeroConfig = mockGetHomeHeroConfig;
       updateHomeHeroConfig = mockUpdateHomeHeroConfig;
     },
@@ -167,5 +171,91 @@ describe('adminSettingsRoutes (app.inject)', () => {
     });
     expect(conflictRes.statusCode).toBe(409);
     expect(JSON.parse(conflictRes.payload).details.serverVersion).toBe(5);
+  });
+
+  it('GET y PATCH /api/admin/settings gestionan publicOnlyRatified y publicAccessEnabled con settings:manage', async () => {
+    const unauthRes = await app.inject({ method: 'GET', url: '/api/admin/settings' });
+    expect(unauthRes.statusCode).toBe(401);
+
+    mockUserPermissions = [PERMISSIONS.DICCIONARIO_LEER];
+    const forbiddenRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/admin/settings',
+      headers: { authorization: 'Bearer admin-token' },
+      payload: { publicAccessEnabled: false },
+    });
+    expect(forbiddenRes.statusCode).toBe(403);
+
+    mockUserPermissions = [PERMISSIONS.AJUSTES_GESTIONAR];
+    clearRbacCache();
+    mockGetPublicOnlyRatified.mockResolvedValue(true);
+    mockGetPublicAccessEnabled.mockResolvedValue(true);
+
+    const getRes = await app.inject({
+      method: 'GET',
+      url: '/api/admin/settings',
+      headers: { authorization: 'Bearer admin-token' },
+    });
+    expect(getRes.statusCode).toBe(200);
+    expect(JSON.parse(getRes.payload)).toEqual({
+      publicOnlyRatified: true,
+      publicAccessEnabled: true,
+    });
+
+    const badPatch = await app.inject({
+      method: 'PATCH',
+      url: '/api/admin/settings',
+      headers: { authorization: 'Bearer admin-token' },
+      payload: {},
+    });
+    expect(badPatch.statusCode).toBe(400);
+
+    mockSetPublicAccessEnabled.mockResolvedValueOnce(false);
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/admin/settings',
+      headers: { authorization: 'Bearer admin-token' },
+      payload: { publicAccessEnabled: false },
+    });
+    expect(patchRes.statusCode).toBe(200);
+    expect(mockSetPublicAccessEnabled).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ userId: 1n, username: 'admin' }),
+    );
+    expect(JSON.parse(patchRes.payload)).toEqual({
+      publicOnlyRatified: true,
+      publicAccessEnabled: false,
+    });
+  });
+
+  it('GET, PUT y PATCH /api/admin/settings/public-access-enabled operan con auditoría', async () => {
+    mockUserPermissions = [PERMISSIONS.AJUSTES_GESTIONAR];
+    mockGetPublicAccessEnabled.mockResolvedValueOnce(false);
+
+    const getRes = await app.inject({
+      method: 'GET',
+      url: '/api/admin/settings/public-access-enabled',
+      headers: { authorization: 'Bearer admin-token' },
+    });
+    expect(getRes.statusCode).toBe(200);
+    expect(JSON.parse(getRes.payload)).toEqual({
+      enabled: false,
+      value: false,
+      publicAccessEnabled: false,
+    });
+
+    mockSetPublicAccessEnabled.mockResolvedValueOnce(true);
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/admin/settings/public-access-enabled',
+      headers: { authorization: 'Bearer admin-token' },
+      payload: { publicAccessEnabled: true },
+    });
+    expect(patchRes.statusCode).toBe(200);
+    expect(JSON.parse(patchRes.payload)).toEqual({
+      enabled: true,
+      value: true,
+      publicAccessEnabled: true,
+    });
   });
 });

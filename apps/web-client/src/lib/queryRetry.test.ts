@@ -5,6 +5,7 @@ import {
   extractHttpStatusCode,
   getQueryRetryDelay,
   isColdStartError,
+  isPublicAccessRestrictedError,
   shouldRetryQuery,
 } from './queryRetry';
 
@@ -53,5 +54,17 @@ describe('queryRetry', () => {
     const errNet = new TypeError('Failed to fetch');
     expect(shouldRetryQuery(0, errNet)).toBe(true);
     expect(shouldRetryQuery(1, errNet)).toBe(false);
+  });
+
+  it('no reintenta 503 PUBLIC_ACCESS_RESTRICTED ni lo trata como cold start', () => {
+    const restricted = new DictionaryApiError(
+      'Diccionario en revisión',
+      503,
+      'PUBLIC_ACCESS_RESTRICTED',
+      3600,
+    );
+    expect(isPublicAccessRestrictedError(restricted)).toBe(true);
+    expect(isColdStartError(restricted)).toBe(false);
+    expect(shouldRetryQuery(0, restricted)).toBe(false);
   });
 });

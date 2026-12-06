@@ -17,6 +17,10 @@ import {
 } from './domain/entities/MedioCultural.js';
 import { TokenService } from './infrastructure/auth/TokenService.js';
 import { createEdgeProxyGuard } from './presentation/middleware/edgeProxyGuard.js';
+import {
+  createPublicAccessGuard,
+  createPublicPreviewResponseHook,
+} from './presentation/middleware/publicAccessGuard.js';
 import { APP_VERSION, corsOrigins, env, isDevelopment, logConfig } from './shared/config/env.js';
 import { prisma } from './shared/config/prisma.js';
 import { AppError } from './shared/errors/AppError.js';
@@ -78,6 +82,7 @@ export const buildApp = async (): Promise<FastifyInstance> => {
       'Content-Disposition',
       'ETag',
       'Retry-After',
+      'X-Misak-Preview',
       'X-Request-Id',
     ],
     maxAge: 86400, // 24 horas
@@ -230,16 +235,24 @@ export const buildApp = async (): Promise<FastifyInstance> => {
   await app.register(authRoutes);
 
   /**
-   * Dictionary Routes (Public API)
+   * Public Status Route (Siempre 200 + no-store, exenta de bloqueo PUBLIC_ACCESS_ENABLED)
    */
-  const { dictionaryRoutes } = await import('./api/dictionary/routes/dictionaryRoutes.js');
-  await app.register(dictionaryRoutes, { prefix: '/api/dictionary' });
+  const { publicStatusRoutes } = await import('./presentation/routes/publicStatusRoutes.js');
+  await app.register(publicStatusRoutes, { prefix: '/api/public' });
 
   /**
-   * Media Routes (Public Streaming & Metadata, Spec 007)
+   * Dictionary & Media Public Routes (Gobernadas por PUBLIC_ACCESS_ENABLED + vista previa editorial)
    */
-  const { mediaRoutes } = await import('./presentation/routes/mediaRoutes.js');
-  await app.register(mediaRoutes, { prefix: '/api/media' });
+  await app.register(async (publicApp) => {
+    publicApp.addHook('preHandler', createPublicAccessGuard());
+    publicApp.addHook('onSend', createPublicPreviewResponseHook());
+
+    const { dictionaryRoutes } = await import('./api/dictionary/routes/dictionaryRoutes.js');
+    await publicApp.register(dictionaryRoutes, { prefix: '/api/dictionary' });
+
+    const { mediaRoutes } = await import('./presentation/routes/mediaRoutes.js');
+    await publicApp.register(mediaRoutes, { prefix: '/api/media' });
+  });
 
   /**
    * Admin Sentidos Routes (Protected API — CRUD y ratificación editorial, Spec 006)
