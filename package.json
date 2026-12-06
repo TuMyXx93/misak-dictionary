@@ -1,7 +1,7 @@
 {
   "name": "misak-dictionary",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "type": "module",
   "description": "Monorepo oficial del Diccionario Misak (Wamtɵrmarɵpik)",
   "scripts": {
