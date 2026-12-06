@@ -12,6 +12,7 @@ import type {
   HomeHeroConfig,
   Microfield,
   PublicHeroSlide,
+  PublicMediaVariantSummary,
   PublicVisualMedia,
   SemanticField,
   Term,
@@ -45,6 +46,7 @@ export interface ApiCulturalMedia {
   descripcionNamtrik?: string | null;
   licenciaComunitaria?: string;
   metadata?: Record<string, unknown> | null;
+  variantes?: PublicMediaVariantSummary[];
 }
 
 /** Forma cruda de un término devuelto por la API (puente M1 → microcampo) */
@@ -444,6 +446,7 @@ function toCulturalMediaSummary(api: ApiCulturalMedia): CulturalMediaSummary {
     descripcionNamtrik: api.descripcionNamtrik ?? null,
     licenciaComunitaria: api.licenciaComunitaria,
     metadata: api.metadata ?? null,
+    ...(api.variantes && api.variantes.length > 0 ? { variantes: api.variantes } : {}),
   };
 }
 

@@ -24,7 +24,12 @@ import {
 } from '@/components/ui/CulturalMediaLightbox';
 import { LazyImage } from '@/components/ui/LazyImage';
 import type { CulturalMediaSummary, FormaNamtrik, Term } from '@/types/semanticField';
-import { buildPublicMediaStreamUrl } from '@/utils/mediaUrl';
+import {
+  buildPublicMediaStreamUrl,
+  buildWebpSrcSet,
+  resolveApiAssetUrl,
+  resolveBestVariantUrl,
+} from '@/utils/mediaUrl';
 
 interface TermRowProps {
   term: Term;
@@ -254,36 +259,51 @@ export const TermRow = ({ term }: TermRowProps) => {
     }
     return (
       <div className="flex flex-wrap items-center gap-2.5 pt-2">
-        {imageMedios.map((img, idx) => (
-          <button
-            key={img.uuid}
-            type="button"
-            onClick={(e) => {
-              mediaTriggerRef.current = e.currentTarget;
-              setActiveMedia(toLightboxMediaItem(img, term.misak));
-            }}
-            aria-label={
-              imageMedios.length === 1
-                ? `Abrir ilustración cultural de ${term.misak}`
-                : `Abrir ilustración cultural ${idx + 1} de ${term.misak}${img.descripcionEspanol ? `: ${img.descripcionEspanol}` : ''}`
-            }
-            className="relative shrink-0 aspect-square w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-black/55 border border-[#0055AA]/50 hover:border-[#E52D6D] transition-all shadow-md group focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
-          >
-            <LazyImage
-              src={buildPublicMediaStreamUrl(img.uuid, { variant: 'thumb_320' })}
-              alt={img.descripcionEspanol ?? `Miniatura ${idx + 1} de ${term.misak}`}
-              width={img.anchoPx ?? undefined}
-              height={img.altoPx ?? undefined}
-              fit="contain"
-              className="w-full h-full"
-              imgClassName="object-contain"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors"
-            />
-          </button>
-        ))}
+        {imageMedios.map((img, idx) => {
+          const fallbackBaseUrl = img.streamUrl
+            ? resolveApiAssetUrl(img.streamUrl)
+            : buildPublicMediaStreamUrl(img.uuid);
+          const thumbSrc = resolveBestVariantUrl(
+            img.uuid,
+            img.variantes,
+            ['thumb_320', 'card_640'],
+            fallbackBaseUrl,
+          );
+          const thumbWebpSrcSet = buildWebpSrcSet(img.uuid, img.variantes);
+
+          return (
+            <button
+              key={img.uuid}
+              type="button"
+              onClick={(e) => {
+                mediaTriggerRef.current = e.currentTarget;
+                setActiveMedia(toLightboxMediaItem(img, term.misak));
+              }}
+              aria-label={
+                imageMedios.length === 1
+                  ? `Abrir ilustración cultural de ${term.misak}`
+                  : `Abrir ilustración cultural ${idx + 1} de ${term.misak}${img.descripcionEspanol ? `: ${img.descripcionEspanol}` : ''}`
+              }
+              className="relative shrink-0 aspect-square w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-black/55 border border-[#0055AA]/50 hover:border-[#E52D6D] transition-all shadow-md group focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+            >
+              <LazyImage
+                src={thumbSrc}
+                webpSrcSet={thumbWebpSrcSet}
+                sizes={thumbWebpSrcSet ? '64px' : undefined}
+                alt={img.descripcionEspanol ?? `Miniatura ${idx + 1} de ${term.misak}`}
+                width={img.anchoPx ?? undefined}
+                height={img.altoPx ?? undefined}
+                fit="contain"
+                className="w-full h-full"
+                imgClassName="object-contain"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-black/10 group-hover:bg-transparent transition-colors"
+              />
+            </button>
+          );
+        })}
 
         {videoMedios.map((vid, idx) => (
           <button

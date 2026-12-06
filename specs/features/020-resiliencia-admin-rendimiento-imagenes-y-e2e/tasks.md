@@ -60,9 +60,9 @@ status: in_progress
 
 | ID | Tarea | Requisito | Estado |
 | --- | --- | --- | --- |
-| T-014 | **[@frontend]** Actualizar `semanticField.ts`, `mediaUrl.ts`, `CulturalResourceRegistry.tsx`, `CulturalMediaLightbox.tsx` y `TermRow.tsx` para consumir `webpSrcSet` y variantes WebP con `&h=<hash>` en miniaturas (`thumb_320`) y Lightbox (`medium_1024`/`hero_1600`) en lugar de originales sin versionar | R-007 | pending |
-| T-015 | **[@frontend]** Retirar `staggerChildren: 0.07` en `TermList.tsx` aplicando clase CSS con `content-visibility: auto` y `contain-intrinsic-size` en `index.css`; simplificar `LazyImage.tsx` y `useLazyImage.ts` (sin ocultar `srcSet` al preload scanner ni `animate-pulse` continuo, preservando `CLS = 0`) y eliminar `initial="hidden"` bloqueante en primeras tarjetas LCP de `CamposIndex.tsx`; hacer adaptativo `resolveBestPreloadUrl` en `HeroSection.tsx` por viewport y `saveData`/`2g` | R-007 | pending |
-| T-016 | **[@tester]** Ampliar y ejecutar pruebas unitarias TDD de Fase 4 (`mediaUrl.test.ts`, `CulturalMediaLightbox.test.tsx`, `TermRow.test.tsx`, `TermList.test.tsx`, `LazyImage.test.tsx`, `LazyImageLifecycle.test.tsx`, `CamposIndex.test.tsx`, `HeroSection.test.tsx`) verificando WebP `&h=`, no stagger bloqueante y `saveData` | R-007 | pending |
+| T-014 | **[@frontend]** Actualizar `semanticField.ts`, `mediaUrl.ts`, `CulturalResourceRegistry.tsx`, `CulturalMediaLightbox.tsx` y `TermRow.tsx` para consumir `webpSrcSet` y variantes WebP con `&h=<hash>` en miniaturas (`thumb_320`) y Lightbox (`medium_1024`/`hero_1600`) en lugar de originales sin versionar | R-007 | done |
+| T-015 | **[@frontend]** Retirar `staggerChildren: 0.07` en `TermList.tsx` aplicando clase CSS con `content-visibility: auto` y `contain-intrinsic-size` en `index.css`; simplificar `LazyImage.tsx` y `useLazyImage.ts` (sin ocultar `srcSet` al preload scanner ni `animate-pulse` continuo, preservando `CLS = 0`) y eliminar `initial="hidden"` bloqueante en primeras tarjetas LCP de `CamposIndex.tsx`; hacer adaptativo `resolveBestPreloadUrl` en `HeroSection.tsx` por viewport y `saveData`/`2g` | R-007 | done |
+| T-016 | **[@tester]** Ampliar y ejecutar pruebas unitarias TDD de Fase 4 (`mediaUrl.test.ts`, `CulturalMediaLightbox.test.tsx`, `TermRow.test.tsx`, `TermList.test.tsx`, `LazyImage.test.tsx`, `LazyImageLifecycle.test.tsx`, `CamposIndex.test.tsx`, `HeroSection.test.tsx`) verificando WebP `&h=`, no stagger bloqueante y `saveData` | R-007 | done |
 
 ---
 

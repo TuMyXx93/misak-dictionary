@@ -25,4 +25,19 @@ describe('TermList', () => {
     render(<TermList terms={[]} />);
     expect(screen.queryByText('Sruik')).not.toBeInTheDocument();
   });
+
+  it('renderiza de inmediato sin staggerChildren ni opacity:0 oculto aplicando .misak-term-row-item y #term-{id} (Spec 020 T-015 / R-007)', () => {
+    const manyTerms: Term[] = Array.from({ length: 143 }, (_, idx) => ({
+      id: String(idx + 1),
+      misak: `Termino ${idx + 1}`,
+      spanish: `Glosa ${idx + 1}`,
+    }));
+
+    const { container } = render(<TermList terms={manyTerms} />);
+    const rows = container.querySelectorAll('.misak-term-row-item');
+    expect(rows).toHaveLength(143);
+    expect(container.querySelector('#term-1')).toBeInTheDocument();
+    expect(container.querySelector('#term-143')).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain('opacity: 0');
+  });
 });

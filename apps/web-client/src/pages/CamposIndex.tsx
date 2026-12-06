@@ -17,26 +17,6 @@ import { getSemanticFieldConfig } from '@/constants/semanticFields';
 import { useSemanticFieldsSummary } from '@/hooks/useDictionary';
 import { resolveBilingualTitle } from '@/types/semanticField';
 
-const containerVariants = {
-  hidden: {},
-  visible: {
-    transition: { staggerChildren: 0.08 },
-  },
-} as const;
-
-const cardVariants = {
-  hidden: { opacity: 0, y: 18 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      type: 'tween' as const,
-      ease: 'easeOut' as const,
-      duration: 0.35,
-    },
-  },
-};
-
 export const CamposIndex = () => {
   const prefersReducedMotion = useReducedMotion();
   const { data: fields, isLoading, isError, error, refetch } = useSemanticFieldsSummary();
@@ -84,12 +64,7 @@ export const CamposIndex = () => {
           {isError && <DataError error={error} onRetry={() => refetch()} />}
 
           {fields && (
-            <motion.div
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6"
-              variants={prefersReducedMotion ? {} : containerVariants}
-              initial="hidden"
-              animate="visible"
-            >
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
               {fields.map((field, index) => {
                 const config = getSemanticFieldConfig(field.slug);
                 const directTermsCount = field._count.sentidosUbicacion ?? 0;
@@ -103,11 +78,7 @@ export const CamposIndex = () => {
                 const isBlueAccent = index % 2 === 1;
 
                 return (
-                  <motion.div
-                    key={field.id}
-                    variants={prefersReducedMotion ? {} : cardVariants}
-                    className="h-full"
-                  >
+                  <div key={field.id} className="h-full">
                     <Link
                       to={isAvailable ? `/campos/${field.slug}` : '#'}
                       onClick={(e) => {
@@ -184,10 +155,10 @@ export const CamposIndex = () => {
                         </div>
                       </div>
                     </Link>
-                  </motion.div>
+                  </div>
                 );
               })}
-            </motion.div>
+            </div>
           )}
         </div>
       </div>
