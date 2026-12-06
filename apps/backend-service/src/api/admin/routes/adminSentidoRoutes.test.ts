@@ -5,6 +5,7 @@
 
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearRbacCache } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { adminSentidoRoutes } from './adminSentidoRoutes.js';
 
@@ -101,6 +102,7 @@ describe('adminSentidoRoutes (app.inject)', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    clearRbacCache();
     mockUserPermissions = [];
     mockMustChangePassword = false;
     mockUserIsActive = true;
@@ -111,6 +113,7 @@ describe('adminSentidoRoutes (app.inject)', () => {
   });
 
   afterEach(async () => {
+    clearRbacCache();
     await app.close();
   });
 

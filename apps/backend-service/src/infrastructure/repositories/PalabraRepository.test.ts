@@ -30,12 +30,8 @@ vi.mock('../../shared/config/prisma.js', () => ({
 
 import { prisma } from '../../shared/config/prisma.js';
 import { SystemSettingsService } from '../../shared/settings/SystemSettingsService.js';
-import {
-  buildSearchExcerpt,
-  escapePostgresRegex,
-  normalizeNamtrikEsQuery,
-  PalabraRepository,
-} from './PalabraRepository.js';
+import { normalizeNamtrikEsQuery } from '../../shared/utils/namtrik.js';
+import { buildSearchExcerpt, escapePostgresRegex, PalabraRepository } from './PalabraRepository.js';
 
 describe('PalabraRepository', () => {
   let repository: PalabraRepository;

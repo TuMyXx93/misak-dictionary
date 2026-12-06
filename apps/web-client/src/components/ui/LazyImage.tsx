@@ -1,14 +1,14 @@
-import { motion } from 'framer-motion';
 import type { CSSProperties, ReactNode } from 'react';
 import { type LazyImageStatus, useLazyImage } from '@/hooks/useLazyImage';
 import { cn } from '@/utils/cn';
 
 /**
- * LazyImage - Componente canónico de imagen (Constitución C3.3)
+ * LazyImage - Componente canónico de imagen (Constitución C3.3 · Spec 020 R-007)
  *
- * Implementa lazy loading usando Intersection Observer ligado a `onLoad`/`onError` reales,
- * soporte `priority` para candidatos LCP (`fetchPriority="high"`, sin `loading="lazy"`),
- * `<source>` diferido hasta intersección, `srcSet`/`sizes` WebP, `objectPosition` y fallback determinista.
+ * Expone `src` y `srcSet` inmediatamente al preload scanner del navegador,
+ * delega la carga diferida en `loading="lazy"` nativo (sin doble IntersectionObserver ni
+ * `animate-pulse` continuo), soporta `priority` para LCP (`fetchPriority="high"`)
+ * y mantiene `CLS = 0` + fallback determinista ligado a `onLoad`/`onError` reales.
  */
 
 interface LazyImageProps {
@@ -81,7 +81,6 @@ export const LazyImage = ({
   };
 
   const { imageSrc, isLoaded, imgRef, handleLoad, handleError } = hookResult;
-  const shouldLoad = hookResult.shouldLoad ?? Boolean(priority || imageSrc);
   const status: LazyImageStatus = hookResult.status ?? (isLoaded ? 'loaded' : 'loading');
 
   const usePicture = !!(webpSrc || webpSrcSet);
@@ -239,34 +238,20 @@ export const LazyImage = ({
     );
   }
 
-  const effectiveWebpSrcSet = shouldLoad ? webpSrcSet || webpSrc : undefined;
-  const effectiveSrcSet = shouldLoad ? srcSet : undefined;
+  const effectiveWebpSrcSet = webpSrcSet || webpSrc;
+  const effectiveSrcSet = srcSet;
 
   return (
     <div className={wrapperClasses}>
-      {/* Skeleton loader */}
+      {/* Fondo estático anti-CLS sin animación continua mientras carga la imagen */}
       {!isLoaded && (
-        <div className="absolute inset-0 rounded-lg bg-gray-800 animate-pulse">
-          <div className="w-full h-full flex items-center justify-center">
-            <svg
-              className="w-12 h-12 text-gray-600"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-              />
-            </svg>
-          </div>
-        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-lg bg-slate-900/45"
+        />
       )}
 
-      {/* Picture con WebP diferido o img simple */}
+      {/* Picture con <source> expuesto de inmediato al preload scanner o <img> nativo */}
       {usePicture ? (
         <picture
           className={
@@ -276,7 +261,7 @@ export const LazyImage = ({
           }
         >
           <source type="image/webp" srcSet={effectiveWebpSrcSet} sizes={sizes} />
-          <motion.img
+          <img
             ref={imgRef}
             src={imageSrc || undefined}
             srcSet={effectiveSrcSet}
@@ -287,17 +272,14 @@ export const LazyImage = ({
             loading="lazy"
             decoding="async"
             className={imageClasses}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: isLoaded ? 1 : 0 }}
-            transition={{ duration: 0.5 }}
-            {...(otherImgProps as Record<string, unknown>)}
+            {...otherImgProps}
             onLoad={onImgLoad}
             onError={onImgError}
             style={mergedStyle}
           />
         </picture>
       ) : (
-        <motion.img
+        <img
           ref={imgRef}
           src={imageSrc || undefined}
           srcSet={effectiveSrcSet}
@@ -308,10 +290,7 @@ export const LazyImage = ({
           loading="lazy"
           decoding="async"
           className={imageClasses}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: isLoaded ? 1 : 0 }}
-          transition={{ duration: 0.5 }}
-          {...(otherImgProps as Record<string, unknown>)}
+          {...otherImgProps}
           onLoad={onImgLoad}
           onError={onImgError}
           style={mergedStyle}

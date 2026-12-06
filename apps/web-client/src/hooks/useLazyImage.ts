@@ -3,71 +3,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export type LazyImageStatus = 'idle' | 'loading' | 'loaded' | 'error';
 
 /**
- * Hook para lazy loading de imágenes usando Intersection Observer,
- * ligando el estado `loaded`/`error` a eventos reales de carga (`onLoad`/`onError`)
- * y soportando modo `eager` inmediato para candidatos LCP (`priority={true}`).
+ * Hook simplificado de estado de carga de imágenes (Spec 020 R-007):
+ * - Expone `src` inmediatamente para no ocultar el recurso al preload scanner del navegador.
+ * - Delega el diferimiento en `loading="lazy"` nativo (excepto `eager = true`).
+ * - Mantiene estado real `loading`/`loaded`/`error` ligado a `onLoad`/`onError`.
  */
-export const useLazyImage = (src: string, placeholder?: string, eager = false) => {
-  const [shouldLoad, setShouldLoad] = useState(Boolean(eager));
-  const [status, setStatus] = useState<LazyImageStatus>(() => (eager && src ? 'loading' : 'idle'));
+export const useLazyImage = (src: string, placeholder?: string, _eager = false) => {
+  const [status, setStatus] = useState<LazyImageStatus>(() => (src ? 'loading' : 'idle'));
   const imgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    if (!src) {
-      setStatus('idle');
-      return;
-    }
+    setStatus(src ? 'loading' : 'idle');
+  }, [src]);
 
-    if (eager) {
-      setShouldLoad(true);
-      setStatus('loading');
-      return;
-    }
-
-    setStatus(shouldLoad ? 'loading' : 'idle');
-  }, [src, eager, shouldLoad]);
-
-  useEffect(() => {
-    if (eager || shouldLoad) {
-      return;
-    }
-
-    if (typeof IntersectionObserver === 'undefined') {
-      setShouldLoad(true);
-      setStatus(src ? 'loading' : 'idle');
-      return;
-    }
-
-    const imgElement = imgRef.current;
-    if (!imgElement) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setShouldLoad(true);
-            setStatus(src ? 'loading' : 'idle');
-            observer.unobserve(entry.target);
-            break;
-          }
-        }
-      },
-      {
-        rootMargin: '100px',
-      },
-    );
-
-    observer.observe(imgElement);
-
-    return () => {
-      observer.unobserve(imgElement);
-      observer.disconnect();
-    };
-  }, [src, eager, shouldLoad]);
-
-  const imageSrc = shouldLoad ? src : placeholder || '';
+  const imageSrc = src || placeholder || '';
+  const shouldLoad = Boolean(src);
 
   useEffect(() => {
     const imgElement = imgRef.current;

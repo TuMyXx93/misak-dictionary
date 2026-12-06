@@ -1,7 +1,7 @@
 /**
  * Admin Home Routes
  * Spec 017 (R-008, R-009, R-016) — Gestión administrativa del carrusel Hero
- * (`hero_slides`) y de los 7 slots del Home (`home_slots`).
+ * (`hero_slides`) y de los slots dinámicos del Home (`home_slots`).
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';

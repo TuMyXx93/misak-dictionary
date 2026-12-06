@@ -218,6 +218,11 @@ describe('CamposIndex', () => {
 
     const img = container.querySelector('img[alt="Casa tradicional Misak en Guambía"]');
     expect(img).toBeInTheDocument();
+    expect(img).toHaveAttribute('fetchpriority', 'high');
     expect(container.querySelector('.misak-field-icon')).toBeNull();
+
+    // Tarjeta inicial LCP renderiza inmediatamente visible sin initial="hidden" (opacity: 0)
+    const linkCard = container.querySelector('a[href="/campos/ya"]');
+    expect(linkCard?.parentElement).not.toHaveStyle({ opacity: '0' });
   });
 });

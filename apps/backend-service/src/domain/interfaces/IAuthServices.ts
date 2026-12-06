@@ -137,6 +137,19 @@ export interface IUserRepository {
 }
 
 /**
+ * Entrada para rotación atómica transaccional de sesión (CAS + creación sucesora)
+ */
+export interface RotateSessionInput {
+  oldSessionId: string;
+  userId: bigint;
+  token: string;
+  ipAddress?: string | undefined;
+  userAgent?: string | undefined;
+  expiresAt: Date;
+  familyId: string;
+}
+
+/**
  * Repositorio de sesiones
  */
 export interface ISessionRepository {
@@ -151,6 +164,11 @@ export interface ISessionRepository {
     expiresAt: Date;
     familyId?: string | undefined;
   }): Promise<Session>;
+
+  /**
+   * Rotación atómica CAS dentro de transacción (revoca la sesión previa si revoked_at IS NULL y crea la sucesora)
+   */
+  rotateSession?(data: RotateSessionInput): Promise<Session | null>;
 
   /**
    * Buscar sesión por token

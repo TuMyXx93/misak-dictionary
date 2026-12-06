@@ -25,6 +25,8 @@ import {
   buildPublicMediaStreamUrl,
   buildWebpSrcSet,
   publicVisualMediaToLightboxItem,
+  resolveApiAssetUrl,
+  resolveBestVariantUrl,
 } from '@/utils/mediaUrl';
 import { CulturalVideoPlayer } from './CulturalVideoPlayer';
 
@@ -83,6 +85,9 @@ registerCulturalResourceAdapter({
   renderViewer: (item) => (
     <LazyImage
       src={item.src}
+      webpSrcSet={item.webpSrcSet}
+      sizes={item.sizes}
+      priority
       alt={item.alt}
       width={item.anchoPx ?? undefined}
       height={item.altoPx ?? undefined}
@@ -144,7 +149,23 @@ export function toLightboxMediaItem(
   media: CulturalMediaSummary,
   fallbackTitle: string,
 ): CulturalMediaItem {
-  const src = media.streamUrl ?? `/api/media/${media.uuid}/stream`;
+  const baseSrc = media.streamUrl
+    ? resolveApiAssetUrl(media.streamUrl)
+    : buildPublicMediaStreamUrl(media.uuid);
+  const isImage = media.tipo === 'imagen';
+  const webpSrcSet =
+    isImage && media.variantes && media.variantes.length > 0
+      ? buildWebpSrcSet(media.uuid, media.variantes)
+      : undefined;
+  const src =
+    isImage && media.variantes && media.variantes.length > 0
+      ? resolveBestVariantUrl(
+          media.uuid,
+          media.variantes,
+          ['medium_1024', 'hero_1600', 'card_640'],
+          baseSrc,
+        )
+      : baseSrc;
   const posterUrl =
     media.posterUrl ?? (media.posterUuid ? `/api/media/${media.posterUuid}/stream` : null);
   const defaultPrefix =
@@ -158,6 +179,7 @@ export function toLightboxMediaItem(
     uuid: media.uuid,
     tipo: media.tipo,
     src,
+    ...(webpSrcSet ? { webpSrcSet, sizes: '(max-width: 768px) 92vw, 896px' } : {}),
     alt: media.descripcionEspanol ?? defaultPrefix,
     mimetype: media.mimetype,
     posterUrl,
@@ -336,7 +358,12 @@ export const SectionMediaShowcase = ({
               className="relative min-w-[48px] min-h-[48px] w-20 h-14 sm:w-24 sm:h-16 shrink-0 overflow-hidden rounded-xl border border-[#0055AA]/50 bg-black/70 hover:border-[#E52D6D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] cursor-pointer"
             >
               <LazyImage
-                src={buildPublicMediaStreamUrl(img.uuid, { variant: 'thumb_320' })}
+                src={resolveBestVariantUrl(
+                  img.uuid,
+                  img.variants,
+                  ['thumb_320', 'card_640'],
+                  img.fallbackUrl,
+                )}
                 webpSrcSet={buildWebpSrcSet(img.uuid, img.variants)}
                 sizes="96px"
                 alt={img.altText || `${title} — fotografía ${idx + 1}`}

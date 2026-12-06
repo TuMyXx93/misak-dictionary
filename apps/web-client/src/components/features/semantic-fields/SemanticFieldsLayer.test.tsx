@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,7 +63,7 @@ describe('SemanticFieldsLayer', () => {
     );
   });
 
-  it('abre y cierra el modal si un slot futuro llega sin campo asignado', async () => {
+  it('abre y cierra el modal con teclado y devuelve el foco al botón disparador si un slot futuro llega sin campo asignado', async () => {
     vi.mocked(fetchHomeSlots).mockResolvedValueOnce([
       {
         id: '99',
@@ -81,7 +81,10 @@ describe('SemanticFieldsLayer', () => {
       </MemoryRouter>,
     );
     const futureButton = await screen.findByLabelText(/^Explorar campo Campo futuro:/);
-    await user.click(futureButton);
+    act(() => {
+      futureButton.focus();
+    });
+    await user.keyboard('{Enter}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     const closeButton = screen.getByText('Cerrar');
@@ -89,6 +92,7 @@ describe('SemanticFieldsLayer', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
+    expect(futureButton).toHaveFocus();
   });
 
   it('navega a /campos/ya, /campos/tusrmera y /campos/namui-nu-piro cuando tienen slug activo', async () => {

@@ -241,7 +241,7 @@ describe('UsuariosPage (T-048, R-004, R-005, R-006)', () => {
     render(<UsuariosPage />);
 
     const resetButton = screen.getByRole('button', {
-      name: /restablecer contraseña de editor@namtrik\.org/i,
+      name: /restablecer clave de editor@namtrik\.org/i,
     });
     await userEvent.click(resetButton);
 

@@ -16,12 +16,12 @@ import {
   DirectDatabaseUrlRequiredError,
 } from '../src/shared/config/directDatabaseGuard.js';
 import { prisma } from '../src/shared/config/prisma.js';
+import { readCliFlagValue } from '../src/shared/utils/cliFlags.js';
 
 function leerArgumentos(argv: string[]): { aplicar: boolean; aprobadoPor: string | undefined } {
-  const idx = argv.indexOf('--approved-by');
   return {
     aplicar: argv.includes('--apply'),
-    aprobadoPor: idx === -1 ? undefined : argv[idx + 1],
+    aprobadoPor: readCliFlagValue(argv, '--approved-by'),
   };
 }
 
@@ -46,9 +46,8 @@ function imprimirInforme(informe: InformeConsolidacion): void {
 }
 
 async function main(): Promise<void> {
-  const args = leerArgumentos(process.argv.slice(2));
-
   try {
+    const args = leerArgumentos(process.argv.slice(2));
     assertDirectDatabaseUrl(process.env.DATABASE_URL, 'lexicon:consolidate');
     const useCase = new LexiconConsolidationUseCase(prisma);
     const informe = await useCase.ejecutar({

@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   ISessionRepository,
   IUserRepository,
 } from '../../../domain/interfaces/IAuthServices.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { clearRbacCache, defaultRbacMicroCache } from '../../../shared/auth/rbacMicroCache.js';
+import { RefreshGraceStore } from '../auth/RefreshGraceStore.js';
 import { ToggleUserStatusUseCase } from './ToggleUserStatusUseCase.js';
 
 describe('ToggleUserStatusUseCase', () => {
@@ -16,7 +18,11 @@ describe('ToggleUserStatusUseCase', () => {
   let mockSessionRepository: { revokeAllForUser: ReturnType<typeof vi.fn> };
   let mockAuditService: { record: ReturnType<typeof vi.fn> };
 
+  let graceStore: RefreshGraceStore;
+
   beforeEach(() => {
+    clearRbacCache();
+    graceStore = new RefreshGraceStore({ ttlMs: 15_000 });
     mockUserRepository = {
       findByIdWithRoles: vi.fn(),
       toggleActive: vi.fn(),
@@ -33,7 +39,13 @@ describe('ToggleUserStatusUseCase', () => {
       mockUserRepository as unknown as IUserRepository,
       mockSessionRepository as unknown as ISessionRepository,
       mockAuditService as unknown as AuditService,
+      graceStore,
     );
+  });
+
+  afterEach(() => {
+    clearRbacCache();
+    graceStore.clear();
   });
 
   it('impide auto-suspensión de cuenta (R-004)', async () => {
@@ -97,11 +109,22 @@ describe('ToggleUserStatusUseCase', () => {
     ).rejects.toThrow('No es posible desactivar al último super_admin');
   });
 
-  it('suspende usuario, revoca sesiones y audita motivo', async () => {
+  it('suspende usuario, revoca sesiones, purga cachés RBAC/gracia por userId y audita motivo', async () => {
     const targetUser = {
       id: BigInt(5),
       roles: [{ role: { name: 'content_admin' } }],
     };
+    defaultRbacMicroCache.setPermissions(BigInt(5), ['dictionary:write']);
+    defaultRbacMicroCache.setAccountStatus(BigInt(5), {
+      isActive: true,
+      mustChangePassword: false,
+    });
+    graceStore.saveGraceEntry({
+      oldTokenHash: 'rt-user-5',
+      familyId: 'fam-5',
+      userId: BigInt(5),
+      result: { tokens: { accessToken: 'at', refreshToken: 'rt2', expiresIn: 900 } },
+    });
     mockUserRepository.findByIdWithRoles.mockResolvedValue(targetUser);
     mockUserRepository.toggleActive.mockResolvedValue({ ...targetUser, isActive: false });
 
@@ -116,6 +139,9 @@ describe('ToggleUserStatusUseCase', () => {
 
     expect(result.isActive).toBe(false);
     expect(mockSessionRepository.revokeAllForUser).toHaveBeenCalledWith(BigInt(5));
+    expect(defaultRbacMicroCache.getPermissions(BigInt(5))).toBeNull();
+    expect(defaultRbacMicroCache.getAccountStatus(BigInt(5))).toBeNull();
+    expect(graceStore.getGraceEntry('rt-user-5')).toBeNull();
     expect(mockAuditService.record).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'user.deactivate',

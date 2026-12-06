@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearRbacCache } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { adminPapeleraRoutes } from './adminPapeleraRoutes.js';
@@ -50,6 +51,7 @@ describe('adminPapeleraRoutes — Acceso acotado de media_admin (Spec 017 R-005)
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    clearRbacCache();
     mockPermissions = [];
     app = Fastify();
     app.setErrorHandler((err, _req, reply) => {
@@ -65,6 +67,7 @@ describe('adminPapeleraRoutes — Acceso acotado de media_admin (Spec 017 R-005)
   });
 
   afterEach(async () => {
+    clearRbacCache();
     await app.close();
   });
 

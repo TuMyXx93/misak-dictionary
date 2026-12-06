@@ -3,13 +3,23 @@
  * @description Pruebas unitarias para ChangePasswordUseCase (R-028).
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PasswordService } from '../../../infrastructure/auth/PasswordService.js';
 import type { UserRepository } from '../../../infrastructure/repositories/UserRepository.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { clearRbacCache, defaultRbacMicroCache } from '../../../shared/auth/rbacMicroCache.js';
 import { ChangePasswordUseCase } from './ChangePasswordUseCase.js';
+import { RefreshGraceStore } from './RefreshGraceStore.js';
 
 describe('ChangePasswordUseCase', () => {
+  beforeEach(() => {
+    clearRbacCache();
+  });
+
+  afterEach(() => {
+    clearRbacCache();
+  });
+
   const mockUser = {
     id: 1n,
     username: 'admin',
@@ -38,10 +48,20 @@ describe('ChangePasswordUseCase', () => {
       record: vi.fn().mockResolvedValue(undefined),
     } as unknown as AuditService;
 
+    const graceStore = new RefreshGraceStore({ ttlMs: 15_000 });
+    graceStore.saveGraceEntry({
+      oldTokenHash: 'rt-user-1',
+      familyId: 'fam-1',
+      userId: 1n,
+      result: { tokens: { accessToken: 'at', refreshToken: 'rt2', expiresIn: 900 } },
+    });
+    defaultRbacMicroCache.setAccountStatus(1n, { isActive: true, mustChangePassword: true });
+
     const useCase = new ChangePasswordUseCase(
       mockUserRepository,
       mockPasswordService,
       mockAuditService,
+      graceStore,
     );
 
     const result = await useCase.execute({
@@ -52,6 +72,8 @@ describe('ChangePasswordUseCase', () => {
     });
 
     expect(result.success).toBe(true);
+    expect(defaultRbacMicroCache.getAccountStatus(1n)).toBeNull();
+    expect(graceStore.getGraceEntry('rt-user-1')).toBeNull();
     expect(mockPasswordService.compare).toHaveBeenCalledWith(
       'OldPassword123!',
       'hashed_old_password',

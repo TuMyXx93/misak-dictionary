@@ -18,6 +18,7 @@ import {
   DirectDatabaseUrlRequiredError,
 } from '../src/shared/config/directDatabaseGuard.js';
 import { prisma } from '../src/shared/config/prisma.js';
+import { readCliFlagValue } from '../src/shared/utils/cliFlags.js';
 
 interface Argumentos {
   aplicar: boolean;
@@ -26,15 +27,13 @@ interface Argumentos {
 }
 
 function leerArgumentos(argv: string[]): Argumentos {
-  const indiceAprobador = argv.indexOf('--approved-by');
-  const indiceDirectorio = argv.indexOf('--dir');
   const directorioPorDefecto = resolve(import.meta.dirname, '../../../data/taxonomy/v1');
+  const dirFlag = readCliFlagValue(argv, '--dir');
 
   return {
     aplicar: argv.includes('--apply'),
-    aprobadoPor: indiceAprobador === -1 ? undefined : argv[indiceAprobador + 1],
-    directorio:
-      indiceDirectorio === -1 ? directorioPorDefecto : resolve(argv[indiceDirectorio] ?? ''),
+    aprobadoPor: readCliFlagValue(argv, '--approved-by'),
+    directorio: dirFlag ? resolve(dirFlag) : directorioPorDefecto,
   };
 }
 
@@ -80,9 +79,8 @@ function imprimirInforme(informe: InformeImportacion): void {
 }
 
 async function main(): Promise<number> {
-  const argumentos = leerArgumentos(process.argv.slice(2));
-
   try {
+    const argumentos = leerArgumentos(process.argv.slice(2));
     assertDirectDatabaseUrl(process.env.DATABASE_URL, 'taxonomy:import');
     const caso = new TaxonomyImportUseCase();
     const informe = await caso.ejecutar({

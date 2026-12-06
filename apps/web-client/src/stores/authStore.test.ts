@@ -11,6 +11,39 @@ describe('authStore (R-002)', () => {
     expect(state.user).toBeNull();
     expect(state.accessToken).toBeNull();
     expect(state.isAuthenticated).toBe(false);
+    expect(state.connectionIssue).toBeNull();
+  });
+
+  it('gestiona connectionIssue de forma no destructiva y lo limpia en setSession/clearSession (Spec 020 R-002)', () => {
+    const user = {
+      userId: '1',
+      username: 'editor',
+      roles: ['linguistic_editor'],
+      permissions: ['dictionary:read'],
+    };
+
+    useAuthStore.getState().setSession(user, 'token-1');
+    useAuthStore.getState().setConnectionIssue({
+      kind: 'upstream',
+      statusCode: 503,
+      message: 'Backend iniciando',
+      occurredAt: 1234,
+    });
+
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(useAuthStore.getState().connectionIssue?.statusCode).toBe(503);
+
+    useAuthStore.getState().clearConnectionIssue();
+    expect(useAuthStore.getState().connectionIssue).toBeNull();
+
+    useAuthStore.getState().setConnectionIssue({
+      kind: 'network',
+      statusCode: 0,
+      message: 'Sin red',
+      occurredAt: 2000,
+    });
+    useAuthStore.getState().setAccessToken('token-2');
+    expect(useAuthStore.getState().connectionIssue).toBeNull();
   });
 
   it('setSession establece usuario, token e isAuthenticated en true', () => {
@@ -76,6 +109,39 @@ describe('authStore (R-002)', () => {
     expect(state.user).toBeNull();
     expect(state.accessToken).toBeNull();
     expect(state.isAuthenticated).toBe(false);
+    expect(state.connectionIssue).toBeNull();
+  });
+
+  it('gestiona connectionIssue de forma no destructiva y lo limpia en setSession/clearSession (Spec 020 R-002)', () => {
+    const user = {
+      userId: '1',
+      username: 'editor',
+      roles: ['linguistic_editor'],
+      permissions: ['dictionary:read'],
+    };
+
+    useAuthStore.getState().setSession(user, 'token-1');
+    useAuthStore.getState().setConnectionIssue({
+      kind: 'upstream',
+      statusCode: 503,
+      message: 'Backend iniciando',
+      occurredAt: 1234,
+    });
+
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(useAuthStore.getState().connectionIssue?.statusCode).toBe(503);
+
+    useAuthStore.getState().clearConnectionIssue();
+    expect(useAuthStore.getState().connectionIssue).toBeNull();
+
+    useAuthStore.getState().setConnectionIssue({
+      kind: 'network',
+      statusCode: 0,
+      message: 'Sin red',
+      occurredAt: 2000,
+    });
+    useAuthStore.getState().setAccessToken('token-2');
+    expect(useAuthStore.getState().connectionIssue).toBeNull();
   });
 
   describe('firstAllowedRoute', () => {

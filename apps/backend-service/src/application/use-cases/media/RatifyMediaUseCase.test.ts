@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MedioCultural } from '../../../domain/entities/MedioCultural.js';
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { RatifiedMediaMetaCache } from './RatifiedMediaMetaCache.js';
 import { RatifyMediaUseCase } from './RatifyMediaUseCase.js';
 
 describe('RatifyMediaUseCase', () => {
@@ -257,5 +258,22 @@ describe('RatifyMediaUseCase', () => {
 
     expect(result.estado).toBe('ratificado');
     expect(mockMediaRepo.ratify).toHaveBeenCalledWith(BigInt(5), BigInt(1), undefined);
+  });
+
+  it('invalida RatifiedMediaMetaCache al ratificar un medio (T-010 / R-006)', async () => {
+    const cache = new RatifiedMediaMetaCache();
+    const invalidateSpy = vi.spyOn(cache, 'invalidate');
+    const ucWithCache = new RatifyMediaUseCase(mockMediaRepo, mockAuditService, cache);
+
+    vi.mocked(mockMediaRepo.findById).mockResolvedValue(mockDraftMedio);
+    vi.mocked(mockMediaRepo.ratify).mockResolvedValue({
+      ...mockDraftMedio,
+      estado: 'ratificado',
+      ratificadoPorId: BigInt(9),
+      ratificadoAt: new Date(),
+    });
+
+    await ucWithCache.execute({ id: BigInt(5), actorUserId: BigInt(9) });
+    expect(invalidateSpy).toHaveBeenCalledWith(mockDraftMedio.uuid);
   });
 });

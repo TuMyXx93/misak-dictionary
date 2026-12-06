@@ -81,6 +81,13 @@ export interface PublicHeroSlide extends PublicVisualMedia {
   tituloCortoEspanol: string | null;
 }
 
+export interface PublicMediaVariantSummary {
+  perfil: 'thumb_320' | 'card_640' | 'medium_1024' | 'hero_1600';
+  anchoPx: number;
+  hashPrefix: string;
+  url: string;
+}
+
 export interface CulturalMediaSummary {
   id?: string;
   uuid: string;
@@ -102,6 +109,7 @@ export interface CulturalMediaSummary {
   descripcionNamtrik?: string | null;
   licenciaComunitaria?: string;
   metadata?: Record<string, unknown> | null;
+  variantes?: PublicMediaVariantSummary[];
 }
 
 export interface SemanticFieldSummary {

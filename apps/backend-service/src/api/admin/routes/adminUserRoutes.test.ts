@@ -9,6 +9,7 @@
 
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defaultRefreshGraceStore } from '../../../application/use-cases/auth/RefreshGraceStore.js';
 import { adminUserRoutes, cleanString, generateCandidateUsername } from './adminUserRoutes.js';
 
 // Mocks de repositorio y use cases
@@ -39,10 +40,17 @@ vi.mock('../../../infrastructure/repositories/UserRepository.js', () => ({
   },
 }));
 
+const mockRevokeAllForUser = vi.fn(async () => 1);
+const mockInvalidateRbacCache = vi.fn();
+
 vi.mock('../../../infrastructure/repositories/SessionRepository.js', () => ({
   SessionRepository: class {
-    revokeAllForUser = vi.fn(async () => 1);
+    revokeAllForUser = mockRevokeAllForUser;
   },
+}));
+
+vi.mock('../../../shared/auth/rbacMicroCache.js', () => ({
+  invalidateRbacCache: (userId: bigint) => mockInvalidateRbacCache(userId),
 }));
 
 vi.mock('../../../infrastructure/auth/PasswordService.js', () => ({
@@ -334,6 +342,78 @@ describe('adminUserRoutes endpoints', () => {
       expect(mockUnlockUser).toHaveBeenCalledWith(10n);
       const body = JSON.parse(res.body);
       expect(body.message).toContain('desbloqueada exitosamente');
+    });
+  });
+
+  describe('PATCH /api/admin/users/:id (hardening isActive)', () => {
+    it('invalida micro-caché RBAC, purga grace store y revoca sesiones al desactivar vía PATCH', async () => {
+      const purgeSpy = vi.spyOn(defaultRefreshGraceStore, 'purgeByUserId');
+      mockFindByIdWithRoles.mockResolvedValue({
+        id: 10n,
+        email: 'ana@misak.local',
+        username: 'ana.calambas',
+        fullName: 'Ana Calambás',
+        nombres: 'Ana',
+        apellidos: 'Calambás',
+        isActive: true,
+        roles: [{ roleId: 2n, role: { id: 2n, name: 'content_admin' } }],
+      });
+      mockUpdate.mockResolvedValue({
+        id: 10n,
+        email: 'ana@misak.local',
+        username: 'ana.calambas',
+        fullName: 'Ana Calambás',
+        nombres: 'Ana',
+        apellidos: 'Calambás',
+        isActive: false,
+      });
+
+      const res = await app.inject({
+        method: 'PATCH',
+        url: '/api/admin/users/10',
+        payload: { isActive: false },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(mockInvalidateRbacCache).toHaveBeenCalledWith(10n);
+      expect(purgeSpy).toHaveBeenCalledWith(10n);
+      expect(mockRevokeAllForUser).toHaveBeenCalledWith(10n);
+      purgeSpy.mockRestore();
+    });
+
+    it('invalida micro-caché RBAC y purga grace store sin revocar sesiones al reactivar vía PATCH', async () => {
+      const purgeSpy = vi.spyOn(defaultRefreshGraceStore, 'purgeByUserId');
+      mockFindByIdWithRoles.mockResolvedValue({
+        id: 10n,
+        email: 'ana@misak.local',
+        username: 'ana.calambas',
+        fullName: 'Ana Calambás',
+        nombres: 'Ana',
+        apellidos: 'Calambás',
+        isActive: false,
+        roles: [{ roleId: 2n, role: { id: 2n, name: 'content_admin' } }],
+      });
+      mockUpdate.mockResolvedValue({
+        id: 10n,
+        email: 'ana@misak.local',
+        username: 'ana.calambas',
+        fullName: 'Ana Calambás',
+        nombres: 'Ana',
+        apellidos: 'Calambás',
+        isActive: true,
+      });
+
+      const res = await app.inject({
+        method: 'PATCH',
+        url: '/api/admin/users/10',
+        payload: { isActive: true },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(mockInvalidateRbacCache).toHaveBeenCalledWith(10n);
+      expect(purgeSpy).toHaveBeenCalledWith(10n);
+      expect(mockRevokeAllForUser).not.toHaveBeenCalled();
+      purgeSpy.mockRestore();
     });
   });
 });

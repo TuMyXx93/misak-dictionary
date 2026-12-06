@@ -50,6 +50,11 @@ build
 # Coverage
 coverage
 
+# Playwright E2E
+playwright-report/
+test-results/
+e2e/.e2e-state.json
+
 # Prisma compiled & generated artifacts
 apps/backend-service/prisma/*.js
 apps/backend-service/prisma/*.js.map

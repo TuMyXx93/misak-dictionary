@@ -1212,3 +1212,15 @@ body:has(dialog.misak-search-dialog[open]) .misak-field-icon * {
     }
   }
 }
+
+.misak-term-row-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 136px;
+}
+
+.misak-term-row-item:has([data-deep-linked='true']),
+.misak-term-row-item:has(:target),
+.misak-term-row-item[data-deep-linked='true'],
+.misak-term-row-item:target {
+  content-visibility: visible;
+}

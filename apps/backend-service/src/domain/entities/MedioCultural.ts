@@ -133,6 +133,33 @@ export interface MedioVarianteInfo {
   createdAt: Date;
 }
 
+export interface MedioStreamVariantRecord {
+  perfil: string;
+  formato: string;
+  objectKey: string;
+  mimeType: string;
+  anchoPx: number;
+  altoPx: number;
+  sizeBytes: number;
+  hashSha256: string;
+}
+
+export interface MedioStreamRecord {
+  id: bigint;
+  uuid: string;
+  tipo: TipoMedio;
+  estado: EstadoMedio;
+  filename: string;
+  originalName: string;
+  mimetype: string;
+  sizeBytes: bigint;
+  hashSha256: string;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+  variantes?: MedioStreamVariantRecord[] | undefined;
+}
+
 export interface MedioUsosSummary {
   heroSlides: number;
   taxonomiaPortadas: number;

@@ -5,6 +5,7 @@ import type {
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
 import { AppError } from '../../../shared/errors/AppError.js';
+import { type RatifiedMediaMetaCache, ratifiedMediaMetaCache } from './RatifiedMediaMetaCache.js';
 
 export interface UpdateMediaMetadataInput {
   id: bigint;
@@ -67,6 +68,7 @@ export class UpdateMediaMetadataUseCase {
   constructor(
     private readonly mediaRepository: IMedioCulturalRepository,
     private readonly auditService: AuditService,
+    private readonly metaCache: RatifiedMediaMetaCache = ratifiedMediaMetaCache,
   ) {}
 
   async execute(input: UpdateMediaMetadataInput): Promise<MedioCultural> {
@@ -174,18 +176,23 @@ export class UpdateMediaMetadataUseCase {
     });
 
     if (this.mediaRepository.withTransaction) {
-      return this.mediaRepository.withTransaction(async (txRepo, txClient) => {
-        const updated = await txRepo.updateMetadata(
+      const updated = await this.mediaRepository.withTransaction(async (txRepo, txClient) => {
+        const saved = await txRepo.updateMetadata(
           input.id,
           effectivePayload,
           input.expectedVersion,
         );
         await this.auditService.recordInTx(
           txClient as Parameters<AuditService['recordInTx']>[0],
-          buildAuditData(updated),
+          buildAuditData(saved),
         );
-        return updated;
+        return saved;
       });
+      this.metaCache.invalidate(existing.uuid);
+      if (updated.uuid !== existing.uuid) {
+        this.metaCache.invalidate(updated.uuid);
+      }
+      return updated;
     }
 
     const updated = await this.mediaRepository.updateMetadata(
@@ -194,6 +201,10 @@ export class UpdateMediaMetadataUseCase {
       input.expectedVersion,
     );
     await this.auditService.record(buildAuditData(updated));
+    this.metaCache.invalidate(existing.uuid);
+    if (updated.uuid !== existing.uuid) {
+      this.metaCache.invalidate(updated.uuid);
+    }
 
     return updated;
   }

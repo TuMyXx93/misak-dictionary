@@ -3,16 +3,8 @@ name: reviewer
 description: >-
   Agente de code review en modo read-only. Analiza calidad de codigo, seguridad, performance, arquitectura y adherencia a convenciones. NUNCA modifica archivos. Usa este agente para revisar codigo antes de merge o para auditorias.
 tools:
-  - view_file
-  - view_file_outline
-  - view_code_item
-  - list_dir
-  - grep_search
-  - find_by_name
+  - read_file
   - run_command
-  - call_mcp_tool
-  - list_resources
-  - read_resource
 model: inherit
 subagent: true
 mainAgent: true

@@ -386,4 +386,68 @@ describe('PrismaMedioCulturalRepository', () => {
       },
     });
   });
+
+  it('findByUuidForStream usa select estrecho sin MEDIO_RELATION_INCLUDE de tablas editoriales (T-010 / R-006)', async () => {
+    const streamRecord = {
+      id: mockMedio.id,
+      uuid: mockMedio.uuid,
+      tipo: 'imagen',
+      estado: 'ratificado',
+      filename: 'media/imagen/2026/12/uuid/original.jpg',
+      originalName: 'territorio.jpg',
+      mimetype: 'image/jpeg',
+      sizeBytes: 120000n,
+      hashSha256: mockMedio.hashSha256,
+      createdAt: mockMedio.createdAt,
+      updatedAt: mockMedio.updatedAt,
+      deletedAt: null,
+      variantes: [
+        {
+          perfil: 'thumb_320',
+          formato: 'webp',
+          objectKey: 'media/imagen/2026/12/uuid/thumb_320.webp',
+          mimeType: 'image/webp',
+          anchoPx: 320,
+          altoPx: 240,
+          sizeBytes: 4200,
+          hashSha256: 'a'.repeat(64),
+        },
+      ],
+    };
+    mockDb.medioCultural.findFirst.mockResolvedValue(streamRecord);
+
+    const result = await repository.findByUuidForStream(mockMedio.uuid);
+
+    expect(result).toEqual(streamRecord);
+    const callArg = mockDb.medioCultural.findFirst.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(callArg.where).toEqual({ uuid: mockMedio.uuid, deletedAt: null });
+    expect(callArg.include).toBeUndefined();
+    expect(callArg.select).toEqual({
+      id: true,
+      uuid: true,
+      tipo: true,
+      estado: true,
+      filename: true,
+      originalName: true,
+      mimetype: true,
+      sizeBytes: true,
+      hashSha256: true,
+      createdAt: true,
+      updatedAt: true,
+      deletedAt: true,
+      variantes: {
+        orderBy: { anchoPx: 'asc' },
+        select: {
+          perfil: true,
+          formato: true,
+          objectKey: true,
+          mimeType: true,
+          anchoPx: true,
+          altoPx: true,
+          sizeBytes: true,
+          hashSha256: true,
+        },
+      },
+    });
+  });
 });

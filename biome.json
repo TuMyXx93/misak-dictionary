@@ -12,6 +12,8 @@
       "!**/dist",
       "!**/build",
       "!**/coverage",
+      "!**/playwright-report",
+      "!**/test-results",
       "!**/.vite",
       "!**/.cache",
       "!**/src/generated"

@@ -1,9 +1,9 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
-**Última Actualización**: 2026-12-04  
-**Versión**: `v0.6.0`  
-**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 019` consolidadas)  
-**Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y staging cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Free Docker + Neon PostgreSQL 18 + Cloudflare R2`) con `6` campos semánticos reales (`C1..C6`), constelación dinámica de `6` nodos, búsqueda híbrida multinivel, panel editorial RBAC endurecido y entrega multimedia `302` presignada.
+**Última Actualización**: 2026-12-06  
+**Versión**: `v0.7.0`  
+**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 020` consolidadas)  
+**Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y staging cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Free Docker + Neon PostgreSQL 18 + Cloudflare R2`) con `6` campos semánticos reales (`C1..C6`), constelación dinámica de `6` nodos, búsqueda híbrida multinivel, panel editorial RBAC endurecido y entrega multimedia mismo origen `200`/`206` ($0 USD) con validación anti-SSRF y caché Edge/Workbox.
 
 ---
 
@@ -11,7 +11,7 @@
 
 **Wamtɵrmarɵpik — Diccionario Misak** es la plataforma digital bilingüe (`Namtrik – Castellano`) del pueblo Misak. El sistema integra una aplicación web progresiva (**PWA**) de alto rendimiento visual y cultural con un servicio **API Clean Architecture** sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18**.
 
-### Hitos Consolidados (`Spec 001` – `Spec 019`)
+### Hitos Consolidados (`Spec 001` – `Spec 020`)
 
 1. **Gobernanza SDD y Ecosistema Multi-Agente (`Spec 001`, `ADR-0001`, `ADR-0002`)**: Constitución del proyecto, contratos EARS + Gherkin, sincronización determinista `.opencode/` → `.agents/` y gates de calidad (`/version-gate`, `/docs-gate`, `/merge-gate`).
 2. **Seguridad, Autenticación y RBAC (`Spec 002`, `Spec 008`, `ADR-0004`)**: Hashing primario **Argon2id** (`@node-rs/argon2`) con migración transparente de hashes heredados, `accessToken` JWT en memoria (`15m`), `refreshToken` opaco en cookie `HttpOnly` (`7d`) con rotación *single-flight*, bloqueo ante intentos fallidos, flujo forzoso de cambio de clave temporal y 6 roles con permisos granulares.
@@ -48,6 +48,10 @@
     - **Extractor OOXML Seguro, Normalización UTS #39 y Reporte Lingüístico**: `ooxmlWorkbookReader.ts` lee paquetes `.xlsm` sin ejecutar `vbaProject.bin` resolviendo hojas vía `xl/_rels/workbook.xml.rels`, extrayendo comentarios encadenados/legados y fusiones verticales (`5 TUSRMERA!R140:R141` `Takal` y `2 YATUL !R32:R35` `Cosechar 1..4`), `namtrik.ts`/`slug.ts` aplican `NFC` y mapeo de confusables (como `\u04e9` → `ɵ`), `lexiconParser.ts` corrige colapsos de abreviaturas (`plaq.`/`plaqui.`/`plan.`), y `lexiconCodePreserver.ts` preserva códigos estables frente a reordenamientos más 52 sentidos truncados y 4 omisiones puntuales (`reporte-anomalias-equipo-linguistico.md`).
     - **Migración `0019`, Ingesta No Destructiva y Guardias Neon WAN**: Migración idempotente `0019_home_slots_canonicos_y_abreviaturas` (desacoplada para BD vacía, Dev y Neon con desplazamiento temporal de `posicion`, retiro de `sro-wammera`/`namui-nu-isuik`, retiro de `campos_estado_check` e inserción de `5` abreviaturas nuevas para llegar a `46`); `LexiconConsolidationUseCase` (`lexicon:consolidate`) consolida `C3.E009→C3.E005` y `C4.S6.E005→C4.S6.E012` transfiriendo FKs y ratificaciones; `LexiconRepository.ts` reconcilia `FormaNamtrik` in-place conservando `medios_culturales.forma_id`, realiza precarga bulk en 3 consultas para evitar timeouts WAN (`LEXICON_IMPORT_TX_TIMEOUT_MS=600000`, `equivalenciasBilingues.ts` por lotes con `timeout: 120000`) y `assertDirectDatabaseUrl()` bloquea URLs `-pooler.` de Neon.
     - **Corpus `C5`–`C6`, `6` Home Slots Canónicos, SVGs Culturales y Constelación Dinámica**: Integración de `C5` *Tusrmera* (`143` términos directos sin subcampos) y `C6` *Namui nu pirɵ* (`9` subcampos `C6.S1..C6.S9`, `175` términos) para un total de `76` nodos, `1.671` sentidos y `1.789` formas Namtrik reconciliados entre Dev y Neon; `home-slots.yaml`, `taxonomySchema.ts` (`.min(1)`) y `CampoSemanticoRepository.findHomeSlots()` operan con `6` slots activos 1:1 extensibles a `N` y exponen `_count.sentidosUbicacion` en `?view=summary`; en frontend, `SemanticFieldIcon.tsx` reemplaza `flora` (Frailejón `Muin tusr` + helecho `Pinpur`) y `territory` (Cordillera `Tun`, lagunas `Pientamu`/`Ñimpisu`, cauce y estratos `Pirɵ`) alineados a W3C SVG-AAM 1.0, `SemanticFieldsLayer.tsx` recalibra la constelación para `6` nodos extensibles a `N`, `CamposIndex.tsx` habilita `C5` sin subcampos y `/admin/portada` muestra conteos dinámicos.
+17. **Resiliencia de Sesiones Admin y BD, Entrega Mismo Origen a \$0 USD y E2E (`Slow 3G` + WCAG 2.2 AA) (`Spec 020`, `ADR-0015`)**:
+    - **Frente A — Sesiones `/admin` y Conexión a BD**: `SessionRepository.rotateSession()` atómico dentro de `$transaction` (CAS `revokedAt: null`) combinado con `RefreshGraceStore` en memoria (deduplicación *in-flight* + ventana idempotente de `15 s` acotada a `512` entradas, manteniendo detección de reuso RFC 9700 y purga por `familyId`/`userId` en logout, cambio de contraseña, suspensión y reset de clave); `prisma.ts` con `keepAlive` y hooks de error de pool; mapeo unificado `isTransientDatabaseError` → `503` en `app.ts` y `AuthController.ts`; reclasificación de `/auth/me`, `/auth/logout` y `/auth/change-password` fuera de `'global'` más micro-caché RBAC de `15 s` (`rbacMicroCache.ts`) invalidada en cambios de rol/estado/clave; proxy Edge (`proxy.ts`) con `AbortSignal.timeout(28_000)` y hasta `2` reintentos `GET`/`HEAD`; y resiliencia no destructiva en `authStore.ts`/`adminHttp.ts`/`AdminLayout.tsx`/`RequireAuth.tsx` (`navigator.locks` + `BroadcastChannel`, refresh proactivo `12 min` y banner accesible `Conexión temporalmente inestable` sin perder formularios abiertos).
+    - **Frente B — Streaming Mismo Origen (`$0 USD`), Caché HTTP y WebP Progresivo**: Pages Function `functions/api/media/[uuid]/stream.ts` (mismo origen `200`/`206` en streaming directo, *pass-through* local/E2E, validación anti-SSRF en `Location` R2, whitelist estricta `Range`/`If-Range`/`If-None-Match` y `caches.default` solo imagen `200`); Workbox restringido a `request.destination === 'image'` + `statuses: [200]` (`CacheFirst` con `&h=`, `StaleWhileRevalidate` sin `&h=`); consulta liviana `findByUuidForStream()` con `RatifiedMediaMetaCache` (`60 s`, invalidada en edición, ratificación, borrado y papelera); `Cache-Control` (`public, max-age=60, stale-while-revalidate=300`) + `ETag`/`304` en catálogo del diccionario; proyección pública sin `objectKey`; consumo de variantes WebP `&h=` (`thumb_320`, `medium_1024`, `hero_1600`) en `TermRow` y `CulturalMediaLightbox`; `TermList` con `content-visibility: auto`, simplificación de `LazyImage` sin ocultar `srcSet`, eliminación de bloqueo en tarjetas LCP iniciales de `CamposIndex` y precarga adaptativa en `HeroSection`.
+    - **Frente C — Verificación E2E (`Slow 3G`), WCAG 2.2 AA e Integridad**: Infraestructura Playwright + `@axe-core/playwright` (`pnpm test:e2e`, `workers: 1`, Chromium) con guarda *fail-closed* anti-Neon (`e2e/helpers/localDbGuard.ts`), workflow `.github/workflows/e2e.yml` (`workflow_dispatch` y `pull_request` → `main` sobre `pgvector:pg18`), corrección WCAG 2.5.3 (*Label in Name*) en `UsuariosPage.tsx` y `0` cambios sobre `data/`, migraciones SQL o Neon.
 
 ---
 
@@ -57,10 +61,11 @@
 
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
-| `apps/web-client` | `104` archivos | `737` tests | `100% PASS` |
-| `apps/backend-service` (unitarios / API) | `86` archivos | `650` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`190` archivos** | **`1.387` tests** | **`100% PASS`** |
+| `apps/web-client` | `105` archivos | `764` tests | `100% PASS` |
+| `apps/backend-service` (unitarios / API) | `92` archivos | `686` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`197` archivos** | **`1.450` tests** | **`100% PASS`** |
 | `apps/backend-service` (integración PG) | `5` PASS (`32` tests) / `0` FAIL | PostgreSQL 18 (`pgvector/pgvector:pg18`, migraciones `0001`–`0019`) | `100% PASS` |
+| E2E Playwright + `@axe-core/playwright` | `4` pruebas (`57.6s`) | Chromium CDP `Slow 3G` + WCAG 2.2 AA sobre PG 18 local (`CLS <= 0.0008`) | `100% PASS` |
 
 ### Corpus y Base de Datos
 
@@ -76,8 +81,8 @@
 ### Calidad Estática, Build y PWA
 
 - **Runtime**: Node.js `24.15.0` LTS · pnpm `10.20.0` · TypeScript `5.9.3` (`0` errores en `web-client` y `backend-service`).
-- **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `476` archivos sin advertencias ni errores).
-- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `74.74 kB` (`-68.42%` vs baseline de `236.67 kB`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
+- **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `499` archivos sin advertencias ni errores).
+- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `74.80 kB` (`-68.39%` vs baseline de `236.67 kB`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
 - **Infraestructura Contenedorizada**: `docker/compose.yml` (desarrollo) y `docker/compose.prod.yml` (producción endurecida con `read_only: true`, `cap_drop: ALL`, `media_data` persistente y proxy reverso Nginx) validados con `docker compose config`.
 
 ---
@@ -85,5 +90,5 @@
 ## Próximos Pasos Previos al Lanzamiento
 
 1. **Retiro Físico Controlado de Esquema Heredado**: Crear migración Prisma dedicada (`DROP TABLE` de `palabrasm1_microcampos`, `palabrasm2_microcampos`, `palabras_modelo_1`, `palabras_modelo_2` y `password_resets`), retirar sus adaptadores residuales de lectura y actualizar el esquema Prisma tras respaldo verificado.
-2. **Hardening Menor de Clean Architecture (Deuda Técnica Diferida de `/check-arch` Spec 019)**: Extraer puerto dedicado en `LexiconConsolidationUseCase` (evitando importar `PrismaClient` directamente en `application`), incluir la guarda de filtro en el `deleteMany` de formas excedentes en `LexiconRepository` y estrechar la firma del parámetro de lote en `equivalenciasBilingues.ts`.
+2. **Hardening Menor de Clean Architecture**: Extracción del puerto restante en `LexiconConsolidationUseCase` / `equivalenciasBilingues.ts`.
 3. **Curaduría Multimedia y Ratificación Editorial**: Carga progresiva de grabaciones fonéticas de hablantes nativos e ilustraciones etnográficas desde `/admin/medios` y ratificación cultural de los campos `C5`–`C6` en `/admin/revision`.

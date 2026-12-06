@@ -44,18 +44,7 @@ const COMMAND_SKILL_MAP = {
 /**
  * Herramientas de solo lectura permitidas para el subagente `reviewer` en Antigravity.
  */
-const READ_ONLY_TOOLS = [
-  'view_file',
-  'view_file_outline',
-  'view_code_item',
-  'list_dir',
-  'grep_search',
-  'find_by_name',
-  'run_command',
-  'call_mcp_tool',
-  'list_resources',
-  'read_resource',
-];
+const READ_ONLY_TOOLS = ['read_file', 'run_command'];
 
 /**
  * Extrae frontmatter YAML simple y el cuerpo Markdown de un archivo.
@@ -286,7 +275,7 @@ function buildExpectedFiles() {
     'env-guard': {
       PreToolUse: [
         {
-          matcher: 'view_file',
+          matcher: 'read_file|view_file',
           hooks: [
             {
               type: 'command',
@@ -300,7 +289,8 @@ function buildExpectedFiles() {
     'biome-format': {
       PostToolUse: [
         {
-          matcher: 'write_to_file|replace_file_content|multi_replace_file_content',
+          matcher:
+            'write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content',
           hooks: [
             {
               type: 'command',
