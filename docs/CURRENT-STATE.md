@@ -1,7 +1,7 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
 **Última Actualización**: 2026-12-06  
-**Versión**: `v0.6.0`  
+**Versión**: `v0.7.0`  
 **Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 020` consolidadas)  
 **Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y staging cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Free Docker + Neon PostgreSQL 18 + Cloudflare R2`) con `6` campos semánticos reales (`C1..C6`), constelación dinámica de `6` nodos, búsqueda híbrida multinivel, panel editorial RBAC endurecido y entrega multimedia mismo origen `200`/`206` ($0 USD) con validación anti-SSRF y caché Edge/Workbox.
 
@@ -91,5 +91,4 @@
 
 1. **Retiro Físico Controlado de Esquema Heredado**: Crear migración Prisma dedicada (`DROP TABLE` de `palabrasm1_microcampos`, `palabrasm2_microcampos`, `palabras_modelo_1`, `palabras_modelo_2` y `password_resets`), retirar sus adaptadores residuales de lectura y actualizar el esquema Prisma tras respaldo verificado.
 2. **Hardening Menor de Clean Architecture**: Extracción del puerto restante en `LexiconConsolidationUseCase` / `equivalenciasBilingues.ts`.
-3. **Verificación de Staging y Merge Controlado a `main` (`Spec 020`)**: Desplegar e integrar en staging tras revisión, validar caché Edge en dominio propio y completar la ventana sin escrituras acordada con el equipo lingüístico antes del corte único a `main`.
-4. **Curaduría Multimedia y Ratificación Editorial**: Carga progresiva de grabaciones fonéticas de hablantes nativos e ilustraciones etnográficas desde `/admin/medios` y ratificación cultural de los campos `C5`–`C6` en `/admin/revision`.
+3. **Curaduría Multimedia y Ratificación Editorial**: Carga progresiva de grabaciones fonéticas de hablantes nativos e ilustraciones etnográficas desde `/admin/medios` y ratificación cultural de los campos `C5`–`C6` en `/admin/revision`.
