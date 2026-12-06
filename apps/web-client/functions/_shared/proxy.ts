@@ -1,12 +1,27 @@
 export interface PagesProxyEnv {
   BACKEND_ORIGIN?: string | undefined;
   EDGE_PROXY_SECRET?: string | undefined;
+  MEDIA_ALLOWED_REDIRECT_HOSTS?: string | undefined;
 }
 
 export interface PagesFunctionContext<Env = PagesProxyEnv> {
   request: Request;
   env: Env;
+  waitUntil?: ((promise: Promise<unknown>) => void) | undefined;
 }
+
+export interface ProxyFetchOptions {
+  timeoutMs?: number | undefined;
+  maxRetries?: number | undefined;
+  baseRetryDelayMs?: number | undefined;
+  randomFn?: (() => number) | undefined;
+  sleepFn?: ((ms: number) => Promise<void>) | undefined;
+}
+
+export const DEFAULT_PROXY_TIMEOUT_MS = 28_000;
+const DEFAULT_PROXY_MAX_RETRIES = 2;
+const DEFAULT_PROXY_RETRY_DELAY_MS = 250;
+const RETRYABLE_UPSTREAM_STATUS = new Set([502, 503]);
 
 export type PagesFunction<Env = PagesProxyEnv> = (
   context: PagesFunctionContext<Env>,
@@ -25,7 +40,12 @@ const HOP_BY_HOP_HEADERS = new Set([
   'upgrade',
 ]);
 
-function jsonErrorResponse(status: number, error: string, code: string, message: string): Response {
+export function jsonErrorResponse(
+  status: number,
+  error: string,
+  code: string,
+  message: string,
+): Response {
   return new Response(
     JSON.stringify({
       statusCode: status,
@@ -99,14 +119,21 @@ function extractSetCookies(headers: Headers): string[] {
   return singleCookie ? [singleCookie] : [];
 }
 
+const defaultSleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
 /**
  * Reenvía `/api/*` y `/auth/*` desde Cloudflare Pages Functions hacia `BACKEND_ORIGIN`.
  * Sanea `host`, cabeceras *hop-by-hop* RFC 9110 y `x-misak-*` entrantes, inyecta secreto de borde e IP real,
  * evita buffering y seguimiento de redirecciones (`302` hacia R2) y propaga múltiples `Set-Cookie`.
+ * Aplica AbortSignal.timeout + reintentos breves con jitter solo en `GET`/`HEAD` ante cold start (Spec 020 R-003).
  */
 export async function proxyToBackend(
   context: PagesFunctionContext<PagesProxyEnv>,
   fetchImpl: typeof fetch = fetch,
+  options: ProxyFetchOptions = {},
 ): Promise<Response> {
   const backendBase = normalizeBackendOrigin(context.env.BACKEND_ORIGIN);
   const edgeSecret = context.env.EDGE_PROXY_SECRET?.trim();
@@ -149,19 +176,67 @@ export async function proxyToBackend(
   }
 
   const method = incomingRequest.method.toUpperCase();
+  const isIdempotent = method === 'GET' || method === 'HEAD';
   const shouldIncludeBody = method !== 'GET' && method !== 'HEAD' && incomingRequest.body !== null;
 
-  const fetchOptions = {
-    method,
-    headers: upstreamHeaders,
-    redirect: 'manual',
-    ...(shouldIncludeBody ? { body: incomingRequest.body, duplex: 'half' } : {}),
-  } as RequestInit;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PROXY_TIMEOUT_MS;
+  const maxRetries = isIdempotent
+    ? Math.max(0, options.maxRetries ?? DEFAULT_PROXY_MAX_RETRIES)
+    : 0;
+  const baseRetryDelayMs = options.baseRetryDelayMs ?? DEFAULT_PROXY_RETRY_DELAY_MS;
+  const randomFn = options.randomFn ?? Math.random;
+  const sleepFn = options.sleepFn ?? defaultSleep;
 
-  let upstreamResponse: Response;
-  try {
-    upstreamResponse = await fetchImpl(targetUrl, fetchOptions);
-  } catch {
+  let upstreamResponse: Response | null = null;
+  let lastFailedResponse: Response | null = null;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const attemptSignal =
+      isIdempotent &&
+      typeof AbortSignal !== 'undefined' &&
+      typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(timeoutMs)
+        : undefined;
+
+    const fetchOptions = {
+      method,
+      headers: upstreamHeaders,
+      redirect: 'manual',
+      ...(attemptSignal ? { signal: attemptSignal } : {}),
+      ...(shouldIncludeBody ? { body: incomingRequest.body, duplex: 'half' } : {}),
+    } as RequestInit;
+
+    try {
+      const candidate = await fetchImpl(targetUrl, fetchOptions);
+      if (isIdempotent && RETRYABLE_UPSTREAM_STATUS.has(candidate.status) && attempt < maxRetries) {
+        await candidate.body?.cancel?.().catch(() => {});
+        lastFailedResponse = candidate;
+        const jitterMs = Math.floor(Math.max(0, randomFn()) * 100);
+        await sleepFn(baseRetryDelayMs * (attempt + 1) + jitterMs);
+        continue;
+      }
+      upstreamResponse = candidate;
+      break;
+    } catch {
+      if (isIdempotent && attempt < maxRetries) {
+        const jitterMs = Math.floor(Math.max(0, randomFn()) * 100);
+        await sleepFn(baseRetryDelayMs * (attempt + 1) + jitterMs);
+        continue;
+      }
+      if (lastFailedResponse) {
+        upstreamResponse = lastFailedResponse;
+        break;
+      }
+      return jsonErrorResponse(
+        502,
+        'Bad Gateway',
+        'UPSTREAM_UNAVAILABLE',
+        'El servicio de datos está iniciando o no se encuentra disponible temporalmente.',
+      );
+    }
+  }
+
+  if (!upstreamResponse) {
     return jsonErrorResponse(
       502,
       'Bad Gateway',

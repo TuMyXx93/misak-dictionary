@@ -20,6 +20,10 @@ import { createEdgeProxyGuard } from './presentation/middleware/edgeProxyGuard.j
 import { APP_VERSION, corsOrigins, env, isDevelopment, logConfig } from './shared/config/env.js';
 import { prisma } from './shared/config/prisma.js';
 import { AppError } from './shared/errors/AppError.js';
+import {
+  isTransientDatabaseError,
+  TRANSIENT_DATABASE_ERROR_BODY,
+} from './shared/errors/transientDatabaseError.js';
 import { getEffectiveClientIp } from './shared/http/clientIp.js';
 import { createRateLimitPluginOptions } from './shared/http/rateLimitPolicy.js';
 
@@ -356,25 +360,15 @@ export const buildApp = async (): Promise<FastifyInstance> => {
       });
     }
 
-    // Error de conexión con base de datos (Prisma P1001/P1002/InitializationError)
-    // biome-ignore lint/suspicious/noExplicitAny: extracción defensiva de código de error Prisma/Fastify
-    const errorCode = (error as any).code;
-    if (
-      error.name === 'PrismaClientInitializationError' ||
-      errorCode === 'P1001' ||
-      errorCode === 'P1002'
-    ) {
-      return reply.code(503).send({
-        statusCode: 503,
-        error: 'Service Unavailable',
-        code: 'SERVICE_UNAVAILABLE',
-        message:
-          'No es posible conectar con la base de datos del sistema. Intente de nuevo en unos minutos.',
-      });
+    // Error transitorio de conexión o pool con base de datos (Prisma/pg → 503)
+    if (isTransientDatabaseError(error)) {
+      request.log.warn({ err: error }, 'Error transitorio de conexión con PostgreSQL');
+      return reply.code(503).send(TRANSIENT_DATABASE_ERROR_BODY);
     }
 
     // Error HTTP del plugin sensible o AppError con código tipado
     if (error.statusCode) {
+      const errorCode = (error as { code?: unknown }).code;
       const details = error instanceof AppError && error.details ? error.details : undefined;
       return reply.code(error.statusCode).send({
         statusCode: error.statusCode,

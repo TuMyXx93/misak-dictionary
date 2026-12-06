@@ -13,6 +13,8 @@ import type {
   IUserRepository,
 } from '../../../domain/interfaces/IAuthServices.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { invalidateRbacCache } from '../../../shared/auth/rbacMicroCache.js';
+import { defaultRefreshGraceStore, type RefreshGraceStore } from '../auth/RefreshGraceStore.js';
 
 export interface ResetUserPasswordInput {
   targetUserId: bigint;
@@ -75,6 +77,7 @@ export class ResetUserPasswordUseCase {
     private readonly passwordService: IPasswordService,
     private readonly sessionRepository: ISessionRepository,
     private readonly auditService: AuditService,
+    private readonly graceStore: RefreshGraceStore = defaultRefreshGraceStore,
   ) {}
 
   async execute(input: ResetUserPasswordInput): Promise<ResetUserPasswordOutput> {
@@ -127,7 +130,9 @@ export class ResetUserPasswordUseCase {
       await this.userRepository.updatePassword(targetUserId, passwordHash);
     }
 
-    // 6. Revocar todas las sesiones previas
+    // 6. Purgar cachés de sesión/RBAC y revocar todas las sesiones previas
+    invalidateRbacCache(targetUserId);
+    this.graceStore.purgeByUserId(targetUserId);
     if (this.sessionRepository.revokeAllForUser) {
       await this.sessionRepository.revokeAllForUser(targetUserId);
     }

@@ -1,40 +1,20 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LazyImage } from './LazyImage';
 
-describe('LazyImage — Ciclo real IntersectionObserver / onLoad / onError (Spec 017 R-004)', () => {
+describe('LazyImage — Preload scanner inmediato y eventos reales onLoad / onError (Spec 020 R-007)', () => {
   afterEach(() => {
     cleanup();
-    vi.unstubAllGlobals();
   });
 
-  it('no marca loaded al intersectar ni descarga <source> hasta que intersecta y dispara onLoad/onError reales', () => {
-    let observerCallback: IntersectionObserverCallback | undefined;
-    const unobserve = vi.fn();
-    const disconnect = vi.fn();
-
-    class MockIntersectionObserver {
-      constructor(cb: IntersectionObserverCallback) {
-        observerCallback = cb;
-      }
-      observe = vi.fn();
-      unobserve = unobserve;
-      disconnect = disconnect;
-      takeRecords = vi.fn(() => []);
-      root = null;
-      rootMargin = '100px';
-      thresholds = [0];
-    }
-
-    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
-
+  it('expone src y <source srcSet> inmediatamente sin esperar IntersectionObserver, sin animate-pulse, y responde a onLoad/onError reales', () => {
     const onLoadComplete = vi.fn();
     const onErrorFallback = vi.fn();
 
     const { container } = render(
       <LazyImage
         src="/api/media/uuid-1/stream"
-        webpSrc="/api/media/uuid-1/stream?v=card_640"
+        webpSrc="/api/media/uuid-1/stream?v=card_640&h=abcd1234"
         alt="Tejido ancestral"
         fit="contain"
         objectPosition="50% 30%"
@@ -46,29 +26,20 @@ describe('LazyImage — Ciclo real IntersectionObserver / onLoad / onError (Spec
 
     const wrapper = container.firstElementChild as HTMLElement;
     expect(wrapper.className).not.toContain('min-w-[140px]');
+    expect(container.querySelector('.animate-pulse')).toBeNull();
 
-    const sourceBefore = container.querySelector('source[type="image/webp"]');
-    expect(sourceBefore).not.toHaveAttribute('srcset');
+    const source = container.querySelector('source[type="image/webp"]');
+    expect(source).toHaveAttribute('srcset', '/api/media/uuid-1/stream?v=card_640&h=abcd1234');
 
-    const imgBefore = screen.getByAltText('Tejido ancestral');
-    expect(imgBefore).toHaveClass('opacity-0');
-    expect(imgBefore).toHaveStyle({ objectPosition: '50% 30%' });
-    expect(imgBefore).toHaveAttribute('loading', 'lazy');
+    const img = screen.getByAltText('Tejido ancestral');
+    expect(img).toHaveAttribute('src', '/api/media/uuid-1/stream');
+    expect(img).toHaveClass('opacity-0');
+    expect(img).toHaveStyle({ objectPosition: '50% 30%' });
+    expect(img).toHaveAttribute('loading', 'lazy');
+    expect(img).toHaveAttribute('decoding', 'async');
 
-    // Simular intersección con viewport: activa src/srcset pero aún sigue en estado loading
-    act(() => {
-      observerCallback?.(
-        [{ isIntersecting: true, target: imgBefore } as unknown as IntersectionObserverEntry],
-        {} as IntersectionObserver,
-      );
-    });
-
-    const sourceAfter = container.querySelector('source[type="image/webp"]');
-    expect(sourceAfter).toHaveAttribute('srcset', '/api/media/uuid-1/stream?v=card_640');
-    expect(screen.getByAltText('Tejido ancestral')).toHaveClass('opacity-0');
-
-    // Solo onLoad marca loaded (opacity-100)
-    fireEvent.load(screen.getByAltText('Tejido ancestral'));
+    // Solo onLoad real marca loaded (opacity-100)
+    fireEvent.load(img);
     expect(onLoadComplete).toHaveBeenCalledTimes(1);
     expect(screen.getByAltText('Tejido ancestral')).toHaveClass('opacity-100');
 

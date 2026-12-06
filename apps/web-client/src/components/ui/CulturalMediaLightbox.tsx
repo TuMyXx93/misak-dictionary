@@ -20,6 +20,8 @@ export interface CulturalMediaItem {
   uuid?: string;
   tipo?: CulturalMediaType;
   src: string;
+  webpSrcSet?: string | undefined;
+  sizes?: string | undefined;
   alt: string;
   mimetype?: string;
   posterUrl?: string | null;
@@ -298,6 +300,12 @@ export const CulturalMediaLightbox = ({
             <LazyImage
               key={activeMedia.uuid ?? activeMedia.src}
               src={activeMedia.src}
+              webpSrcSet={activeMedia.webpSrcSet}
+              sizes={
+                activeMedia.sizes ??
+                (activeMedia.webpSrcSet ? '(max-width: 768px) 92vw, 896px' : undefined)
+              }
+              priority
               alt={activeMedia.alt}
               width={activeMedia.anchoPx ?? undefined}
               height={activeMedia.altoPx ?? undefined}

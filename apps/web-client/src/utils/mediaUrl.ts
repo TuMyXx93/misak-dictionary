@@ -12,6 +12,7 @@ export interface MediaVariantDescriptor {
   anchoPx?: number;
   width?: number;
   url?: string;
+  hashPrefix?: string | null;
   hashSha256?: string | null;
 }
 
@@ -78,6 +79,49 @@ export function buildAdminMediaStreamUrlByUuid(
   return resolveApiAssetUrl(`/api/admin/medios/uuid/${uuid}/stream${query ? `?${query}` : ''}`);
 }
 
+function resolveVariantUrl(uuid: string, variant: MediaVariantDescriptor): string {
+  const directUrl = variant.url?.trim();
+  if (directUrl) {
+    return resolveApiAssetUrl(directUrl);
+  }
+  const cleanHash =
+    variant.hashPrefix?.trim() || variant.hashSha256?.trim().slice(0, 8) || undefined;
+  return buildPublicMediaStreamUrl(uuid, {
+    variant: variant.perfil,
+    hash: cleanHash,
+  });
+}
+
+/**
+ * Resuelve la URL óptima entre variantes WebP versionadas según prioridad de perfiles,
+ * cayendo de forma segura a la URL base cuando un medio histórico carece de variantes.
+ */
+export function resolveBestVariantUrl(
+  uuid: string,
+  variants: ReadonlyArray<MediaVariantDescriptor> | undefined,
+  preferredProfiles: ReadonlyArray<string>,
+  fallbackUrl?: string,
+): string {
+  if (variants && variants.length > 0) {
+    for (const profile of preferredProfiles) {
+      const exactMatch = variants.find((variant) => variant.perfil === profile);
+      if (exactMatch) {
+        return resolveVariantUrl(uuid, exactMatch);
+      }
+    }
+
+    const sortedByWidthDesc = [...variants].sort(
+      (a, b) => (b.anchoPx ?? b.width ?? 0) - (a.anchoPx ?? a.width ?? 0),
+    );
+    const bestAvailable = sortedByWidthDesc[0];
+    if (bestAvailable) {
+      return resolveVariantUrl(uuid, bestAvailable);
+    }
+  }
+
+  return fallbackUrl ? resolveApiAssetUrl(fallbackUrl) : buildPublicMediaStreamUrl(uuid);
+}
+
 /**
  * Genera el atributo srcSet WebP a partir de variantes ordenadas por ancho ascendente.
  */
@@ -97,14 +141,7 @@ export function buildWebpSrcSet(
     .sort((a, b) => resolveWidth(a) - resolveWidth(b))
     .map((variant) => {
       const w = resolveWidth(variant);
-      if (variant.url) {
-        return `${resolveApiAssetUrl(variant.url)} ${w}w`;
-      }
-      const hashPrefix = variant.hashSha256 ? variant.hashSha256.slice(0, 8) : undefined;
-      return `${buildPublicMediaStreamUrl(uuid, {
-        variant: variant.perfil,
-        hash: hashPrefix,
-      })} ${w}w`;
+      return `${resolveVariantUrl(uuid, variant)} ${w}w`;
     });
   return entries.length > 0 ? entries.join(', ') : undefined;
 }
@@ -113,10 +150,17 @@ export function buildWebpSrcSet(
  * Adapta un objeto `PublicVisualMedia` al formato del visor `CulturalMediaLightbox`.
  */
 export function publicVisualMediaToLightboxItem(media: PublicVisualMedia, fallbackTitle: string) {
+  const webpSrcSet = buildWebpSrcSet(media.uuid, media.variants);
   return {
     uuid: media.uuid,
     tipo: 'imagen' as const,
-    src: resolveApiAssetUrl(media.fallbackUrl),
+    src: resolveBestVariantUrl(
+      media.uuid,
+      media.variants,
+      ['medium_1024', 'hero_1600', 'card_640'],
+      media.fallbackUrl,
+    ),
+    ...(webpSrcSet ? { webpSrcSet, sizes: '(max-width: 768px) 92vw, 896px' } : {}),
     alt: media.altText || fallbackTitle,
     anchoPx: media.anchoPx,
     altoPx: media.altoPx,

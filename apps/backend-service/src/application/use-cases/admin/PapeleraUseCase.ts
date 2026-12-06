@@ -11,6 +11,10 @@ import { prisma } from '../../../shared/config/prisma.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { createStorageService } from '../../../shared/storage/storage.factory.js';
 import type { IStorageService } from '../../../shared/storage/storage.service.js';
+import {
+  type RatifiedMediaMetaCache,
+  ratifiedMediaMetaCache,
+} from '../media/RatifiedMediaMetaCache.js';
 
 export const NIVELES_PAPELERA = ['campo', 'subcampo', 'microcampo', 'sentido', 'medio'] as const;
 export type NivelPapelera = (typeof NIVELES_PAPELERA)[number];
@@ -37,13 +41,14 @@ const DEFAULT_STORAGE_DELETE_RETRY_DELAY_MS = 250;
 export interface PapeleraUseCaseOptions {
   storageService?: IStorageService | undefined;
   retryDelayMs?: number | undefined;
+  metaCache?: RatifiedMediaMetaCache | undefined;
 }
 
 function isPapeleraOptions(value: unknown): value is PapeleraUseCaseOptions {
   return (
     typeof value === 'object' &&
     value !== null &&
-    ('storageService' in value || 'retryDelayMs' in value)
+    ('storageService' in value || 'retryDelayMs' in value || 'metaCache' in value)
   );
 }
 
@@ -83,6 +88,7 @@ function buildMediaCascadeWhere(nivel: Exclude<NivelPapelera, 'medio'>, id: bigi
 export class PapeleraUseCase {
   private readonly injectedStorageService?: IStorageService | undefined;
   private readonly retryDelayMs: number;
+  private readonly metaCache: RatifiedMediaMetaCache;
   private lazyStorageService?: IStorageService | undefined;
 
   constructor(
@@ -92,6 +98,7 @@ export class PapeleraUseCase {
     const resolvedOptions = isPapeleraOptions(dbOrOptions) ? dbOrOptions : maybeOptions;
     this.injectedStorageService = resolvedOptions?.storageService;
     this.retryDelayMs = resolvedOptions?.retryDelayMs ?? DEFAULT_STORAGE_DELETE_RETRY_DELAY_MS;
+    this.metaCache = resolvedOptions?.metaCache ?? ratifiedMediaMetaCache;
   }
 
   private getStorageService(): IStorageService {
@@ -272,6 +279,10 @@ export class PapeleraUseCase {
       throw error;
     }
 
+    if (nivel === 'medio' && 'uuid' in antes && typeof antes.uuid === 'string') {
+      this.metaCache.invalidate(antes.uuid);
+    }
+
     await auditService.record({
       actorUserId: actor.userId,
       actorUsername: actor.username,
@@ -378,6 +389,7 @@ export class PapeleraUseCase {
     }
 
     const archivosAPurgar: string[] = [];
+    const uuidsAInvalidar: string[] = [];
 
     await prisma.$transaction(async (tx) => {
       let cascadedMedia: Array<{
@@ -400,6 +412,9 @@ export class PapeleraUseCase {
           },
         });
         for (const medio of cascadedMedia) {
+          if (medio.uuid) {
+            uuidsAInvalidar.push(medio.uuid);
+          }
           if (medio.filename) {
             archivosAPurgar.push(medio.filename);
           }
@@ -410,6 +425,9 @@ export class PapeleraUseCase {
           }
         }
       } else if (nivel === 'medio') {
+        if ('uuid' in elemento && typeof elemento.uuid === 'string' && elemento.uuid) {
+          uuidsAInvalidar.push(elemento.uuid);
+        }
         if ('filename' in elemento && typeof elemento.filename === 'string' && elemento.filename) {
           archivosAPurgar.push(elemento.filename);
         }
@@ -459,6 +477,10 @@ export class PapeleraUseCase {
         newData: null,
       });
     });
+
+    if (uuidsAInvalidar.length > 0) {
+      this.metaCache.invalidateMany(uuidsAInvalidar);
+    }
 
     if (archivosAPurgar.length > 0) {
       await this.deleteStorageObjectsWithRetry(nivel, id, archivosAPurgar);

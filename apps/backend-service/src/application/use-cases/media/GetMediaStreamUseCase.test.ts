@@ -4,10 +4,12 @@ import type { MedioCultural } from '../../../domain/entities/MedioCultural.js';
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
 import type { IStorageService } from '../../../shared/storage/storage.service.js';
 import { GetMediaStreamUseCase } from './GetMediaStreamUseCase.js';
+import { clearRatifiedMediaMetaCache, ratifiedMediaMetaCache } from './RatifiedMediaMetaCache.js';
 
 describe('GetMediaStreamUseCase', () => {
   let useCase: GetMediaStreamUseCase;
   let mockMediaRepo: IMedioCulturalRepository;
+  let mockFindByUuidForStream: ReturnType<typeof vi.fn>;
   let mockStorage: IStorageService;
 
   const mockRatifiedMedio: MedioCultural = {
@@ -88,9 +90,12 @@ describe('GetMediaStreamUseCase', () => {
   };
 
   beforeEach(() => {
+    clearRatifiedMediaMetaCache();
+    mockFindByUuidForStream = vi.fn();
     mockMediaRepo = {
       findById: vi.fn(),
       findByUuid: vi.fn(),
+      findByUuidForStream: mockFindByUuidForStream,
       findByHash: vi.fn(),
       findBySentidoId: vi.fn(),
       findByFormaId: vi.fn(),
@@ -109,6 +114,9 @@ describe('GetMediaStreamUseCase', () => {
     };
 
     useCase = new GetMediaStreamUseCase(mockMediaRepo, mockStorage);
+    mockFindByUuidForStream.mockImplementation(async (uuid: string) =>
+      mockMediaRepo.findByUuid(uuid),
+    );
   });
 
   it('obtiene un stream completo para un medio ratificado sin cabecera Range (código 200)', async () => {
@@ -440,5 +448,52 @@ describe('GetMediaStreamUseCase', () => {
       }),
     ).rejects.toMatchObject({ statusCode: 404 });
     expect(mockStorage.getObjectStream).not.toHaveBeenCalled();
+  });
+
+  it('usa findByUuidForStream, cachea solo ratificados en RatifiedMediaMetaCache y nunca cachea borradores (T-010 / R-006)', async () => {
+    mockFindByUuidForStream.mockResolvedValue(mockImageWithVariants);
+    vi.mocked(mockStorage.getObjectStream).mockResolvedValue({
+      stream: new Readable(),
+      totalBytes: 18400,
+      start: 0,
+      end: 18399,
+      contentLength: 18400,
+      isPartial: false,
+    });
+
+    await useCase.execute({ uuid: mockImageWithVariants.uuid, variant: 'card_640' });
+    await useCase.execute({ uuid: mockImageWithVariants.uuid, variant: 'card_640' });
+
+    expect(mockFindByUuidForStream).toHaveBeenCalledTimes(1);
+    expect(mockMediaRepo.findByUuid).not.toHaveBeenCalled();
+    expect(ratifiedMediaMetaCache.get(mockImageWithVariants.uuid)).not.toBeNull();
+
+    // Un borrador nunca entra en RatifiedMediaMetaCache aunque se consulte múltiples veces
+    mockFindByUuidForStream.mockResolvedValue(mockDraftMedio);
+    await useCase.execute({ uuid: mockDraftMedio.uuid, canReadDrafts: true });
+    await useCase.execute({ uuid: mockDraftMedio.uuid, canReadDrafts: true });
+
+    expect(ratifiedMediaMetaCache.get(mockDraftMedio.uuid)).toBeNull();
+    expect(mockMediaRepo.findByUuidForStream).toHaveBeenCalledTimes(3);
+  });
+
+  it('con preloadedMedio omite consulta y escritura de RatifiedMediaMetaCache', async () => {
+    vi.mocked(mockStorage.getObjectStream).mockResolvedValue({
+      stream: new Readable(),
+      totalBytes: 204800,
+      start: 0,
+      end: 204799,
+      contentLength: 204800,
+      isPartial: false,
+    });
+
+    await useCase.execute({
+      uuid: mockRatifiedMedio.uuid,
+      preloadedMedio: mockRatifiedMedio,
+    });
+
+    expect(mockMediaRepo.findByUuidForStream).not.toHaveBeenCalled();
+    expect(mockMediaRepo.findByUuid).not.toHaveBeenCalled();
+    expect(ratifiedMediaMetaCache.get(mockRatifiedMedio.uuid)).toBeNull();
   });
 });

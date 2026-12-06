@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearRbacCache } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { adminTaxonomyRoutes } from './adminTaxonomyRoutes.js';
@@ -61,6 +62,7 @@ describe('adminTaxonomyRoutes — medios taxonómicos y OCC (Spec 017)', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    clearRbacCache();
     mockUserPermissions = [];
     mockMustChangePassword = false;
 
@@ -82,6 +84,7 @@ describe('adminTaxonomyRoutes — medios taxonómicos y OCC (Spec 017)', () => {
   });
 
   afterEach(async () => {
+    clearRbacCache();
     await app.close();
   });
 

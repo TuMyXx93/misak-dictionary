@@ -10,6 +10,8 @@ import type {
   IUserRepository,
 } from '../../../domain/interfaces/IAuthServices.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { invalidateRbacCache } from '../../../shared/auth/rbacMicroCache.js';
+import { defaultRefreshGraceStore, type RefreshGraceStore } from '../auth/RefreshGraceStore.js';
 
 export interface ToggleUserStatusInput {
   targetUserId: bigint;
@@ -27,6 +29,7 @@ export class ToggleUserStatusUseCase {
     private readonly userRepository: IUserRepository,
     private readonly sessionRepository: ISessionRepository,
     private readonly auditService: AuditService,
+    private readonly graceStore: RefreshGraceStore = defaultRefreshGraceStore,
   ) {}
 
   async execute(input: ToggleUserStatusInput) {
@@ -84,8 +87,10 @@ export class ToggleUserStatusUseCase {
       }
     }
 
-    // 5. Aplicar cambio de estado en repositorio
+    // 5. Aplicar cambio de estado en repositorio e invalidar cachés locales
     const updated = await this.userRepository.toggleActive(targetUserId, isActive);
+    invalidateRbacCache(targetUserId);
+    this.graceStore.purgeByUserId(targetUserId);
 
     // 6. Si se suspende la cuenta, revocar de inmediato todas sus sesiones activas
     if (!isActive && this.sessionRepository.revokeAllForUser) {

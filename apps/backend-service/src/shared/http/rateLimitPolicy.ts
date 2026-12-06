@@ -9,7 +9,7 @@ import type { FastifyRequest } from 'fastify';
 import type { ITokenService } from '../../domain/interfaces/IAuthServices.js';
 import { getEffectiveClientIp } from './clientIp.js';
 
-export type RateLimitBucket = 'stream' | 'admin' | 'public' | 'global';
+export type RateLimitBucket = 'stream' | 'admin' | 'auth-session' | 'public' | 'global';
 
 export interface RateLimitPolicySettings {
   globalMax: number;
@@ -20,6 +20,8 @@ export interface RateLimitPolicySettings {
   adminWindow: string;
   streamMax: number;
   streamWindow: string;
+  authSessionMax?: number | undefined;
+  authSessionWindow?: string | undefined;
 }
 
 const TIME_UNIT_MS: Record<string, number> = {
@@ -73,7 +75,7 @@ export function parseTimeWindowMs(value: string | number, fallbackMs = 60_000): 
   return amount * multiplier;
 }
 
-function extractCookieValue(cookieHeader: string | undefined, name: string): string | null {
+export function extractCookieValue(cookieHeader: string | undefined, name: string): string | null {
   if (!cookieHeader) return null;
   const parts = cookieHeader.split(';');
   for (const part of parts) {
@@ -135,6 +137,14 @@ export function classifyRateLimitBucket(request: FastifyRequest): RateLimitBucke
     return 'stream';
   }
 
+  if (
+    pathOnly === '/auth/me' ||
+    pathOnly === '/auth/logout' ||
+    pathOnly === '/auth/change-password'
+  ) {
+    return 'auth-session';
+  }
+
   if (pathOnly === '/api/admin' || pathOnly.startsWith('/api/admin/')) {
     return 'admin';
   }
@@ -162,6 +172,10 @@ export function createRateLimitPluginOptions(
   const publicWindowMs = parseTimeWindowMs(settings.publicWindow, 60_000);
   const adminWindowMs = parseTimeWindowMs(settings.adminWindow, 60_000);
   const streamWindowMs = parseTimeWindowMs(settings.streamWindow, 60_000);
+  const authSessionWindowMs = parseTimeWindowMs(
+    settings.authSessionWindow ?? settings.adminWindow,
+    adminWindowMs,
+  );
 
   return {
     allowList: (request: FastifyRequest) =>
@@ -169,7 +183,7 @@ export function createRateLimitPluginOptions(
     keyGenerator: (request: FastifyRequest) => {
       const bucket = classifyRateLimitBucket(request);
       const clientIp = getEffectiveClientIp(request);
-      if (bucket === 'admin' || bucket === 'stream') {
+      if (bucket === 'admin' || bucket === 'stream' || bucket === 'auth-session') {
         const actorId = extractVerifiedActorId(request, tokenService);
         return actorId ? `${bucket}:user:${actorId}` : `${bucket}:ip:${clientIp}`;
       }
@@ -181,6 +195,8 @@ export function createRateLimitPluginOptions(
           return settings.streamMax;
         case 'admin':
           return settings.adminMax;
+        case 'auth-session':
+          return settings.authSessionMax ?? settings.adminMax;
         case 'public':
           return settings.publicMax;
         case 'global':
@@ -193,6 +209,8 @@ export function createRateLimitPluginOptions(
           return streamWindowMs;
         case 'admin':
           return adminWindowMs;
+        case 'auth-session':
+          return authSessionWindowMs;
         case 'public':
           return publicWindowMs;
         case 'global':

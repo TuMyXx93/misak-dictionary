@@ -35,6 +35,8 @@ describe('LazyImage', () => {
   it('muestra la imagen cuando está cargada', () => {
     render(<LazyImage src="test.jpg" alt="Test Image" />);
 
+    // Esperar a que la imagen sin priority siga sin animate-pulse ni ocultación al preload scanner
+    expect(document.querySelector('.animate-pulse')).toBeNull();
     const img = screen.getByAltText('Test Image');
     expect(img).toHaveAttribute('src', 'test-image.jpg');
     expect(img).toHaveClass('opacity-100');
@@ -166,5 +168,34 @@ describe('LazyImage', () => {
     expect(img).toHaveAttribute('fetchpriority', 'high');
     expect(img).not.toHaveAttribute('loading', 'lazy');
     expect(container.querySelector('.animate-pulse')).toBeNull();
+  });
+
+  it('no renderiza .animate-pulse ni oculta atributos cuando isLoaded=false (Spec 020 T-015)', async () => {
+    const { useLazyImage } = await import('@/hooks/useLazyImage');
+    vi.mocked(useLazyImage).mockReturnValueOnce({
+      imageSrc: '/api/media/u1/stream',
+      shouldLoad: true,
+      status: 'loading',
+      isLoaded: false,
+      isError: false,
+      imgRef: { current: null },
+      handleLoad: vi.fn(),
+      handleError: vi.fn(),
+    });
+
+    const { container } = render(
+      <LazyImage
+        src="/api/media/u1/stream"
+        webpSrcSet="/api/media/u1/stream?v=card_640&h=abcd1234 640w"
+        alt="Cargando sin pulso"
+      />,
+    );
+
+    expect(container.querySelector('.animate-pulse')).toBeNull();
+    expect(container.querySelector('source[type="image/webp"]')).toHaveAttribute(
+      'srcset',
+      '/api/media/u1/stream?v=card_640&h=abcd1234 640w',
+    );
+    expect(screen.getByAltText('Cargando sin pulso')).toHaveAttribute('loading', 'lazy');
   });
 });

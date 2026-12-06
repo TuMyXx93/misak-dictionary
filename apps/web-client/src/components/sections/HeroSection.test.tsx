@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiHomeHero } from '@/services/dictionaryApi';
 import { renderWithQueryClient } from '../../test/renderWithQueryClient';
-import { HeroSection } from './HeroSection';
+import { HeroSection, resolveBestPreloadUrl, shouldSkipSpeculativePreload } from './HeroSection';
 
 let mockHeroResponse: ApiHomeHero | undefined;
 
@@ -262,5 +262,86 @@ describe('HeroSection', () => {
       vi.advanceTimersByTime(5100);
     });
     expect(container.querySelector('img[alt="Paisaje Misak 1"]')).toBeInTheDocument();
+  });
+
+  it('resolveBestPreloadUrl adapta variante al ancho de viewport y shouldSkipSpeculativePreload respeta Save-Data / 2G (Spec 020 T-015 / R-007)', () => {
+    const slideWithVariants = {
+      ...makeSlide(1),
+      variants: [
+        {
+          perfil: 'thumb_320' as const,
+          width: 320,
+          url: '/api/media/slide-1/stream?v=thumb_320&h=11111111',
+          mimetype: 'image/webp' as const,
+        },
+        {
+          perfil: 'card_640' as const,
+          width: 640,
+          url: '/api/media/slide-1/stream?v=card_640&h=22222222',
+          mimetype: 'image/webp' as const,
+        },
+        {
+          perfil: 'medium_1024' as const,
+          width: 1024,
+          url: '/api/media/slide-1/stream?v=medium_1024&h=33333333',
+          mimetype: 'image/webp' as const,
+        },
+        {
+          perfil: 'hero_1600' as const,
+          width: 1600,
+          url: '/api/media/slide-1/stream?v=hero_1600&h=44444444',
+          mimetype: 'image/webp' as const,
+        },
+      ],
+    };
+
+    expect(resolveBestPreloadUrl(slideWithVariants, 360)).toBe(
+      '/api/media/slide-1/stream?v=medium_1024&h=33333333',
+    );
+    expect(resolveBestPreloadUrl(slideWithVariants, 1280)).toBe(
+      '/api/media/slide-1/stream?v=hero_1600&h=44444444',
+    );
+
+    expect(shouldSkipSpeculativePreload(undefined)).toBe(false);
+    expect(shouldSkipSpeculativePreload({})).toBe(false);
+    expect(shouldSkipSpeculativePreload({ connection: { saveData: true } })).toBe(true);
+    expect(shouldSkipSpeculativePreload({ connection: { effectiveType: 'slow-2g' } })).toBe(true);
+    expect(shouldSkipSpeculativePreload({ connection: { effectiveType: '2g' } })).toBe(true);
+    expect(
+      shouldSkipSpeculativePreload({ connection: { saveData: false, effectiveType: '4g' } }),
+    ).toBe(false);
+  });
+
+  it('no dispara new Image() especulativo para el siguiente slide cuando saveData=true (Spec 020 T-015)', () => {
+    vi.useFakeTimers();
+    const originalImage = globalThis.Image;
+    const originalConnection = (navigator as Navigator & { connection?: unknown }).connection;
+    const imageSpy = vi.fn();
+
+    vi.stubGlobal('Image', imageSpy);
+    Object.defineProperty(navigator, 'connection', {
+      configurable: true,
+      value: { saveData: true, effectiveType: '4g' },
+    });
+
+    try {
+      mockHeroResponse = {
+        config: { ...BASE_CONFIG, intervalSeconds: 5 },
+        slides: [makeSlide(1), makeSlide(2)],
+      };
+
+      renderHero();
+      act(() => {
+        vi.advanceTimersByTime(4500);
+      });
+
+      expect(imageSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.stubGlobal('Image', originalImage);
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: originalConnection,
+      });
+    }
   });
 });

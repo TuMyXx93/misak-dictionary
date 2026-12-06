@@ -9,6 +9,7 @@
 
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearRbacCache } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { adminAuditRoutes } from './adminAuditRoutes.js';
 import { adminPapeleraRoutes } from './adminPapeleraRoutes.js';
@@ -96,6 +97,7 @@ describe('Admin Maintenance & Management Routes (T-026)', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    clearRbacCache();
     mockUserPermissions = [];
     mockMustChangePassword = false;
 
@@ -108,6 +110,7 @@ describe('Admin Maintenance & Management Routes (T-026)', () => {
   });
 
   afterEach(async () => {
+    clearRbacCache();
     await app.close();
   });
 

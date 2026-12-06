@@ -22,6 +22,7 @@ describe('DictionaryController Integration Tests', () => {
   let mockGetSemanticFieldsExecute: ReturnType<typeof vi.fn>;
   let mockGetSemanticFieldsSummaryExecute: ReturnType<typeof vi.fn>;
   let mockGetSemanticFieldsExecuteById: ReturnType<typeof vi.fn>;
+  let mockGetSemanticFieldsExecuteBySlug: ReturnType<typeof vi.fn>;
   let mockGetHomeSlotsExecute: ReturnType<typeof vi.fn>;
   let mockGetHomeHeroExecute: ReturnType<typeof vi.fn>;
 
@@ -160,6 +161,7 @@ describe('DictionaryController Integration Tests', () => {
     mockGetSemanticFieldsExecute = vi.fn();
     mockGetSemanticFieldsSummaryExecute = vi.fn();
     mockGetSemanticFieldsExecuteById = vi.fn();
+    mockGetSemanticFieldsExecuteBySlug = vi.fn();
     mockGetHomeSlotsExecute = vi.fn();
     mockGetHomeHeroExecute = vi.fn();
 
@@ -175,6 +177,7 @@ describe('DictionaryController Integration Tests', () => {
       execute: mockGetSemanticFieldsExecute,
       executeSummary: mockGetSemanticFieldsSummaryExecute,
       executeById: mockGetSemanticFieldsExecuteById,
+      executeBySlug: mockGetSemanticFieldsExecuteBySlug,
     } as unknown as GetSemanticFieldsUseCase;
     const mockGetHomeSlotsUseCase = {
       execute: mockGetHomeSlotsExecute,
@@ -198,6 +201,7 @@ describe('DictionaryController Integration Tests', () => {
     app.get('/words/modelo1/:id', controller.getWordModelo1ById.bind(controller));
     app.get('/words/modelo2/:id', controller.getWordModelo2ById.bind(controller));
     app.get('/semantic-fields', controller.getSemanticFields.bind(controller));
+    app.get('/semantic-fields/slug/:slug', controller.getSemanticFieldBySlug.bind(controller));
     app.get('/semantic-fields/:id', controller.getSemanticFieldById.bind(controller));
     app.get('/home-slots', controller.getHomeSlots.bind(controller));
     app.get('/home-hero', controller.getHomeHero.bind(controller));
@@ -697,6 +701,87 @@ describe('DictionaryController Integration Tests', () => {
 
       expect(response.statusCode).toBe(304);
       expect(response.headers['etag']).toBe('"hero-match123"');
+    });
+  });
+
+  // ========== HTTP Cache-Control + ETag / 304 (Spec 020 T-011 / R-006) ==========
+
+  describe('Cache-Control y ETag determinista en endpoints públicos (Spec 020 T-011 / R-006)', () => {
+    it('emite Cache-Control e ETag determinista y responde 304 en /home-slots, /semantic-fields y /semantic-fields/slug/:slug', async () => {
+      mockGetHomeSlotsExecute.mockResolvedValue([
+        {
+          id: BigInt(1),
+          clave: 'ya',
+          etiqueta: 'La casa',
+          campo: { id: BigInt(10), codigo: 'C1' },
+        },
+      ]);
+      const slotsRes1 = await app.inject({ method: 'GET', url: '/home-slots' });
+      const slotsRes2 = await app.inject({ method: 'GET', url: '/home-slots' });
+      expect(slotsRes1.statusCode).toBe(200);
+      expect(slotsRes1.headers['cache-control']).toBe(
+        'public, max-age=60, stale-while-revalidate=300',
+      );
+      const slotsEtag = slotsRes1.headers['etag'];
+      expect(slotsEtag).toMatch(/^"[a-f0-9]{16}"$/);
+      expect(slotsRes2.headers['etag']).toBe(slotsEtag);
+
+      const slots304 = await app.inject({
+        method: 'GET',
+        url: '/home-slots',
+        headers: { 'if-none-match': `W/${slotsEtag}` },
+      });
+      expect(slots304.statusCode).toBe(304);
+
+      // Distinto ETag entre ?view=summary, vista completa y efecto PUBLIC_ONLY_RATIFIED
+      mockGetSemanticFieldsSummaryExecute.mockResolvedValue([
+        { id: BigInt(1), codigo: 'C1', slug: 'ya', namtrikTermino: 'Ya', portada: null },
+      ]);
+      mockGetSemanticFieldsExecute.mockResolvedValueOnce(mockSemanticFieldsHierarchy);
+      mockGetSemanticFieldsExecute.mockResolvedValueOnce([
+        ...mockSemanticFieldsHierarchy,
+        { id: BigInt(2), namtrikTermino: 'borrador', espanolTermino: 'borrador', subcampos: [] },
+      ]);
+
+      const summaryRes = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+      });
+      const fullRatifiedRes = await app.inject({ method: 'GET', url: '/semantic-fields' });
+      const fullWithDraftRes = await app.inject({ method: 'GET', url: '/semantic-fields' });
+
+      expect(summaryRes.headers['cache-control']).toBe(
+        'public, max-age=60, stale-while-revalidate=300',
+      );
+      expect(summaryRes.headers['etag']).not.toBe(fullRatifiedRes.headers['etag']);
+      expect(fullRatifiedRes.headers['etag']).not.toBe(fullWithDraftRes.headers['etag']);
+
+      const summary304 = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields?view=summary',
+        headers: { 'if-none-match': String(summaryRes.headers['etag']) },
+      });
+      expect(summary304.statusCode).toBe(304);
+
+      // Endpoint /semantic-fields/slug/:slug
+      mockGetSemanticFieldsExecuteBySlug.mockResolvedValue(mockSingleSemanticField);
+      const slugRes = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields/slug/naturaleza',
+      });
+      expect(slugRes.statusCode).toBe(200);
+      expect(slugRes.headers['cache-control']).toBe(
+        'public, max-age=60, stale-while-revalidate=300',
+      );
+      const slugEtag = String(slugRes.headers['etag']);
+      expect(slugEtag).toMatch(/^"[a-f0-9]{16}"$/);
+
+      const slug304 = await app.inject({
+        method: 'GET',
+        url: '/semantic-fields/slug/naturaleza',
+        headers: { 'if-none-match': slugEtag },
+      });
+      expect(slug304.statusCode).toBe(304);
     });
   });
 });

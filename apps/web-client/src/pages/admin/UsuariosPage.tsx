@@ -693,7 +693,7 @@ export function UsuariosPage() {
                               variant="secondary"
                               size="sm"
                               onClick={() => setUserToResetPassword(u)}
-                              aria-label={`Restablecer contraseña de ${u.email}`}
+                              aria-label={`Restablecer clave de ${u.email}`}
                             >
                               Restablecer clave
                             </AdminButton>

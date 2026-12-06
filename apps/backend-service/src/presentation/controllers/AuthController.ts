@@ -19,6 +19,10 @@ import type { LogoutUseCase } from '../../application/use-cases/auth/LogoutUseCa
 import type { RefreshTokenUseCase } from '../../application/use-cases/auth/RefreshTokenUseCase.js';
 import { AccountLockedError, DomainAuthError } from '../../domain/errors/AuthErrors.js';
 import { corsOrigins, env } from '../../shared/config/env.js';
+import {
+  isTransientDatabaseError,
+  TRANSIENT_DATABASE_ERROR_BODY,
+} from '../../shared/errors/transientDatabaseError.js';
 
 const COOKIE_NAME = 'misak_rt';
 const MEDIA_COOKIE_NAME = 'misak_at';
@@ -164,6 +168,11 @@ export class AuthController {
         return reply.code(error.httpStatus).send(payload);
       }
 
+      if (isTransientDatabaseError(error)) {
+        request.log.warn({ err: error }, 'Error transitorio de base de datos durante login');
+        return reply.code(503).send(TRANSIENT_DATABASE_ERROR_BODY);
+      }
+
       if (error instanceof Error) {
         if (error.message.includes('Invalid credentials') || error.message.includes('inactive')) {
           return reply.code(401).send({
@@ -283,6 +292,14 @@ export class AuthController {
         });
       }
 
+      if (isTransientDatabaseError(error)) {
+        request.log.warn(
+          { err: error },
+          'Error transitorio de base de datos durante token refresh',
+        );
+        return reply.code(503).send(TRANSIENT_DATABASE_ERROR_BODY);
+      }
+
       if (error instanceof Error) {
         if (
           error.message.includes('Invalid') ||
@@ -372,6 +389,11 @@ export class AuthController {
         });
       }
 
+      if (isTransientDatabaseError(error)) {
+        request.log.warn({ err: error }, 'Error transitorio de base de datos durante logout');
+        return reply.code(503).send(TRANSIENT_DATABASE_ERROR_BODY);
+      }
+
       request.log.error(error);
       return reply.code(500).send({
         statusCode: 500,
@@ -407,6 +429,11 @@ export class AuthController {
         data: result,
       });
     } catch (error) {
+      if (isTransientDatabaseError(error)) {
+        request.log.warn({ err: error }, 'Error transitorio de base de datos al consultar perfil');
+        return reply.code(503).send(TRANSIENT_DATABASE_ERROR_BODY);
+      }
+
       if (error instanceof Error && error.message.includes('not found')) {
         return reply.code(401).send({
           statusCode: 401,
@@ -467,6 +494,14 @@ export class AuthController {
           error: 'Validation Error',
           message: error.issues[0]?.message ?? 'Validation failed',
         });
+      }
+
+      if (isTransientDatabaseError(error)) {
+        request.log.warn(
+          { err: error },
+          'Error transitorio de base de datos al cambiar contraseña',
+        );
+        return reply.code(503).send(TRANSIENT_DATABASE_ERROR_BODY);
       }
 
       if (error instanceof Error) {

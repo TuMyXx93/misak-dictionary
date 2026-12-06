@@ -4,6 +4,7 @@
  * Controlador para endpoints públicos del diccionario
  */
 
+import { createHash } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { GetHomeSlotsUseCase } from '../../../application/use-cases/dictionary/GetHomeSlotsUseCase.js';
 import type { GetSemanticFieldsUseCase } from '../../../application/use-cases/dictionary/GetSemanticFieldsUseCase.js';
@@ -167,7 +168,7 @@ export class DictionaryController {
           ? await this.getSemanticFieldsUseCase.executeSummary()
           : await this.getSemanticFieldsUseCase.execute();
       const serialized = this.serializeBigInt(fields);
-      return reply.status(200).send(this.enrichWithSlugs(serialized));
+      return this.sendCacheableJson(request, reply, this.enrichWithSlugs(serialized));
     } catch (error) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Error interno del servidor' });
@@ -182,7 +183,7 @@ export class DictionaryController {
     try {
       const slots = await this.getHomeSlotsUseCase.execute();
       const serialized = this.serializeBigInt(slots);
-      return reply.status(200).send(serialized);
+      return this.sendCacheableJson(request, reply, serialized);
     } catch (error) {
       request.log.error(error);
       return reply.status(500).send({ error: 'Error interno del servidor' });
@@ -238,7 +239,7 @@ export class DictionaryController {
       }
 
       const serialized = this.serializeBigInt(field);
-      return reply.status(200).send(this.enrichWithSlugs(serialized));
+      return this.sendCacheableJson(request, reply, this.enrichWithSlugs(serialized));
     } catch (error) {
       if (error instanceof AppError) {
         return reply.status(error.statusCode).send({ error: error.message });
@@ -266,7 +267,7 @@ export class DictionaryController {
       }
 
       const serialized = this.serializeBigInt(field);
-      return reply.status(200).send(this.enrichWithSlugs(serialized));
+      return this.sendCacheableJson(request, reply, this.enrichWithSlugs(serialized));
     } catch (error) {
       if (error instanceof AppError) {
         return reply.status(error.statusCode).send({ error: error.message });
@@ -274,6 +275,35 @@ export class DictionaryController {
       request.log.error(error);
       return reply.status(500).send({ error: 'Error interno del servidor' });
     }
+  }
+
+  private sendCacheableJson(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    payload: unknown,
+  ): FastifyReply {
+    const serialized = JSON.stringify(payload) ?? 'null';
+    const digest = createHash('sha256').update(serialized).digest('hex').slice(0, 16);
+    const etag = `"${digest}"`;
+
+    reply.header('ETag', etag);
+    reply.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+
+    const ifNoneMatch =
+      typeof request.headers['if-none-match'] === 'string'
+        ? request.headers['if-none-match']
+        : undefined;
+    if (ifNoneMatch) {
+      const candidates = ifNoneMatch.split(',').map((token) => {
+        const trimmed = token.trim();
+        return trimmed.startsWith('W/') ? trimmed.slice(2).trim() : trimmed;
+      });
+      if (candidates.includes('*') || candidates.includes(etag)) {
+        return reply.status(304).send();
+      }
+    }
+
+    return reply.status(200).send(payload);
   }
 
   /**

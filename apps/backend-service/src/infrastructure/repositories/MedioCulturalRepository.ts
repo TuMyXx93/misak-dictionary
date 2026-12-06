@@ -1,6 +1,7 @@
 import type {
   CreateMedioCulturalPayload,
   MedioCultural,
+  MedioStreamRecord,
   MedioUsosSummary,
   UpdateMedioCulturalMetadataPayload,
 } from '../../domain/entities/MedioCultural.js';
@@ -224,6 +225,44 @@ export class PrismaMedioCulturalRepository implements IMedioCulturalRepository {
       include: MEDIO_RELATION_INCLUDE,
     });
     return record ? mapPrismaRecord(record) : null;
+  }
+
+  /**
+   * Consulta ligera para streaming HTTP: evita los joins editoriales/taxonómicos de MEDIO_RELATION_INCLUDE
+   * trayendo únicamente los campos requeridos para autorizar y servir el objeto o su variante WebP.
+   */
+  async findByUuidForStream(uuid: string): Promise<MedioStreamRecord | null> {
+    const record = await this.db.medioCultural.findFirst({
+      where: { uuid, deletedAt: null },
+      select: {
+        id: true,
+        uuid: true,
+        tipo: true,
+        estado: true,
+        filename: true,
+        originalName: true,
+        mimetype: true,
+        sizeBytes: true,
+        hashSha256: true,
+        createdAt: true,
+        updatedAt: true,
+        deletedAt: true,
+        variantes: {
+          orderBy: { anchoPx: 'asc' },
+          select: {
+            perfil: true,
+            formato: true,
+            objectKey: true,
+            mimeType: true,
+            anchoPx: true,
+            altoPx: true,
+            sizeBytes: true,
+            hashSha256: true,
+          },
+        },
+      },
+    });
+    return record ? (record as unknown as MedioStreamRecord) : null;
   }
 
   async findByHash(hashSha256: string): Promise<MedioCultural | null> {

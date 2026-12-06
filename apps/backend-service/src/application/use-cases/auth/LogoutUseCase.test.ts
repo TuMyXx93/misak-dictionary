@@ -4,9 +4,11 @@
  * R-010: logout invalida la familia de sesiones + audita el evento.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ISessionRepository } from '../../../domain/interfaces/IAuthServices.js';
+import { hashToken } from '../../../shared/utils/hashToken.js';
 import { LogoutUseCase } from './LogoutUseCase.js';
+import { defaultRefreshGraceStore, RefreshGraceStore } from './RefreshGraceStore.js';
 
 describe('LogoutUseCase', () => {
   let logoutUseCase: LogoutUseCase;
@@ -28,10 +30,12 @@ describe('LogoutUseCase', () => {
   };
 
   beforeEach(() => {
+    defaultRefreshGraceStore.clear();
     // Mock SessionRepository
     mockSessionRepository = {
       findByToken: vi.fn(),
       findByTokenHash: vi.fn(),
+      findRevokedByTokenHash: vi.fn().mockResolvedValue(null),
       revokeFamily: vi.fn().mockResolvedValue(1),
       deleteByToken: vi.fn(),
     } as unknown as ISessionRepository;
@@ -41,6 +45,10 @@ describe('LogoutUseCase', () => {
     };
 
     logoutUseCase = new LogoutUseCase(mockSessionRepository, mockAuditService);
+  });
+
+  afterEach(() => {
+    defaultRefreshGraceStore.clear();
   });
 
   describe('execute', () => {
@@ -86,6 +94,32 @@ describe('LogoutUseCase', () => {
 
       // Assert
       expect(mockSessionRepository.findByToken).toHaveBeenCalledWith('valid-refresh-token');
+      expect(mockSessionRepository.revokeFamily).toHaveBeenCalledWith('family-uuid-1');
+    });
+
+    it('purga la ventana de gracia por familyId al cerrar sesión incluso si el token ya rotó (Spec 020 R-001)', async () => {
+      // Arrange
+      const graceStore = new RefreshGraceStore({ ttlMs: 15_000 });
+      graceStore.saveGraceEntry({
+        oldTokenHash: hashToken('valid-refresh-token'),
+        familyId: 'family-uuid-1',
+        userId: BigInt(1),
+        result: {
+          tokens: { accessToken: 'at', refreshToken: 'rt-2', expiresIn: 900 },
+        },
+      });
+      const localLogout = new LogoutUseCase(mockSessionRepository, mockAuditService, graceStore);
+      vi.mocked(mockSessionRepository.findByTokenHash).mockResolvedValue(null);
+      vi.mocked(mockSessionRepository.findRevokedByTokenHash).mockResolvedValue({
+        ...mockSession,
+        revokedAt: new Date(),
+      });
+
+      // Act
+      await localLogout.execute({ refreshToken: 'valid-refresh-token' });
+
+      // Assert
+      expect(graceStore.getGraceEntry(hashToken('valid-refresh-token'))).toBeNull();
       expect(mockSessionRepository.revokeFamily).toHaveBeenCalledWith('family-uuid-1');
     });
   });

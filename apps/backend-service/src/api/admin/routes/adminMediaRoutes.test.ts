@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 import multipart from '@fastify/multipart';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearRbacCache } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { AppError, RangeNotSatisfiableError } from '../../../shared/errors/AppError.js';
 import { adminMediaRoutes } from './adminMediaRoutes.js';
@@ -119,6 +120,7 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    clearRbacCache();
     mockUserPermissions = [];
     app = Fastify();
     await app.register(multipart, {
@@ -134,6 +136,7 @@ describe('Admin Media Routes (adminMediaRoutes)', () => {
   });
 
   afterEach(async () => {
+    clearRbacCache();
     await app.close();
   });
 

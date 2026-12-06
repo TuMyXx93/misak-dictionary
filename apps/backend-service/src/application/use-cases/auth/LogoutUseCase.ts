@@ -6,6 +6,7 @@
 
 import type { ISessionRepository } from '../../../domain/interfaces/IAuthServices.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { defaultRefreshGraceStore, type RefreshGraceStore } from './RefreshGraceStore.js';
 
 export interface LogoutInput {
   refreshToken: string;
@@ -17,12 +18,16 @@ export class LogoutUseCase {
   constructor(
     private readonly sessionRepository: ISessionRepository,
     private readonly auditService?: AuditService,
+    private readonly graceStore: RefreshGraceStore = defaultRefreshGraceStore,
   ) {}
 
   async execute(input: LogoutInput): Promise<void> {
-    // 1. Buscar la sesión (activa o revocada)
+    // 1. Buscar la sesión (activa, recién rotada o legado)
     const session =
       (await this.sessionRepository.findByTokenHash(input.refreshToken)) ??
+      (typeof this.sessionRepository.findRevokedByTokenHash === 'function'
+        ? await this.sessionRepository.findRevokedByTokenHash(input.refreshToken)
+        : null) ??
       (await this.sessionRepository.findByToken(input.refreshToken));
 
     if (!session) {
@@ -30,7 +35,8 @@ export class LogoutUseCase {
       return;
     }
 
-    // 2. Invalidar toda la familia de rotación
+    // 2. Purgar ventana de gracia e invalidar toda la familia de rotación
+    this.graceStore.purgeByFamilyId(session.familyId);
     await this.sessionRepository.revokeFamily(session.familyId);
 
     // R-010: auditar logout
