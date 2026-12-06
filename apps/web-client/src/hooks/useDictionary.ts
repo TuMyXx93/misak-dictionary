@@ -7,8 +7,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { SearchResponse, SemanticFieldContent } from '@/services/dictionaryApi';
 import {
+  type ApiPublicStatus,
   fetchHomeHero,
   fetchHomeSlots,
+  fetchPublicStatus,
   fetchSearch,
   fetchSemanticFieldBySlug,
   fetchSemanticFields,
@@ -18,6 +20,7 @@ import {
 
 const dictionaryKeys = {
   all: ['dictionary'] as const,
+  publicStatus: () => ['public', 'status'] as const,
   fields: () => [...dictionaryKeys.all, 'fields'] as const,
   fieldsSummary: () => [...dictionaryKeys.fields(), 'summary'] as const,
   field: (slug: string) => [...dictionaryKeys.fields(), slug] as const,
@@ -25,6 +28,19 @@ const dictionaryKeys = {
   homeHero: () => [...dictionaryKeys.all, 'home-hero'] as const,
   search: (q: string) => [...dictionaryKeys.all, 'search', q] as const,
 };
+
+/** Estado en vivo de disponibilidad pública y vista previa editorial (staleTime: 0, no-store) */
+export function usePublicStatus() {
+  return useQuery<ApiPublicStatus>({
+    queryKey: dictionaryKeys.publicStatus(),
+    queryFn: ({ signal }) => fetchPublicStatus(signal),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+}
 
 /** Spec 017 R-010: Configuración y slides ratificados/vigentes del Hero */
 export function useHomeHero() {

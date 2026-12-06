@@ -56,6 +56,7 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
           : undefined;
       const isDownload = parsedQuery.data.download === '1' || parsedQuery.data.download === 'true';
 
+      const isPublicPreview = Boolean(request.isPublicPreview);
       const isHead = request.method === 'HEAD';
       const canUsePresignedRedirect =
         env.MEDIA_DELIVERY_MODE === 'redirect' &&
@@ -70,13 +71,13 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
           cacheHash: parsedQuery.data.h,
           rangeHeader,
           canReadDrafts: false,
-          ...(ifRangeHeader ? { ifRangeHeader } : {}),
-          ...(ifNoneMatchHeader ? { ifNoneMatchHeader } : {}),
+          ...(ifRangeHeader && !isPublicPreview ? { ifRangeHeader } : {}),
+          ...(ifNoneMatchHeader && !isPublicPreview ? { ifNoneMatchHeader } : {}),
           ...(isHead ? { headOnly: true } : {}),
           ...(canUsePresignedRedirect ? { skipStreamOpen: true } : {}),
         });
 
-        if (result.notModified) {
+        if (result.notModified && !isPublicPreview) {
           return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
             contentType: result.contentType,
             etag: result.etag,
@@ -89,11 +90,12 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
         if (canUsePresignedRedirect && storageService.getPresignedReadUrl) {
           const ttlSeconds = env.MEDIA_PRESIGN_PUBLIC_TTL_SECONDS;
           const redirectMaxAge = computePublicRedirectMaxAge(ttlSeconds);
-          const presignedCacheControl = isDownload
-            ? 'private, no-store'
-            : result.isImmutableCache
-              ? 'public, max-age=31536000, immutable'
-              : 'public, max-age=3600, s-maxage=86400';
+          const presignedCacheControl =
+            isDownload || isPublicPreview
+              ? 'private, no-store'
+              : result.isImmutableCache
+                ? 'public, max-age=31536000, immutable'
+                : 'public, max-age=3600, s-maxage=86400';
 
           const signedUrl = await storageService.getPresignedReadUrl(result.objectKey, {
             expiresInSeconds: ttlSeconds,
@@ -105,18 +107,22 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
           });
 
           return sendMediaRedirectResponse(reply, signedUrl, {
-            cacheControl: isDownload ? 'private, no-store' : `private, max-age=${redirectMaxAge}`,
-            etag: result.etag,
+            cacheControl:
+              isDownload || isPublicPreview
+                ? 'private, no-store'
+                : `private, max-age=${redirectMaxAge}`,
+            etag: isPublicPreview ? undefined : result.etag,
             lastModified: result.lastModified,
           });
         }
 
         return sendMediaStreamResponse(reply, result.streamResult, result.medio, isDownload, {
           contentType: result.contentType,
-          etag: result.etag,
-          notModified: result.notModified,
+          etag: isPublicPreview ? undefined : result.etag,
+          notModified: isPublicPreview ? false : result.notModified,
           lastModified: result.lastModified,
-          isImmutableCache: Boolean(result.isImmutableCache) && !isDownload,
+          forcePrivateNoStore: isPublicPreview,
+          isImmutableCache: !isPublicPreview && Boolean(result.isImmutableCache) && !isDownload,
         });
       } catch (err: unknown) {
         return sendMediaStreamError(request, reply, err);

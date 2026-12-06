@@ -5,6 +5,21 @@ Todos los cambios notables del proyecto estan documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 y el proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1](https://github.com/Tumi-dev/misak-dictionary/compare/v0.7.0...v0.7.1) (2026-12-06)
+
+
+### Correcciones
+
+* **shared:** migrar `CulturalMediaLightbox` a `<dialog>` nativo en *top-layer* (`showModal()` + `createPortal` en `document.body`) y contención `overscroll-behavior: contain` sin mutar `body.style.overflow`, preservando `content-visibility: auto` en `TermList` ([54c95b4](https://github.com/Tumi-dev/misak-dictionary/commit/54c95b4e848d9b2f0875233bec60507796cfe5d1))
+* **shared:** implementar interruptor `PUBLIC_ACCESS_ENABLED` desde `/admin/ajustes` con vista previa editorial autenticada (`GET /api/public/status`, `503 PUBLIC_ACCESS_RESTRICTED` + `no-store` + `Retry-After: 3600`, cabeceras `private, no-store` + `X-Misak-Preview: 1`, bloqueo de caché en Edge `stream.ts`/`proxy.ts` y Workbox `cacheWillUpdate`, pantalla institucional WCAG 2.2 AA) ([54c95b4](https://github.com/Tumi-dev/misak-dictionary/commit/54c95b4e848d9b2f0875233bec60507796cfe5d1))
+* **backend:** validar enteros positivos en `DictionaryController` (`:id` → `400 INVALID_ID` y `microcampoId` → `400 INVALID_QUERY`) antes de consultar Prisma ([54c95b4](https://github.com/Tumi-dev/misak-dictionary/commit/54c95b4e848d9b2f0875233bec60507796cfe5d1))
+* **ci:** añadir `--approved-by` y `equivalencias:sync` en workflow E2E ([10e4227](https://github.com/Tumi-dev/misak-dictionary/commit/10e42279e2e2853e119c8c8d468659f1189e42db))
+
+
+### Documentacion
+
+* **shared:** documentar monitor *keep-warm* en `cron-job.org` (`GET /health` cada `10 min`, sin despertar Neon) en `docs/CURRENT-STATE.md` y `runbook-staging.md`, y sincronizar métricas verificadas de `v0.7.1` ([54c95b4](https://github.com/Tumi-dev/misak-dictionary/commit/54c95b4e848d9b2f0875233bec60507796cfe5d1))
+
 ## [0.7.0](https://github.com/Tumi-dev/misak-dictionary/compare/v0.6.0...v0.7.0) (2026-12-06)
 
 

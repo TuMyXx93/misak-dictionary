@@ -396,7 +396,7 @@ describe('AuthController Integration Tests', () => {
       expect(cookies[0]).toContain('Path=/auth');
       expect(cookies[1]).toContain('misak_at=mock-access-token');
       expect(cookies[1]).toContain('HttpOnly');
-      expect(cookies[1]).toContain('Path=/api/admin/medios');
+      expect(cookies[1]).toContain('Path=/api');
     });
 
     it('en login rechaza con 403 si el Origin no está permitido', async () => {
@@ -442,7 +442,7 @@ describe('AuthController Integration Tests', () => {
       expect(cookies[0]).toContain('misak_rt=same-refresh-token');
       expect(cookies[0]).toContain('HttpOnly');
       expect(cookies[1]).toContain('misak_at=new-access-token');
-      expect(cookies[1]).toContain('Path=/api/admin/medios');
+      expect(cookies[1]).toContain('Path=/api');
     });
 
     it('en refresh rechaza con 401 si no hay cookie misak_rt', async () => {
@@ -480,14 +480,16 @@ describe('AuthController Integration Tests', () => {
         const cookieHeader = response.headers['set-cookie'];
         expect(cookieHeader).toBeDefined();
         const cookies = Array.isArray(cookieHeader) ? cookieHeader : [cookieHeader];
-        expect(cookies).toHaveLength(3);
+        expect(cookies).toHaveLength(4);
 
         expect(cookies[0]).toContain('misak_rt=;');
         expect(cookies[0]).toContain('Path=/auth');
         expect(cookies[1]).toContain('misak_at=;');
-        expect(cookies[1]).toContain('Path=/api/admin/medios');
+        expect(cookies[1]).toContain('Path=/api;');
         expect(cookies[2]).toContain('misak_at=;');
-        expect(cookies[2]).toContain('Path=/api/media');
+        expect(cookies[2]).toContain('Path=/api/admin/medios');
+        expect(cookies[3]).toContain('misak_at=;');
+        expect(cookies[3]).toContain('Path=/api/media');
 
         for (const c of cookies) {
           expect(c).toContain('HttpOnly');

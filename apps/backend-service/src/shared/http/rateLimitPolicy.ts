@@ -153,7 +153,9 @@ export function classifyRateLimitBucket(request: FastifyRequest): RateLimitBucke
     pathOnly === '/api/dictionary' ||
     pathOnly.startsWith('/api/dictionary/') ||
     pathOnly === '/api/media' ||
-    pathOnly.startsWith('/api/media/')
+    pathOnly.startsWith('/api/media/') ||
+    pathOnly === '/api/public' ||
+    pathOnly.startsWith('/api/public/')
   ) {
     return 'public';
   }

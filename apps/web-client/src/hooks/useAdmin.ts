@@ -1091,8 +1091,15 @@ export function useAdminAudit(
   });
 }
 
+export interface SystemSettingsState {
+  enabled: boolean;
+  value: boolean;
+  publicOnlyRatified: boolean;
+  publicAccessEnabled: boolean;
+}
+
 export function useSystemSettings() {
-  return useQuery({
+  return useQuery<SystemSettingsState>({
     queryKey: ['admin', 'settings'],
     queryFn: async () => {
       const res = await adminHttp<{
@@ -1100,16 +1107,24 @@ export function useSystemSettings() {
         value?: boolean;
         enabled?: boolean;
         publicOnlyRatified?: boolean;
-      }>('/api/admin/settings/public-only-ratified');
-      const val =
-        res.enabled !== undefined
-          ? res.enabled
-          : res.publicOnlyRatified !== undefined
-            ? res.publicOnlyRatified
+        publicAccessEnabled?: boolean;
+      }>('/api/admin/settings');
+      const ratifiedVal =
+        res.publicOnlyRatified !== undefined
+          ? Boolean(res.publicOnlyRatified)
+          : res.enabled !== undefined
+            ? Boolean(res.enabled)
             : res.value !== undefined
               ? Boolean(res.value)
               : false;
-      return { enabled: val, publicOnlyRatified: val, value: val };
+      const publicAccessVal =
+        res.publicAccessEnabled !== undefined ? Boolean(res.publicAccessEnabled) : true;
+      return {
+        enabled: ratifiedVal,
+        publicOnlyRatified: ratifiedVal,
+        value: ratifiedVal,
+        publicAccessEnabled: publicAccessVal,
+      };
     },
   });
 }
@@ -1118,25 +1133,44 @@ export function useUpdateSystemSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (
-      param: boolean | { publicOnlyRatified?: boolean; enabled?: boolean; value?: boolean },
+      param:
+        | boolean
+        | {
+            publicOnlyRatified?: boolean;
+            publicAccessEnabled?: boolean;
+            enabled?: boolean;
+            value?: boolean;
+          },
     ) => {
-      const val =
-        typeof param === 'boolean'
-          ? param
-          : (param.publicOnlyRatified ?? param.enabled ?? param.value ?? false);
+      const payload: {
+        publicOnlyRatified?: boolean;
+        publicAccessEnabled?: boolean;
+      } = {};
+
+      if (typeof param === 'boolean') {
+        payload.publicOnlyRatified = param;
+      } else {
+        const ratifiedVal = param.publicOnlyRatified ?? param.enabled ?? param.value;
+        if (ratifiedVal !== undefined) {
+          payload.publicOnlyRatified = ratifiedVal;
+        }
+        if (param.publicAccessEnabled !== undefined) {
+          payload.publicAccessEnabled = param.publicAccessEnabled;
+        }
+      }
+
       return adminHttp<{
-        key?: string;
-        value: boolean;
-        enabled: boolean;
         publicOnlyRatified: boolean;
-      }>('/api/admin/settings/public-only-ratified', {
+        publicAccessEnabled: boolean;
+      }>('/api/admin/settings', {
         method: 'PATCH',
-        body: JSON.stringify({ value: val }),
+        body: JSON.stringify(payload),
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'settings'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+      queryClient.invalidateQueries({ queryKey: ['public', 'status'] });
     },
   });
 }

@@ -25,9 +25,25 @@ export function extractHttpStatusCode(error: unknown): number | null {
 export const COLD_START_STATUS_CODES = new Set([502, 503, 504]);
 
 /**
+ * Indica si el error corresponde a la restricción deliberada de acceso público (503 PUBLIC_ACCESS_RESTRICTED).
+ */
+export function isPublicAccessRestrictedError(error: unknown): boolean {
+  if (error && typeof error === 'object') {
+    const code = (error as { code?: unknown }).code;
+    if (code === 'PUBLIC_ACCESS_RESTRICTED') {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Indica si el error corresponde a un despertar en frío / puerta de enlace (`502`, `503` o `504`).
  */
 export function isColdStartError(error: unknown): boolean {
+  if (isPublicAccessRestrictedError(error)) {
+    return false;
+  }
   const status = extractHttpStatusCode(error);
   return status !== null && COLD_START_STATUS_CODES.has(status);
 }
@@ -36,10 +52,15 @@ export function isColdStartError(error: unknown): boolean {
  * Política global de reintentos de TanStack Query:
  * - Jamás reintenta errores 4xx del cliente (400, 401, 403, 404, 409, 422, 423, 429)
  *   para evitar cascadas contra túneles/NAT cuando existe un bloqueo RBAC o cuota 429.
+ * - Jamás reintenta `503 PUBLIC_ACCESS_RESTRICTED` cuando el acceso público está apagado.
  * - Ante `502`/`503`/`504` (despertar en frío de Render/Neon) permite hasta 3 reintentos acotados.
  * - Permite máximo 1 reintento en errores transitorios de red, 408 u otros 5xx.
  */
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  if (isPublicAccessRestrictedError(error)) {
+    return false;
+  }
+
   const status = extractHttpStatusCode(error);
   if (status !== null && status >= 400 && status < 500 && status !== 408) {
     return false;

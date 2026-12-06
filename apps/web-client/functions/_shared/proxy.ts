@@ -124,6 +124,13 @@ const defaultSleep = (ms: number): Promise<void> =>
     setTimeout(resolve, ms);
   });
 
+function hasLongRetryAfterHeader(response: Response): boolean {
+  const retryAfter = response.headers.get('retry-after')?.trim();
+  if (!retryAfter) return false;
+  const seconds = Number.parseInt(retryAfter, 10);
+  return Number.isFinite(seconds) && seconds >= 60;
+}
+
 /**
  * Reenvía `/api/*` y `/auth/*` desde Cloudflare Pages Functions hacia `BACKEND_ORIGIN`.
  * Sanea `host`, cabeceras *hop-by-hop* RFC 9110 y `x-misak-*` entrantes, inyecta secreto de borde e IP real,
@@ -208,7 +215,12 @@ export async function proxyToBackend(
 
     try {
       const candidate = await fetchImpl(targetUrl, fetchOptions);
-      if (isIdempotent && RETRYABLE_UPSTREAM_STATUS.has(candidate.status) && attempt < maxRetries) {
+      if (
+        isIdempotent &&
+        RETRYABLE_UPSTREAM_STATUS.has(candidate.status) &&
+        !hasLongRetryAfterHeader(candidate) &&
+        attempt < maxRetries
+      ) {
         await candidate.body?.cancel?.().catch(() => {});
         lastFailedResponse = candidate;
         const jitterMs = Math.floor(Math.max(0, randomFn()) * 100);

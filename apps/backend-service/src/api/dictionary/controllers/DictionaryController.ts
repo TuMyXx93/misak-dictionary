@@ -32,7 +32,16 @@ export class DictionaryController {
   async searchWords(request: FastifyRequest, reply: FastifyReply) {
     try {
       // Validar query params
-      const queryParams = SearchWordsQuerySchema.parse(request.query);
+      const parsed = SearchWordsQuerySchema.safeParse(request.query);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          code: 'INVALID_QUERY',
+          message: 'Parámetros de búsqueda inválidos',
+        });
+      }
+      const queryParams = parsed.data;
 
       // Ejecutar use case
       // biome-ignore lint/suspicious/noExplicitAny: serialización dinámica de modelos heredados y filtros
@@ -69,7 +78,16 @@ export class DictionaryController {
   async getWordModelo1ById(request: FastifyRequest, reply: FastifyReply) {
     try {
       // Validar path params
-      const { id } = WordIdParamSchema.parse(request.params);
+      const parsed = WordIdParamSchema.safeParse(request.params);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          code: 'INVALID_ID',
+          message: 'El parámetro id debe ser un entero positivo',
+        });
+      }
+      const { id } = parsed.data;
 
       // Ejecutar use case
       const word = await this.getWordByIdUseCase.executeModelo1(id);
@@ -116,7 +134,16 @@ export class DictionaryController {
   async getWordModelo2ById(request: FastifyRequest, reply: FastifyReply) {
     try {
       // Validar path params
-      const { id } = WordIdParamSchema.parse(request.params);
+      const parsed = WordIdParamSchema.safeParse(request.params);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          code: 'INVALID_ID',
+          message: 'El parámetro id debe ser un entero positivo',
+        });
+      }
+      const { id } = parsed.data;
 
       // Ejecutar use case
       const word = await this.getWordByIdUseCase.executeModelo2(id);
@@ -231,7 +258,16 @@ export class DictionaryController {
    */
   async getSemanticFieldById(request: FastifyRequest, reply: FastifyReply) {
     try {
-      const { id } = WordIdParamSchema.parse(request.params);
+      const parsed = WordIdParamSchema.safeParse(request.params);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          code: 'INVALID_ID',
+          message: 'El parámetro id debe ser un entero positivo',
+        });
+      }
+      const { id } = parsed.data;
       const field = await this.getSemanticFieldsUseCase.executeById(id);
 
       if (!field) {
@@ -249,10 +285,6 @@ export class DictionaryController {
     }
   }
 
-  /**
-   * Helper para serializar BigInt a string recursivamente
-   */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   /**
    * GET /api/dictionary/semantic-fields/slug/:slug
    * Spec 003: campo por slug (rutas estables sin IDs numéricos)

@@ -121,3 +121,124 @@ test.describe('Media Performance WebP & CLS < 0.1 under Slow 3G (Spec 020 T-018 
     expect(tusrmeraCls).toBeLessThan(0.1);
   });
 });
+
+async function assertLightboxNotClippedByContentVisibility(
+  page: import('@playwright/test').Page,
+  viewport: { width: number; height: number },
+): Promise<void> {
+  const state = readE2eState();
+  await page.setViewportSize(viewport);
+
+  await page.route('**/api/dictionary/semantic-fields/slug/tusrmera*', async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as {
+      sentidos?: Array<{ id: string; medios?: unknown[] }>;
+    };
+    if (Array.isArray(json.sentidos) && json.sentidos.length > 0 && json.sentidos[0]) {
+      json.sentidos[0].medios = [
+        {
+          uuid: state.mediaUuid,
+          tipo: 'imagen',
+          proposito: 'ilustracion_cultural',
+          mimetype: 'image/jpeg',
+          streamUrl: state.fallbackUrl,
+          anchoPx: 1600,
+          altoPx: 900,
+          hablanteAutor: 'Prueba E2E',
+          descripcionEspanol: 'Ilustración E2E dentro de TermList',
+          descripcionNamtrik: 'Muin tusr',
+          licenciaComunitaria: 'Propiedad Intelectual Colectiva del Pueblo Misak',
+          variantes: state.variantUrls.map((v) => ({
+            perfil: v.perfil,
+            anchoPx: v.width,
+            hashPrefix: new URL(`http://local${v.url}`).searchParams.get('h') ?? '',
+            url: v.url,
+          })),
+        },
+      ];
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(json),
+    });
+  });
+
+  await page.goto('/campos/tusrmera');
+  const firstRowItem = page.locator('.misak-term-row-item').first();
+  await firstRowItem.waitFor({ state: 'visible' });
+
+  // Confirmar que content-visibility: auto sigue activo en las filas de TermList
+  const contentVisibility = await firstRowItem.evaluate(
+    (el) => window.getComputedStyle(el).contentVisibility,
+  );
+  expect(contentVisibility).toBe('auto');
+
+  const rowBox = await firstRowItem.boundingBox();
+  expect(rowBox).not.toBeNull();
+
+  const thumbBtn = firstRowItem.locator('button[aria-label^="Abrir ilustración cultural"]').first();
+  await thumbBtn.waitFor({ state: 'visible' });
+  await thumbBtn.click();
+
+  const dialog = page.locator('dialog.misak-lightbox-backdrop');
+  await dialog.waitFor({ state: 'visible' });
+
+  // Confirmar que el portal está en document.body y fuera de .misak-term-row-item
+  const portalCheck = await dialog.evaluate((el) => ({
+    parentIsBody: el.parentElement === document.body,
+    insideRowItem: Boolean(el.closest('.misak-term-row-item')),
+    isOpen: (el as HTMLDialogElement).open,
+  }));
+  expect(portalCheck.parentIsBody).toBe(true);
+  expect(portalCheck.insideRowItem).toBe(false);
+  expect(portalCheck.isOpen).toBe(true);
+
+  const dialogBox = await dialog.boundingBox();
+  expect(dialogBox).not.toBeNull();
+  expect(dialogBox?.width ?? 0).toBeGreaterThanOrEqual(viewport.width - 2);
+  expect(dialogBox?.height ?? 0).toBeGreaterThanOrEqual(viewport.height - 2);
+  expect(dialogBox?.height ?? 0).toBeGreaterThan(rowBox?.height ?? 0);
+
+  await page.waitForFunction(() => {
+    const img = document.querySelector<HTMLImageElement>('dialog.misak-lightbox-backdrop img');
+    return Boolean(img?.complete && img.naturalWidth > 0);
+  });
+
+  const closeBtn = dialog.getByRole('button', { name: 'Cerrar visor de imagen cultural' });
+  await expect(closeBtn).toBeVisible();
+  const closeBox = await closeBtn.boundingBox();
+  expect(closeBox).not.toBeNull();
+  expect(closeBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect(closeBox?.y ?? -1).toBeGreaterThanOrEqual(0);
+  expect((closeBox?.x ?? 0) + (closeBox?.width ?? 0)).toBeLessThanOrEqual(viewport.width + 1);
+  expect((closeBox?.y ?? 0) + (closeBox?.height ?? 0)).toBeLessThanOrEqual(viewport.height + 1);
+
+  await closeBtn.click();
+  await expect(dialog).toBeHidden();
+
+  const scrollRestored = await page.evaluate(() => {
+    const overflow = document.body.style.overflow;
+    window.scrollTo({ top: 350, behavior: 'instant' });
+    return {
+      overflow,
+      scrollY: window.scrollY,
+    };
+  });
+  expect(scrollRestored.overflow).not.toBe('hidden');
+  expect(scrollRestored.scrollY).toBeGreaterThan(100);
+}
+
+test.describe('CulturalMediaLightbox Portal Top-Layer en TermList (v0.7.1)', () => {
+  test('abre a pantalla completa sin recorte de content-visibility y restaura scroll en Desktop (1280x800)', async ({
+    page,
+  }) => {
+    await assertLightboxNotClippedByContentVisibility(page, { width: 1280, height: 800 });
+  });
+
+  test('abre a pantalla completa sin recorte de content-visibility y restaura scroll en Móvil (375x667)', async ({
+    page,
+  }) => {
+    await assertLightboxNotClippedByContentVisibility(page, { width: 375, height: 667 });
+  });
+});

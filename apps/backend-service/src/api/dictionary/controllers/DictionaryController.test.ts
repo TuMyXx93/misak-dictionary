@@ -274,6 +274,20 @@ describe('DictionaryController Integration Tests', () => {
       expect(callArgs.orderBy).toBe('espanol');
     });
 
+    it('debería retornar 400 INVALID_QUERY si microcampoId no es un entero positivo', async () => {
+      for (const badMicrocampoId of ['abc', '0', '-5']) {
+        const response = await app.inject({
+          method: 'GET',
+          url: '/words/search',
+          query: { microcampoId: badMicrocampoId },
+        });
+
+        expect(response.statusCode).toBe(400);
+        expect(JSON.parse(response.body)).toMatchObject({ code: 'INVALID_QUERY' });
+      }
+      expect(mockSearchWordsExecute).not.toHaveBeenCalled();
+    });
+
     it('debería manejar AppError del use case correctamente', async () => {
       // Arrange
       mockSearchWordsExecute.mockRejectedValue(
@@ -514,6 +528,21 @@ describe('DictionaryController Integration Tests', () => {
   // ========== GET /semantic-fields/:id ==========
 
   describe('GET /semantic-fields/:id', () => {
+    it('debería retornar 400 INVALID_ID ante identificadores no numéricos o no positivos sin consultar Prisma', async () => {
+      for (const invalidId of ['ya', '0', '-5', '1.5']) {
+        const response = await app.inject({
+          method: 'GET',
+          url: `/semantic-fields/${invalidId}`,
+        });
+
+        expect(response.statusCode).toBe(400);
+        const body = JSON.parse(response.body);
+        expect(body.code).toBe('INVALID_ID');
+        expect(body.message).toContain('entero positivo');
+      }
+      expect(mockGetSemanticFieldsExecuteById).not.toHaveBeenCalled();
+    });
+
     it('debería retornar 404 cuando el campo semántico no existe', async () => {
       // Arrange
       mockGetSemanticFieldsExecuteById.mockResolvedValue(null);

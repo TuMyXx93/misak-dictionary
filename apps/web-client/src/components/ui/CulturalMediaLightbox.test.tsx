@@ -83,15 +83,25 @@ describe('CulturalMediaLightbox', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('renderiza con atributos accesibles obligatorios (role="dialog", aria-modal="true") cuando isOpen es true (R-011)', () => {
-    render(<CulturalMediaLightbox isOpen={true} onClose={mockOnClose} media={sampleMedia} />);
+  it('renderiza <dialog> nativo portaleado a document.body sin role/aria-modal redundantes (v0.7.1)', () => {
+    const { container } = render(
+      <div className="misak-term-row-item">
+        <CulturalMediaLightbox isOpen={true} onClose={mockOnClose} media={sampleMedia} />
+      </div>,
+    );
 
     const dialog = screen.getByRole('dialog');
     expect(dialog).toBeDefined();
-    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.tagName).toBe('DIALOG');
+    expect(dialog).not.toHaveAttribute('role');
+    expect(dialog).not.toHaveAttribute('aria-modal');
+    expect(dialog).toHaveAttribute('closedby', 'any');
     expect(dialog.getAttribute('aria-label')).toBe(
       'Ilustración cultural: Sombrero tradicional Misak (Tampal)',
     );
+    expect(dialog.parentElement).toBe(document.body);
+    expect(container.querySelector('dialog')).toBeNull();
+    expect(document.body.style.overflow).not.toBe('hidden');
   });
 
   it('llama a onClose al presionar la tecla Escape', () => {
@@ -177,7 +187,7 @@ describe('CulturalMediaLightbox', () => {
     );
   });
 
-  it('no cierra el modal al hacer clic en el contenido interior y gestiona foco con triggerRef', () => {
+  it('no cierra el modal al hacer clic en el contenido interior, ignora arrastre desde panel al backdrop y gestiona foco con triggerRef', () => {
     const triggerBtn = document.createElement('button');
     document.body.appendChild(triggerBtn);
     const triggerRef = { current: triggerBtn };
@@ -191,10 +201,16 @@ describe('CulturalMediaLightbox', () => {
       />,
     );
 
+    const dialog = screen.getByRole('dialog');
     const closeBtn = screen.getByRole('button', { name: 'Cerrar visor de imagen cultural' });
     if (closeBtn.parentElement) {
       fireEvent.click(closeBtn.parentElement); // clic en contenedor, no en backdrop directo
     }
+    expect(mockOnClose).not.toHaveBeenCalled();
+
+    // Arrastre que inicia dentro del panel y suelta sobre el backdrop no debe cerrar
+    fireEvent.pointerDown(closeBtn);
+    fireEvent.click(dialog);
     expect(mockOnClose).not.toHaveBeenCalled();
 
     // Focus trap test con Tab
@@ -214,15 +230,18 @@ describe('CulturalMediaLightbox', () => {
     document.body.removeChild(triggerBtn);
   });
 
-  it('usa layout flex sin scroll espurio en stage, fit="contain" en LazyImage y cabecera/pie shrink-0', () => {
-    const { container } = render(
-      <CulturalMediaLightbox isOpen={true} onClose={mockOnClose} media={sampleMedia} />,
+  it('usa layout flex sin scroll espurio en stage, fit="contain" en LazyImage y cabecera/pie shrink-0 portaleado fuera del contenedor padre', () => {
+    const { container, baseElement } = render(
+      <div className="misak-term-row-item">
+        <CulturalMediaLightbox isOpen={true} onClose={mockOnClose} media={sampleMedia} />
+      </div>,
     );
 
-    const panel = container.querySelector('.misak-lightbox-panel');
-    const header = container.querySelector('.misak-lightbox-header');
-    const stage = container.querySelector('.misak-lightbox-stage');
-    const footer = container.querySelector('.misak-lightbox-footer');
+    expect(container.querySelector('.misak-lightbox-panel')).toBeNull();
+    const panel = baseElement.querySelector('.misak-lightbox-panel');
+    const header = baseElement.querySelector('.misak-lightbox-header');
+    const stage = baseElement.querySelector('.misak-lightbox-stage');
+    const footer = baseElement.querySelector('.misak-lightbox-footer');
     const title = screen.getByRole('heading', { level: 2 });
     const img = screen.getByTestId('lightbox-image');
 
@@ -245,12 +264,12 @@ describe('CulturalMediaLightbox', () => {
       licencia: 'Propiedad Intelectual Colectiva del Pueblo Misak',
     };
 
-    const { container } = render(
+    const { baseElement } = render(
       <CulturalMediaLightbox isOpen={true} onClose={mockOnClose} media={licenseOnlyMedia} />,
     );
 
-    const panel = container.querySelector('.misak-lightbox-panel');
-    const footer = container.querySelector('.misak-lightbox-footer');
+    const panel = baseElement.querySelector('.misak-lightbox-panel');
+    const footer = baseElement.querySelector('.misak-lightbox-footer');
 
     expect(panel).not.toHaveAttribute('data-has-descriptions', 'true');
     expect(footer).toBeInTheDocument();
@@ -267,11 +286,11 @@ describe('CulturalMediaLightbox', () => {
       alt: 'Danza Misak',
     };
 
-    const { container } = render(
+    const { baseElement } = render(
       <CulturalMediaLightbox isOpen={true} onClose={mockOnClose} media={videoMedia} />,
     );
 
-    const stage = container.querySelector('.misak-lightbox-stage');
+    const stage = baseElement.querySelector('.misak-lightbox-stage');
     const videoWrapper = stage?.querySelector('.misak-lightbox-video');
     expect(videoWrapper).toBeInTheDocument();
     expect(videoWrapper?.querySelector('video')).toBeInTheDocument();
@@ -283,30 +302,51 @@ describe('CulturalMediaLightbox', () => {
       { ...sampleMedia, uuid: 'u2', alt: 'Foto 2 — Páramo' },
     ];
 
-    render(
-      <CulturalMediaLightbox
-        isOpen={true}
-        onClose={mockOnClose}
-        media={items[0] ?? null}
-        items={items}
-        initialIndex={0}
-      />,
-    );
+    const originalShowModal = HTMLDialogElement.prototype.showModal;
+    const originalClose = HTMLDialogElement.prototype.close;
+    const showModalSpy = vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    });
+    const closeSpy = vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    });
+    HTMLDialogElement.prototype.showModal = showModalSpy;
+    HTMLDialogElement.prototype.close = closeSpy;
 
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Foto 1 — Territorio' })).toBeInTheDocument();
+    try {
+      render(
+        <CulturalMediaLightbox
+          isOpen={true}
+          onClose={mockOnClose}
+          media={items[0] ?? null}
+          items={items}
+          initialIndex={0}
+        />,
+      );
 
-    const nextBtn = screen.getByRole('button', { name: 'Elemento siguiente' });
-    const prevBtn = screen.getByRole('button', { name: 'Elemento anterior' });
-    expect(nextBtn.className).toContain('min-w-[48px]');
-    expect(prevBtn.className).toContain('min-h-[48px]');
+      expect(showModalSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('1 / 2')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Foto 1 — Territorio' })).toBeInTheDocument();
 
-    fireEvent.click(nextBtn);
-    expect(screen.getByText('2 / 2')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Foto 2 — Páramo' })).toBeInTheDocument();
+      const nextBtn = screen.getByRole('button', { name: 'Elemento siguiente' });
+      const prevBtn = screen.getByRole('button', { name: 'Elemento anterior' });
+      expect(nextBtn.className).toContain('min-w-[48px]');
+      expect(prevBtn.className).toContain('min-h-[48px]');
 
-    fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+      fireEvent.click(nextBtn);
+      expect(screen.getByText('2 / 2')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Foto 2 — Páramo' })).toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      expect(screen.getByText('1 / 2')).toBeInTheDocument();
+
+      expect(closeSpy).not.toHaveBeenCalled();
+      expect(mockOnClose).not.toHaveBeenCalled();
+      expect(showModalSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      HTMLDialogElement.prototype.showModal = originalShowModal;
+      HTMLDialogElement.prototype.close = originalClose;
+    }
   });
 
   it('propaga webpSrcSet, sizes y priority=true al visor LazyImage y cae limpiamente sin webpSrcSet (Spec 020 T-014)', () => {
