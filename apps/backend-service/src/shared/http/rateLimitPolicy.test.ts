@@ -48,6 +48,13 @@ describe('rateLimitPolicy', () => {
       ),
     ).toBe('public');
     expect(classifyRateLimitBucket(createMockRequest({ url: '/api/health' }))).toBe('global');
+    expect(classifyRateLimitBucket(createMockRequest({ url: '/auth/me' }))).toBe('auth-session');
+    expect(classifyRateLimitBucket(createMockRequest({ url: '/auth/logout' }))).toBe(
+      'auth-session',
+    );
+    expect(classifyRateLimitBucket(createMockRequest({ url: '/auth/change-password' }))).toBe(
+      'auth-session',
+    );
   });
 
   it('extractVerifiedActorId obtiene userId verificado desde Bearer o cookie misak_at', () => {
@@ -134,5 +141,14 @@ describe('rateLimitPolicy', () => {
     }) as FastifyRequest & { effectiveClientIp?: string };
     edgeValidatedReq.effectiveClientIp = '190.10.20.30';
     expect(keyGen(edgeValidatedReq)).toBe('public:ip:190.10.20.30');
+
+    const meReq = createMockRequest({
+      url: '/auth/me',
+      ip: '177.73.155.18',
+      headers: { authorization: 'Bearer jwt-u1' },
+    });
+    expect(keyGen(meReq)).toBe('auth-session:user:10');
+    expect(maxFn(meReq, 'auth-session:user:10')).toBe(600);
+    expect(windowFn(meReq, 'auth-session:user:10')).toBe(60_000);
   });
 });

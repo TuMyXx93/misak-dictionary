@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   IPasswordService,
   ISessionRepository,
   IUserRepository,
 } from '../../../domain/interfaces/IAuthServices.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { clearRbacCache, defaultRbacMicroCache } from '../../../shared/auth/rbacMicroCache.js';
+import { RefreshGraceStore } from '../auth/RefreshGraceStore.js';
 import {
   generateSecureTemporaryPassword,
   ResetUserPasswordUseCase,
@@ -20,7 +22,11 @@ describe('ResetUserPasswordUseCase', () => {
   let mockSessionRepository: { revokeAllForUser: ReturnType<typeof vi.fn> };
   let mockAuditService: { record: ReturnType<typeof vi.fn> };
 
+  let graceStore: RefreshGraceStore;
+
   beforeEach(() => {
+    clearRbacCache();
+    graceStore = new RefreshGraceStore({ ttlMs: 15_000 });
     mockUserRepository = {
       findByIdWithRoles: vi.fn(),
       resetPasswordWithTemporary: vi.fn(),
@@ -40,7 +46,13 @@ describe('ResetUserPasswordUseCase', () => {
       mockPasswordService as unknown as IPasswordService,
       mockSessionRepository as unknown as ISessionRepository,
       mockAuditService as unknown as AuditService,
+      graceStore,
     );
+  });
+
+  afterEach(() => {
+    clearRbacCache();
+    graceStore.clear();
   });
 
   it('generateSecureTemporaryPassword produce cadenas seguras de 14 caracteres', () => {
@@ -80,7 +92,7 @@ describe('ResetUserPasswordUseCase', () => {
     ).rejects.toThrow('Solo un superadministrador');
   });
 
-  it('resetea con clave temporal generada, revoca sesiones y marca mustChangePassword (R-005)', async () => {
+  it('resetea con clave temporal generada, purga cachés RBAC/gracia, revoca sesiones y marca mustChangePassword (R-005)', async () => {
     const targetUser = {
       id: BigInt(3),
       username: 'pepe',
@@ -88,6 +100,16 @@ describe('ResetUserPasswordUseCase', () => {
       fullName: 'Pepe Perez',
       roles: [{ role: { name: 'content_admin' } }],
     };
+    defaultRbacMicroCache.setAccountStatus(BigInt(3), {
+      isActive: true,
+      mustChangePassword: false,
+    });
+    graceStore.saveGraceEntry({
+      oldTokenHash: 'rt-user-3',
+      familyId: 'fam-3',
+      userId: BigInt(3),
+      result: { tokens: { accessToken: 'at', refreshToken: 'rt2', expiresIn: 900 } },
+    });
     mockUserRepository.findByIdWithRoles.mockResolvedValue(targetUser);
     mockUserRepository.resetPasswordWithTemporary.mockResolvedValue(targetUser);
 
@@ -102,6 +124,8 @@ describe('ResetUserPasswordUseCase', () => {
     expect(result.temporaryPassword.length).toBe(14);
     expect(mockPasswordService.hash).toHaveBeenCalledWith(result.temporaryPassword);
     expect(mockSessionRepository.revokeAllForUser).toHaveBeenCalledWith(BigInt(3));
+    expect(defaultRbacMicroCache.getAccountStatus(BigInt(3))).toBeNull();
+    expect(graceStore.getGraceEntry('rt-user-3')).toBeNull();
     expect(mockAuditService.record).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'user.password_reset',

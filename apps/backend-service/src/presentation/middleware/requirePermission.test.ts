@@ -7,7 +7,10 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PERMISSIONS, ROLE_CATALOG } from '../../shared/auth/permissions.js';
+import { defaultRbacMicroCache } from '../../shared/auth/rbacMicroCache.js';
 import {
+  clearRbacCache,
+  invalidateRbacCache,
   requireAnyPermission,
   requirePasswordChanged,
   requirePermission,
@@ -285,5 +288,25 @@ describe('requirePasswordChanged', () => {
     const response = await app.inject({ method: 'GET', url: '/admin-secret' });
 
     expect(response.statusCode).toBe(200);
+  });
+});
+
+describe('helpers de caché RBAC en authorizationMiddleware (Spec 020 R-004)', () => {
+  afterEach(() => {
+    clearRbacCache();
+  });
+
+  it('exporta invalidateRbacCache y clearRbacCache operando sobre defaultRbacMicroCache', () => {
+    defaultRbacMicroCache.setPermissions(77n, ['dictionary:read']);
+    defaultRbacMicroCache.setPermissions(88n, ['dictionary:write']);
+    defaultRbacMicroCache.setAccountStatus(77n, { isActive: true, mustChangePassword: false });
+
+    invalidateRbacCache(77n);
+    expect(defaultRbacMicroCache.getPermissions(77n)).toBeNull();
+    expect(defaultRbacMicroCache.getAccountStatus(77n)).toBeNull();
+    expect(defaultRbacMicroCache.getPermissions(88n)).toEqual(['dictionary:write']);
+
+    clearRbacCache();
+    expect(defaultRbacMicroCache.getPermissions(88n)).toBeNull();
   });
 });

@@ -607,4 +607,49 @@ describe('AuthController Integration Tests', () => {
       );
     });
   });
+
+  describe('Mapeo unificado 503 ante fallos transitorios de BD (Spec 020 R-004)', () => {
+    it('responde 503 SERVICE_UNAVAILABLE (nunca 500) en login, refresh, logout, me y changePassword', async () => {
+      const p1017Error = Object.assign(new Error('Server closed connection'), { code: 'P1017' });
+      const socketError = new Error('Connection terminated unexpectedly');
+
+      mockLoginExecute.mockRejectedValue(p1017Error);
+      mockRefreshExecute.mockRejectedValue(socketError);
+      mockLogoutExecute.mockRejectedValue(p1017Error);
+      mockMeExecute.mockRejectedValue(socketError);
+      mockChangePasswordExecute.mockRejectedValue(p1017Error);
+      currentUser = { userId: 1n, username: 'admin', roles: ['admin'] };
+
+      const loginRes = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        payload: { username: 'testuser', password: 'Password123!' },
+      });
+      const refreshRes = await app.inject({
+        method: 'POST',
+        url: '/auth/refresh',
+        payload: { refreshToken: 'rt-1' },
+      });
+      const logoutRes = await app.inject({
+        method: 'POST',
+        url: '/auth/logout',
+        payload: { refreshToken: 'rt-1' },
+      });
+      const meRes = await app.inject({
+        method: 'GET',
+        url: '/auth/me',
+      });
+      const cpRes = await app.inject({
+        method: 'POST',
+        url: '/auth/change-password',
+        payload: { currentPassword: 'OldPassword123!', newPassword: 'NewSecurePassword2026!' },
+      });
+
+      for (const res of [loginRes, refreshRes, logoutRes, meRes, cpRes]) {
+        expect(res.statusCode).toBe(503);
+        const body = JSON.parse(res.body);
+        expect(body.code).toBe('SERVICE_UNAVAILABLE');
+      }
+    });
+  });
 });

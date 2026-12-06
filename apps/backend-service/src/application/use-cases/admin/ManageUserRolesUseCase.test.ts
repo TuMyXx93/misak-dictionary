@@ -4,8 +4,9 @@
  * R-007: asignar/revocar roles con auditoría; protección del último super_admin.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { clearRbacCache, defaultRbacMicroCache } from '../../../shared/auth/rbacMicroCache.js';
 import { ManageUserRolesUseCase } from './ManageUserRolesUseCase.js';
 
 // Tipo del repo extendido que usa el use case
@@ -18,6 +19,14 @@ type MockUserRepo = {
 };
 
 describe('ManageUserRolesUseCase', () => {
+  beforeEach(() => {
+    clearRbacCache();
+  });
+
+  afterEach(() => {
+    clearRbacCache();
+  });
+
   const targetUser = {
     id: BigInt(2),
     username: 'ana',
@@ -60,12 +69,14 @@ describe('ManageUserRolesUseCase', () => {
   };
 
   describe('assign', () => {
-    it('asigna el rol y audita el cambio (R-007)', async () => {
+    it('asigna el rol, invalida micro-caché RBAC y audita el cambio (R-007)', async () => {
+      defaultRbacMicroCache.setPermissions(BigInt(2), ['dictionary:read']);
       const { useCase, repo, audit } = buildUseCase();
 
       await useCase.assign(baseInput);
 
       expect(repo.assignRole).toHaveBeenCalledWith(BigInt(2), BigInt(2));
+      expect(defaultRbacMicroCache.getPermissions(BigInt(2))).toBeNull();
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({
           action: 'admin.role.assigned',
@@ -120,7 +131,8 @@ describe('ManageUserRolesUseCase', () => {
       expect(repo.revokeRole).not.toHaveBeenCalled();
     });
 
-    it('permite revocar super_admin si hay más de uno', async () => {
+    it('permite revocar super_admin si hay más de uno e invalida micro-caché RBAC', async () => {
+      defaultRbacMicroCache.setPermissions(BigInt(2), ['users:manage']);
       const { useCase, repo } = buildUseCase({
         findRoleByName: vi.fn().mockResolvedValue(superAdminRole),
         countSuperAdmins: vi.fn().mockResolvedValue(3),
@@ -129,6 +141,7 @@ describe('ManageUserRolesUseCase', () => {
       await useCase.revoke({ ...baseInput, roleName: 'super_admin' });
 
       expect(repo.revokeRole).toHaveBeenCalledWith(BigInt(2), BigInt(1));
+      expect(defaultRbacMicroCache.getPermissions(BigInt(2))).toBeNull();
     });
   });
 });

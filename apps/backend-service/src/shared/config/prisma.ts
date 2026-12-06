@@ -19,12 +19,24 @@ const globalForPrisma = globalThis as unknown as {
 /**
  * Crear adapter para PostgreSQL
  */
-const adapter = new PrismaPg({
-  connectionString: env.DATABASE_URL,
-  max: env.PG_POOL_MAX,
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: env.PG_CONNECT_TIMEOUT_MS,
-});
+const adapter = new PrismaPg(
+  {
+    connectionString: env.DATABASE_URL,
+    max: env.PG_POOL_MAX,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: env.PG_CONNECT_TIMEOUT_MS,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
+  },
+  {
+    onPoolError: (err) => {
+      console.error('[prisma] Error en conexión inactiva del pool PostgreSQL:', err.message);
+    },
+    onConnectionError: (err) => {
+      console.error('[prisma] Error en conexión activa PostgreSQL:', err.message);
+    },
+  },
+);
 
 /**
  * Configuración de Prisma Client (Prisma 7)

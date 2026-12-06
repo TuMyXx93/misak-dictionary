@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearRbacCache } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { adminSettingsRoutes } from './adminSettingsRoutes.js';
@@ -54,6 +55,7 @@ describe('adminSettingsRoutes (app.inject)', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    clearRbacCache();
     mockUserPermissions = [];
     mockMustChangePassword = false;
 
@@ -75,6 +77,7 @@ describe('adminSettingsRoutes (app.inject)', () => {
   });
 
   afterEach(async () => {
+    clearRbacCache();
     await app.close();
   });
 

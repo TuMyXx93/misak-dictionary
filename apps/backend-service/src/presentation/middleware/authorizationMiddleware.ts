@@ -7,6 +7,13 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { PermissionRepository } from '../../infrastructure/repositories/PermissionRepository.js';
 import { UserRepository } from '../../infrastructure/repositories/UserRepository.js';
+import {
+  clearRbacCache,
+  defaultRbacMicroCache,
+  invalidateRbacCache,
+} from '../../shared/auth/rbacMicroCache.js';
+
+export { clearRbacCache, invalidateRbacCache };
 
 /**
  * Verificar si el usuario tiene alguno de los roles requeridos
@@ -52,8 +59,15 @@ export const requireAdmin = requireRoles('admin', 'super_admin');
 export type PermissionResolver = (userId: bigint) => Promise<string[]>;
 
 const permissionRepository = new PermissionRepository();
-const defaultPermissionResolver: PermissionResolver = (userId) =>
-  permissionRepository.findPermissionNamesForUser(userId);
+const defaultPermissionResolver: PermissionResolver = async (userId) => {
+  const cached = defaultRbacMicroCache.getPermissions(userId);
+  if (cached !== null) {
+    return cached;
+  }
+  const permisos = await permissionRepository.findPermissionNamesForUser(userId);
+  defaultRbacMicroCache.setPermissions(userId, permisos);
+  return permisos;
+};
 
 /**
  * Verificar que el usuario tenga un permiso ("recurso:acción").
@@ -169,14 +183,10 @@ export function requirePasswordChanged(
       });
     }
 
-    if (
-      checkMustChange === defaultMustChangeChecker &&
-      !checkAccountActive &&
-      typeof defaultUserRepository.findById === 'function'
-    ) {
-      const account = await defaultUserRepository.findById(user.userId);
-      if (account !== undefined) {
-        if (!account || account.isActive === false) {
+    if (checkMustChange === defaultMustChangeChecker && !checkAccountActive) {
+      const cachedStatus = defaultRbacMicroCache.getAccountStatus(user.userId);
+      if (cachedStatus !== null) {
+        if (!cachedStatus.isActive) {
           return reply.status(403).send({
             statusCode: 403,
             error: 'Forbidden',
@@ -184,7 +194,7 @@ export function requirePasswordChanged(
             message: 'La cuenta de usuario se encuentra inactiva o suspendida',
           });
         }
-        if (account.mustChangePassword) {
+        if (cachedStatus.mustChangePassword) {
           return reply.status(403).send({
             statusCode: 403,
             error: 'Forbidden',
@@ -193,6 +203,34 @@ export function requirePasswordChanged(
           });
         }
         return;
+      }
+
+      if (typeof defaultUserRepository.findById === 'function') {
+        const account = await defaultUserRepository.findById(user.userId);
+        if (account !== undefined) {
+          const status = {
+            isActive: Boolean(account && account.isActive !== false),
+            mustChangePassword: Boolean(account?.mustChangePassword),
+          };
+          defaultRbacMicroCache.setAccountStatus(user.userId, status);
+          if (!status.isActive) {
+            return reply.status(403).send({
+              statusCode: 403,
+              error: 'Forbidden',
+              code: 'AUTH_ACCOUNT_SUSPENDED',
+              message: 'La cuenta de usuario se encuentra inactiva o suspendida',
+            });
+          }
+          if (status.mustChangePassword) {
+            return reply.status(403).send({
+              statusCode: 403,
+              error: 'Forbidden',
+              code: 'PASSWORD_CHANGE_REQUIRED',
+              message: 'Debe cambiar su contraseña antes de continuar',
+            });
+          }
+          return;
+        }
       }
     }
 

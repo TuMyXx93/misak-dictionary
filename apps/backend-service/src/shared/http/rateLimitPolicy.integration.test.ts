@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearRbacCache } from '../auth/rbacMicroCache.js';
 
 vi.mock('../config/prisma.js', () => ({
   prisma: {
@@ -34,10 +35,16 @@ describe('Rate limiting integration in buildApp()', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => {
+    clearRbacCache();
     app = await buildApp();
   });
 
+  beforeEach(() => {
+    clearRbacCache();
+  });
+
   afterAll(async () => {
+    clearRbacCache();
     await app.close();
   });
 
@@ -61,6 +68,13 @@ describe('Rate limiting integration in buildApp()', () => {
     expect(resHealth.headers['x-ratelimit-limit']).toBe('100');
     expect(resPublic.headers['x-ratelimit-limit']).toBe('300');
     expect(resAdmin.headers['x-ratelimit-limit']).toBe('600');
+
+    const resMe = await app.inject({
+      method: 'GET',
+      url: '/auth/me',
+      headers: { authorization: `Bearer ${tokenAdmin}` },
+    });
+    expect(resMe.headers['x-ratelimit-limit']).toBe('600');
   });
 
   it('aísla contadores admin por userId verificado bajo la misma IP de túnel/NAT', async () => {

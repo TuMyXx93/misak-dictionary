@@ -5,15 +5,13 @@
  * y token_hash (SHA-256) para detección de reuso (R-006).
  */
 
-import { createHash } from 'node:crypto';
 import type { Session } from '../../domain/entities/Session.js';
-import type { ISessionRepository } from '../../domain/interfaces/IAuthServices.js';
+import type {
+  ISessionRepository,
+  RotateSessionInput,
+} from '../../domain/interfaces/IAuthServices.js';
 import { prisma } from '../../shared/config/prisma.js';
-
-/** SHA-256 hex de un refresh token (los JWT ya son de alta entropía) */
-export function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
-}
+import { hashToken } from '../../shared/utils/hashToken.js';
 
 export class SessionRepository implements ISessionRepository {
   async create(data: {
@@ -40,6 +38,34 @@ export class SessionRepository implements ISessionRepository {
     });
   }
 
+  async rotateSession(data: RotateSessionInput): Promise<Session | null> {
+    return prisma.$transaction(async (tx) => {
+      const revoked = await tx.session.updateMany({
+        where: { id: data.oldSessionId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+
+      if (revoked.count !== 1) {
+        return null;
+      }
+
+      // biome-ignore lint/suspicious/noExplicitAny: construcción condicional de payload Prisma con exactOptionalPropertyTypes
+      const createData: any = {
+        userId: data.userId,
+        token: data.token,
+        tokenHash: hashToken(data.token),
+        expiresAt: data.expiresAt,
+        familyId: data.familyId,
+      };
+      if (data.ipAddress) createData.ipAddress = data.ipAddress;
+      if (data.userAgent) createData.userAgent = data.userAgent;
+
+      return tx.session.create({
+        data: createData,
+      });
+    });
+  }
+
   async findByToken(token: string): Promise<Session | null> {
     return prisma.session.findUnique({
       where: { token },
@@ -47,8 +73,8 @@ export class SessionRepository implements ISessionRepository {
   }
 
   async findByTokenHash(token: string): Promise<Session | null> {
-    return prisma.session.findUnique({
-      where: { tokenHash: hashToken(token) },
+    return prisma.session.findFirst({
+      where: { tokenHash: hashToken(token), revokedAt: null },
     });
   }
 
