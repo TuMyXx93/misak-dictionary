@@ -107,12 +107,23 @@ function isCacheableImageResponse(
   if (method !== 'GET' || status !== 200 || hasRangeHeader || isDownload) {
     return false;
   }
+  if (headers.get('x-misak-preview') === '1') {
+    return false;
+  }
   const contentType = (headers.get('content-type') ?? '').toLowerCase();
   if (!contentType.startsWith('image/')) {
     return false;
   }
   const cacheControl = (headers.get('cache-control') ?? '').toLowerCase();
   return !cacheControl.includes('private') && !cacheControl.includes('no-store');
+}
+
+function hasIncomingPreviewCredentials(request: Request): boolean {
+  if (request.headers.get('authorization')) {
+    return true;
+  }
+  const cookieHeader = request.headers.get('cookie') ?? '';
+  return /(?:^|;\s*)misak_at=/.test(cookieHeader);
 }
 
 async function storeInEdgeCache(
@@ -154,10 +165,11 @@ export async function handleMediaStream(
   const hashParam = incomingUrl.searchParams.get('h') ?? '';
   const hasValidImmutableHash = IMMUTABLE_HASH_PATTERN.test(hashParam);
   const hasRangeHeader = Boolean(request.headers.get('range'));
+  const hasPreviewCredentials = hasIncomingPreviewCredentials(request);
   const edgeCache = getEdgeCache();
   const cacheKey = buildCanonicalCacheKey(incomingUrl);
 
-  if (edgeCache && method === 'GET' && !hasRangeHeader && !isDownload) {
+  if (edgeCache && method === 'GET' && !hasRangeHeader && !isDownload && !hasPreviewCredentials) {
     const cachedHit = await edgeCache.match(cacheKey).catch(() => undefined);
     if (cachedHit) {
       return cachedHit;
@@ -168,6 +180,18 @@ export async function handleMediaStream(
 
   // Modo pass-through local/directo (200, 206, 304, 404, 403, 5xx)
   if (backendResponse.status !== 302 && backendResponse.status !== 307) {
+    if (backendResponse.status === 503) {
+      const headers = new Headers(backendResponse.headers);
+      if (!headers.get('cache-control')?.toLowerCase().includes('no-store')) {
+        headers.set('cache-control', 'no-store');
+      }
+      return new Response(method === 'HEAD' ? null : backendResponse.body, {
+        status: backendResponse.status,
+        statusText: backendResponse.statusText,
+        headers,
+      });
+    }
+
     if (
       edgeCache &&
       isCacheableImageResponse(
@@ -182,6 +206,11 @@ export async function handleMediaStream(
     }
     return backendResponse;
   }
+
+  const backendCacheControl = (backendResponse.headers.get('cache-control') ?? '').toLowerCase();
+  const isBackendPreview = backendResponse.headers.get('x-misak-preview') === '1';
+  const isBackendNoStore = backendCacheControl.includes('no-store');
+  const isRestrictedPreview = isBackendPreview || isBackendNoStore;
 
   const location = backendResponse.headers.get('location') ?? '';
   await backendResponse.body?.cancel?.().catch(() => {});
@@ -274,12 +303,18 @@ export async function handleMediaStream(
   }
 
   const resolvedCacheControl =
-    r2Response.status >= 400 || isDownload
+    r2Response.status >= 400 || isDownload || isRestrictedPreview
       ? 'private, no-store'
       : hasValidImmutableHash
         ? 'public, max-age=31536000, immutable'
         : 'public, max-age=3600, stale-while-revalidate=86400';
   outHeaders.set('cache-control', resolvedCacheControl);
+
+  if (isBackendPreview) {
+    outHeaders.set('x-misak-preview', '1');
+    outHeaders.set('vary', 'Cookie, Authorization');
+    outHeaders.delete('etag');
+  }
 
   const shouldHaveNullBody = method === 'HEAD' || NULL_BODY_STATUS_CODES.has(r2Response.status);
   const finalResponse = new Response(shouldHaveNullBody ? null : r2Response.body, {
@@ -290,6 +325,7 @@ export async function handleMediaStream(
 
   if (
     edgeCache &&
+    !isRestrictedPreview &&
     isCacheableImageResponse(method, r2Response.status, hasRangeHeader, isDownload, outHeaders)
   ) {
     await storeInEdgeCache(context, edgeCache, cacheKey, finalResponse.clone());

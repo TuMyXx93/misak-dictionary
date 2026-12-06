@@ -13,7 +13,11 @@ export const SearchWordsQuerySchema = z.object({
   q: z.string().optional(), // query de búsqueda
   microcampoId: z
     .string()
+    .trim()
     .optional()
+    .refine((val) => !val || /^[1-9]\d*$/.test(val), {
+      message: 'El parámetro microcampoId debe ser un entero positivo',
+    })
     .transform((val) => (val ? BigInt(val) : undefined)),
   page: z
     .string()
@@ -32,10 +36,14 @@ export const SearchWordsQuerySchema = z.object({
 export type SearchWordsQuery = z.infer<typeof SearchWordsQuerySchema>;
 
 /**
- * Path params para obtener palabra por ID
+ * Path params para obtener palabra o campo semántico por ID entero positivo
  */
 export const WordIdParamSchema = z.object({
-  id: z.string().transform((val) => BigInt(val)),
+  id: z
+    .string()
+    .trim()
+    .regex(/^[1-9]\d*$/, 'El identificador debe ser un entero positivo')
+    .transform((val) => BigInt(val)),
 });
 
 export type WordIdParam = z.infer<typeof WordIdParamSchema>;

@@ -208,11 +208,14 @@ curl -sS "$PAGES_URL/api/dictionary/words/search?q=Gastropoda" | grep -E "C4\.S6
 
 ## 7. Operación, monitoreo diurno y respaldos automáticos
 
-### Monitor keep-warm diurno (evitar cold starts en horas de evaluación)
-Configura en UptimeRobot o cron-job.org (plan gratuito):
-- **URL:** `https://<TU_SERVICIO_RENDER>.onrender.com/health` *(¡NUNCA `/health/ready`, para no despertar Neon Free fuera de tráfico real ni consumir `CU-hours`!)*
-- **Intervalo:** cada `10–14` minutos (idealmente en ventana horaria activa si el monitor lo permite).
-- **Expectativa:** HTTP `200`.
+### Monitor keep-warm operativo (`cron-job.org`, activo 24/7)
+Configuración activa en `cron-job.org` (plan gratuito):
+- **Título:** `Keep-warm Diccionario Misak API`
+- **Endpoint:** `GET https://misak-dictionary-api-staging.onrender.com/health` *(exento de `edgeProxyGuard`; liveness puro que **no** consulta PostgreSQL ni despierta Neon Free)*
+- **Frecuencia:** cada `10 minutos` (`*/10 * * * *`, zona horaria `America/Bogota`, 24/7 — único servicio en Render Free, consumo máximo `744 h/mes <= 750 h/mes`)
+- **Timeout:** `30 segundos`
+- **Notificaciones:** correo electrónico tras `3` fallos consecutivos, al recuperarse tras fallo y al deshabilitarse por fallos continuos
+- **Expectativa:** HTTP `200` (`{ "status": "ok" }`)
 
 ### Respaldo diario cifrado en R2 ([`.github/workflows/backup-db.yml`](file:///home/tumidev/developments/misak-dictionary/.github/workflows/backup-db.yml))
 1. Carga en **GitHub → Settings → Secrets and variables → Actions**:

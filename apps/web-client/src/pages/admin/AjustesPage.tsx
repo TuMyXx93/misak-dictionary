@@ -9,6 +9,8 @@
 import { useEffect, useState } from 'react';
 import {
   AdminBadge,
+  AdminButton,
+  AdminDialog,
   AdminPageHeader,
   AdminSurface,
   AdminThemeTriStateSelector,
@@ -36,6 +38,8 @@ export function AjustesPage() {
   const updateSettingsMutation = useUpdateSystemSettings();
 
   const [publicOnlyRatified, setPublicOnlyRatified] = useState(false);
+  const [publicAccessEnabled, setPublicAccessEnabled] = useState(true);
+  const [confirmRestrictOpen, setConfirmRestrictOpen] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -44,6 +48,9 @@ export function AjustesPage() {
   useEffect(() => {
     if (settings) {
       setPublicOnlyRatified(Boolean(settings.publicOnlyRatified));
+      setPublicAccessEnabled(
+        settings.publicAccessEnabled !== undefined ? Boolean(settings.publicAccessEnabled) : true,
+      );
     }
   }, [settings]);
 
@@ -103,6 +110,35 @@ export function AjustesPage() {
       const msg = err instanceof Error ? err.message : 'Error al guardar configuración.';
       setFeedback({ type: 'error', text: msg });
     }
+  };
+
+  const updatePublicAccess = async (nextVal: boolean) => {
+    setFeedback(null);
+    try {
+      await updateSettingsMutation.mutateAsync({
+        publicAccessEnabled: nextVal,
+      });
+      setPublicAccessEnabled(nextVal);
+      setConfirmRestrictOpen(false);
+      setFeedback({
+        type: 'success',
+        text: nextVal
+          ? 'Acceso público al diccionario reactivado para toda la comunidad.'
+          : 'Acceso público restringido: la vista previa editorial permanece activa para el equipo autenticado.',
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al guardar configuración.';
+      setConfirmRestrictOpen(false);
+      setFeedback({ type: 'error', text: msg });
+    }
+  };
+
+  const handleTogglePublicAccess = () => {
+    if (publicAccessEnabled) {
+      setConfirmRestrictOpen(true);
+      return;
+    }
+    void updatePublicAccess(true);
   };
 
   return (
@@ -224,6 +260,66 @@ export function AjustesPage() {
               />
             </button>
           </div>
+
+          <div className="pt-4 border-t border-[var(--admin-border)] flex items-start justify-between gap-6">
+            <div className="flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  htmlFor="toggle-public-access-enabled"
+                  className="text-base font-semibold text-[var(--admin-text)] block cursor-pointer"
+                >
+                  Acceso público al diccionario
+                </label>
+                <AdminBadge tone={publicAccessEnabled ? 'success' : 'warning'}>
+                  {publicAccessEnabled ? 'Público activo' : 'Acceso restringido'}
+                </AdminBadge>
+              </div>
+              <p className="text-sm mt-1">
+                {publicAccessEnabled ? (
+                  <span
+                    className={
+                      isDark ? 'text-emerald-300 font-medium' : 'text-emerald-800 font-medium'
+                    }
+                  >
+                    Activo: El portal público y su API de consulta están abiertos para toda la
+                    comunidad.
+                  </span>
+                ) : (
+                  <span
+                    className={isDark ? 'text-amber-300 font-medium' : 'text-amber-900 font-medium'}
+                  >
+                    Restringido: Bloquea el acceso al público general mientras mantiene activo{' '}
+                    <code>/admin</code> y la vista previa editorial para el equipo autenticado.
+                  </span>
+                )}
+              </p>
+            </div>
+
+            <button
+              id="toggle-public-access-enabled"
+              type="button"
+              role="switch"
+              aria-checked={publicAccessEnabled}
+              disabled={updateSettingsMutation.isPending}
+              onClick={handleTogglePublicAccess}
+              className={cn(
+                'relative inline-flex h-11 w-[72px] min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center rounded-full border-2 p-1.5 transition-colors duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0055AA] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed',
+                publicAccessEnabled
+                  ? 'bg-[#0055AA] border-[#0055AA]'
+                  : 'bg-[var(--admin-surface-muted)] border-[var(--admin-control-border)]',
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'pointer-events-none inline-block h-7 w-7 transform rounded-full shadow-xs ring-0 transition duration-200 ease-in-out',
+                  publicAccessEnabled
+                    ? 'translate-x-7 bg-[#FFFFFF]'
+                    : 'translate-x-0 bg-[var(--admin-text)]',
+                )}
+              />
+            </button>
+          </div>
         </div>
 
         <div className="px-6 py-4 border-t border-[var(--admin-border)] bg-[var(--admin-surface-muted)] text-xs text-[var(--admin-text-secondary)] leading-relaxed">
@@ -232,6 +328,46 @@ export function AjustesPage() {
           usuario responsable (R-019).
         </div>
       </AdminSurface>
+
+      <AdminDialog
+        isOpen={confirmRestrictOpen}
+        onClose={() => setConfirmRestrictOpen(false)}
+        title="¿Restringir el acceso público al diccionario?"
+        subtitle="Control temporal de disponibilidad pública"
+        describedById="restrict-public-access-desc"
+        maxWidthClass="max-w-lg"
+        footer={
+          <>
+            <AdminButton
+              variant="secondary"
+              size="md"
+              autoFocus
+              disabled={updateSettingsMutation.isPending}
+              onClick={() => setConfirmRestrictOpen(false)}
+            >
+              Cancelar
+            </AdminButton>
+            <AdminButton
+              variant="accent"
+              size="md"
+              disabled={updateSettingsMutation.isPending}
+              onClick={() => void updatePublicAccess(false)}
+            >
+              {updateSettingsMutation.isPending ? 'Aplicando...' : 'Sí, restringir acceso público'}
+            </AdminButton>
+          </>
+        }
+      >
+        <p
+          id="restrict-public-access-desc"
+          className="text-sm text-[var(--admin-text-secondary)] leading-relaxed"
+        >
+          Al desactivar este interruptor, los visitantes anónimos verán un aviso institucional de
+          revisión y las consultas públicas devolverán estado no disponible temporalmente (HTTP
+          503). El panel <strong>/admin</strong> y la vista previa del diccionario permanecerán
+          operativos para el equipo editorial autenticado.
+        </p>
+      </AdminDialog>
     </div>
   );
 }

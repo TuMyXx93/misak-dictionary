@@ -275,6 +275,12 @@ async function runTeardown(): Promise<void> {
       where: { descripcionEspanol: E2E_MEDIA_MARKER },
     });
 
+    await prisma.systemSetting.upsert({
+      where: { key: 'PUBLIC_ACCESS_ENABLED' },
+      update: { value: true },
+      create: { key: 'PUBLIC_ACCESS_ENABLED', value: true },
+    });
+
     const e2eUser = await prisma.user.findUnique({ where: { username: E2E_USERNAME } });
     if (e2eUser) {
       await prisma.session.deleteMany({ where: { userId: e2eUser.id } });

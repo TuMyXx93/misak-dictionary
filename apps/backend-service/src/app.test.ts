@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { buildApp } from './app.js';
 import { authRateLimitKey } from './presentation/routes/authRoutes.js';
 import { prisma } from './shared/config/prisma.js';
+import { SystemSettingsService } from './shared/settings/SystemSettingsService.js';
 
 describe('Fastify buildApp configuration (T-027)', () => {
   let app: FastifyInstance;
@@ -210,5 +211,48 @@ describe('Fastify buildApp configuration (T-027)', () => {
       env.EDGE_PROXY_ENFORCE = prevEnforce;
       env.EDGE_PROXY_SECRET = prevSecret;
     }
+  });
+
+  it('cuando PUBLIC_ACCESS_ENABLED=false bloquea /api/dictionary/* y /api/media/* con 503 pero nunca /health, /auth/*, /api/admin/* ni /api/public/status', async () => {
+    vi.spyOn(SystemSettingsService.prototype, 'getPublicAccessEnabled').mockResolvedValue(false);
+
+    const healthRes = await app.inject({ method: 'GET', url: '/health' });
+    expect(healthRes.statusCode).toBe(200);
+
+    const statusRes = await app.inject({ method: 'GET', url: '/api/public/status' });
+    expect(statusRes.statusCode).toBe(200);
+    expect(statusRes.headers['cache-control']).toBe('no-store');
+    expect(JSON.parse(statusRes.payload)).toMatchObject({
+      publicAccessEnabled: false,
+      previewAllowed: false,
+    });
+
+    const authMeRes = await app.inject({ method: 'GET', url: '/auth/me' });
+    expect(authMeRes.statusCode).toBe(401);
+
+    const authRefreshRes = await app.inject({
+      method: 'POST',
+      url: '/auth/refresh',
+      headers: { 'x-client': 'web-admin' },
+    });
+    expect(authRefreshRes.statusCode).toBe(401);
+
+    const adminRes = await app.inject({ method: 'GET', url: '/api/admin/governance/progreso' });
+    expect(adminRes.statusCode).toBe(401);
+
+    const dictRes = await app.inject({ method: 'GET', url: '/api/dictionary/home-slots' });
+    expect(dictRes.statusCode).toBe(503);
+    expect(dictRes.headers['cache-control']).toBe('no-store');
+    expect(dictRes.headers['retry-after']).toBe('3600');
+    expect(JSON.parse(dictRes.payload).code).toBe('PUBLIC_ACCESS_RESTRICTED');
+
+    const mediaRes = await app.inject({
+      method: 'GET',
+      url: '/api/media/123e4567-e89b-12d3-a456-426614174000/stream',
+    });
+    expect(mediaRes.statusCode).toBe(503);
+    expect(mediaRes.headers['cache-control']).toBe('no-store');
+    expect(mediaRes.headers['retry-after']).toBe('3600');
+    expect(JSON.parse(mediaRes.payload).code).toBe('PUBLIC_ACCESS_RESTRICTED');
   });
 });

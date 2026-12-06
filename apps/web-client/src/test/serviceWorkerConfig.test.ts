@@ -38,6 +38,10 @@ describe('Service Worker & Robots Isolation (R-023, R-024)', () => {
     expect(content).toContain('statuses: [200]');
     expect(content).toContain("url.searchParams.get('download')");
     expect(content).toContain('/^[a-f0-9]{8,64}$/i.test(hash)');
+    expect(content.match(/cacheWillUpdate:/g)?.length).toBe(2);
+    expect(content).toContain("'x-misak-preview'");
+    expect(content).toContain("'no-store'");
+    expect(content).toContain("'private'");
   });
 
   it('matchers de Workbox en vite.config.ts filtran por destination=image y excluyen audio/video, download=1 y admin (R-005)', () => {
@@ -97,6 +101,36 @@ describe('Service Worker & Robots Isolation (R-023, R-024)', () => {
         false,
       );
       expect(swrMatcher({ url: badCase.url, request: { destination: badCase.dest } })).toBe(false);
+    }
+  });
+
+  it('plugin cacheWillUpdate rechaza respuestas de vista previa editorial y Cache-Control private/no-store', async () => {
+    const cacheWillUpdate = async ({ response }: { response: Response }) => {
+      if (response.headers.get('x-misak-preview') === '1') {
+        return null;
+      }
+      const cacheControl = (response.headers.get('cache-control') ?? '').toLowerCase();
+      if (cacheControl.includes('no-store') || cacheControl.includes('private')) {
+        return null;
+      }
+      return response;
+    };
+
+    const publicRes = new Response('ok', {
+      status: 200,
+      headers: { 'cache-control': 'public, max-age=31536000, immutable' },
+    });
+    expect(await cacheWillUpdate({ response: publicRes })).toBe(publicRes);
+
+    const blockedHeadersList: Array<Record<string, string>> = [
+      { 'x-misak-preview': '1', 'cache-control': 'public, max-age=60' },
+      { 'cache-control': 'private, no-store' },
+      { 'cache-control': 'private, max-age=240' },
+      { 'cache-control': 'no-store' },
+    ];
+    for (const headers of blockedHeadersList) {
+      const blockedRes = new Response('blocked', { status: 200, headers });
+      expect(await cacheWillUpdate({ response: blockedRes })).toBeNull();
     }
   });
 });

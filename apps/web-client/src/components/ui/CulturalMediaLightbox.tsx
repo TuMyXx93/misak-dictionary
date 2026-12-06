@@ -1,15 +1,18 @@
 /**
- * CulturalMediaLightbox — Spec 007 + Expansión Multimodal (Imagen, Video, Audio y Futuros Recursos)
+ * CulturalMediaLightbox — Spec 007 + Expansión Multimodal + Top-Layer Portal (v0.7.1)
  *
  * Visor modal accesible para recursos culturales (R-011):
- * - Cumplimiento estricto WAI-ARIA: role="dialog", aria-modal="true", aria-label.
- * - Trampa de foco (focus trap) y retorno del foco al disparador al cerrar.
- * - Cierre mediante tecla Escape, clic en backdrop o botón accesible (tap target >= 48px).
+ * - Elemento nativo `<dialog>` portaleado a `document.body` (`createPortal`) y abierto vía `showModal()`
+ *   en el top-layer nativo del navegador para escapar cualquier contención CSS (`content-visibility: auto`).
+ * - Prevención de scroll subyacente vía `overscroll-behavior: contain` en `dialog:modal` y `dialog::backdrop`
+ *   sin mutar `document.body.style.overflow`.
+ * - Cierre mediante tecla Escape / gesto Atrás nativo, light-dismiss en backdrop o botón accesible (>= 48px).
  * - Renderizado multimodal extensible (LazyImage, CulturalVideoPlayer, Audio y adaptadores futuros).
  * - Exhibición obligatoria de créditos culturales, autoría y licencia colectiva Misak.
  */
 
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CulturalVideoPlayer } from '@/components/media/CulturalVideoPlayer';
 import { MisakBandStripe } from '@/components/ui/MisakBandStripe';
 import type { CulturalMediaType } from '@/types/semanticField';
@@ -53,9 +56,13 @@ export const CulturalMediaLightbox = ({
   initialIndex = 0,
   triggerRef,
 }: CulturalMediaLightboxProps) => {
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+  const closedOnceRef = useRef(false);
+  const usedNativeModalRef = useRef(false);
+  const startedInsidePanelRef = useRef(false);
 
   const normalizedItems: CulturalMediaItem[] =
     items && items.length > 0 ? items : media ? [media] : [];
@@ -71,6 +78,12 @@ export const CulturalMediaLightbox = ({
     }
   }, [isOpen, initialIndex, totalItems]);
 
+  const safeClose = useCallback(() => {
+    if (closedOnceRef.current) return;
+    closedOnceRef.current = true;
+    onClose();
+  }, [onClose]);
+
   const goPrevious = useCallback(() => {
     if (totalItems <= 1) return;
     setCurrentIndex((prev) => (prev - 1 + totalItems) % totalItems);
@@ -83,26 +96,76 @@ export const CulturalMediaLightbox = ({
 
   const activeMedia =
     totalItems > 0 ? (normalizedItems[currentIndex % totalItems] ?? media) : media;
+  const hasActiveMedia = Boolean(activeMedia);
 
-  useEffect(() => {
-    if (!isOpen) return;
+  // Efecto A: ciclo de vida del <dialog> en el top-layer y restauración de foco sin reabrir al navegar galería
+  useLayoutEffect(() => {
+    if (!isOpen || !hasActiveMedia) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
 
     // Guardar el elemento previamente enfocado para restaurar el foco al cerrar (R-011)
     previouslyFocusedElementRef.current = document.activeElement as HTMLElement | null;
+    closedOnceRef.current = false;
+    startedInsidePanelRef.current = false;
+    usedNativeModalRef.current = false;
 
-    // Bloquear scroll de la página
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (typeof dialog.showModal === 'function') {
+      if (!dialog.open) {
+        try {
+          dialog.showModal();
+          usedNativeModalRef.current = true;
+        } catch {
+          dialog.setAttribute('open', '');
+        }
+      } else {
+        usedNativeModalRef.current = true;
+      }
+    } else {
+      dialog.setAttribute('open', '');
+    }
 
-    // Enfocar botón de cierre inicial
-    const focusTimer = setTimeout(() => {
+    if (!dialog.open) {
+      dialog.setAttribute('open', '');
+    }
+
+    const focusTimer = window.setTimeout(() => {
       closeButtonRef.current?.focus();
     }, 50);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      closedOnceRef.current = true;
+
+      if (typeof dialog.close === 'function') {
+        if (dialog.open) {
+          try {
+            dialog.close();
+          } catch {
+            dialog.removeAttribute('open');
+          }
+        }
+      } else {
+        dialog.removeAttribute('open');
+      }
+
+      // Restaurar foco al disparador exacto o al elemento previo
+      if (triggerRef?.current) {
+        triggerRef.current.focus();
+      } else if (previouslyFocusedElementRef.current) {
+        previouslyFocusedElementRef.current.focus();
+      }
+    };
+  }, [isOpen, hasActiveMedia, triggerRef]);
+
+  // Efecto B: manejo de teclado (Escape, navegación de galería y trap fallback) independiente de la apertura
+  useEffect(() => {
+    if (!isOpen || !hasActiveMedia) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        safeClose();
         return;
       }
 
@@ -118,8 +181,8 @@ export const CulturalMediaLightbox = ({
         return;
       }
 
-      // Trampa de foco accesible (Focus Trap)
-      if (e.key === 'Tab' && dialogRef.current) {
+      // Trampa de foco fallback solo cuando no opera showModal() nativo
+      if (!usedNativeModalRef.current && e.key === 'Tab' && dialogRef.current) {
         const focusableElements = dialogRef.current.querySelectorAll<HTMLElement>(
           'button, [href], input, select, textarea, video, audio, [tabindex]:not([tabindex="-1"])',
         );
@@ -131,30 +194,18 @@ export const CulturalMediaLightbox = ({
             e.preventDefault();
             lastElement.focus();
           }
-        } else {
-          if (document.activeElement === lastElement && firstElement) {
-            e.preventDefault();
-            firstElement.focus();
-          }
+        } else if (document.activeElement === lastElement && firstElement) {
+          e.preventDefault();
+          firstElement.focus();
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
-
     return () => {
-      clearTimeout(focusTimer);
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = originalOverflow;
-
-      // Restaurar foco al disparador o al elemento previo
-      if (triggerRef?.current) {
-        triggerRef.current.focus();
-      } else if (previouslyFocusedElementRef.current) {
-        previouslyFocusedElementRef.current.focus();
-      }
     };
-  }, [isOpen, onClose, triggerRef, totalItems, goPrevious, goNext]);
+  }, [isOpen, hasActiveMedia, safeClose, totalItems, goPrevious, goNext]);
 
   if (!isOpen || !activeMedia) {
     return null;
@@ -181,25 +232,31 @@ export const CulturalMediaLightbox = ({
     typeof activeMedia.metadata?.captionsUrl === 'string' ? activeMedia.metadata.captionsUrl : null;
   const hasDescriptions = Boolean(activeMedia.descripcionNamtrik || activeMedia.descripcionEspanol);
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={ariaLabelText}
+  const dialogNode = (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: <dialog> cierra por teclado mediante onCancel nativo y el listener Escape; onClick atiende únicamente light-dismiss de backdrop
+    <dialog
       ref={dialogRef}
-      className="misak-lightbox-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          onClose();
-        }
+      aria-label={ariaLabelText}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      className="misak-lightbox-backdrop fixed inset-0 z-50 m-0 h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 text-white"
+      onClose={safeClose}
+      onCancel={(e) => {
+        e.preventDefault();
+        safeClose();
+      }}
+      onPointerDown={(e) => {
+        startedInsidePanelRef.current = Boolean(panelRef.current?.contains(e.target as Node));
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
+        const startedInside = startedInsidePanelRef.current;
+        startedInsidePanelRef.current = false;
+        if (e.target === e.currentTarget && !startedInside) {
+          safeClose();
         }
       }}
     >
       <div
+        ref={panelRef}
         data-has-descriptions={hasDescriptions ? 'true' : 'false'}
         className="misak-lightbox-panel relative max-w-4xl w-full flex flex-col bg-background-dark/95 border border-[#0055AA]/50 rounded-2xl shadow-2xl overflow-hidden"
       >
@@ -273,7 +330,9 @@ export const CulturalMediaLightbox = ({
             <button
               ref={closeButtonRef}
               type="button"
-              onClick={onClose}
+              // biome-ignore lint/a11y/noAutofocus: enfoque inicial recomendado dentro de <dialog> nativo al abrir
+              autoFocus
+              onClick={safeClose}
               aria-label={closeAriaLabel}
               className="min-w-[48px] min-h-[48px] shrink-0 inline-flex items-center justify-center rounded-xl text-text-muted hover:text-white hover:bg-white/10 transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary cursor-pointer"
             >
@@ -389,6 +448,8 @@ export const CulturalMediaLightbox = ({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
+
+  return typeof document !== 'undefined' ? createPortal(dialogNode, document.body) : dialogNode;
 };

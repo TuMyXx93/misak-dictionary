@@ -5,6 +5,7 @@
  * los tests y el resto de la app hablan con estas funciones.
  */
 
+import { useAuthStore } from '@/stores/authStore';
 import type {
   CulturalMediaSummary,
   CulturalMediaType,
@@ -249,6 +250,12 @@ export interface ApiHomeSlot {
   } | null;
 }
 
+export interface ApiPublicStatus {
+  publicAccessEnabled: boolean;
+  previewAllowed: boolean;
+  message: string;
+}
+
 const API_BASE = import.meta.env.VITE_API_URL ?? '';
 
 export class DictionaryApiError extends Error {
@@ -265,8 +272,18 @@ export class DictionaryApiError extends Error {
   }
 }
 
+function buildOptionalEditorialHeaders(): HeadersInit | undefined {
+  const token = useAuthStore.getState().accessToken;
+  return token ? { Authorization: `Bearer ${token}` } : undefined;
+}
+
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, { signal });
+  const headers = buildOptionalEditorialHeaders();
+  const response = await fetch(`${API_BASE}${path}`, {
+    signal,
+    credentials: 'same-origin',
+    ...(headers ? { headers } : {}),
+  });
   if (!response.ok) {
     let payload: { message?: string; code?: string; retryAfterSeconds?: number } | null = null;
     if (typeof response.json === 'function') {
@@ -295,6 +312,20 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     );
   }
   return response.json() as Promise<T>;
+}
+
+export async function fetchPublicStatus(signal?: AbortSignal): Promise<ApiPublicStatus> {
+  const headers = buildOptionalEditorialHeaders();
+  const response = await fetch(`${API_BASE}/api/public/status`, {
+    signal,
+    cache: 'no-store',
+    credentials: 'same-origin',
+    ...(headers ? { headers } : {}),
+  });
+  if (!response.ok) {
+    throw new DictionaryApiError(`API ${response.status}: ${response.statusText}`, response.status);
+  }
+  return response.json() as Promise<ApiPublicStatus>;
 }
 
 export function fetchSemanticFields(signal?: AbortSignal): Promise<ApiSemanticField[]> {

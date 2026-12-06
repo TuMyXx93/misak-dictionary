@@ -47,6 +47,9 @@ describe('rateLimitPolicy', () => {
         createMockRequest({ url: '/api/dictionary/semantic-fields/slug/ya' }),
       ),
     ).toBe('public');
+    expect(classifyRateLimitBucket(createMockRequest({ url: '/api/public/status' }))).toBe(
+      'public',
+    );
     expect(classifyRateLimitBucket(createMockRequest({ url: '/api/health' }))).toBe('global');
     expect(classifyRateLimitBucket(createMockRequest({ url: '/auth/me' }))).toBe('auth-session');
     expect(classifyRateLimitBucket(createMockRequest({ url: '/auth/logout' }))).toBe(

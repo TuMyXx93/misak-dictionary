@@ -19,7 +19,7 @@ describe('AjustesPage (T-050, R-026)', () => {
     window.localStorage.removeItem('misak-admin-theme');
 
     vi.mocked(useAdminModule.useSystemSettings).mockReturnValue({
-      data: { publicOnlyRatified: false },
+      data: { publicOnlyRatified: false, publicAccessEnabled: true },
       isLoading: false,
       isError: false,
       error: null,
@@ -72,7 +72,7 @@ describe('AjustesPage (T-050, R-026)', () => {
     expect(
       screen.getByRole('heading', { name: /ajustes globales del sistema/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('switch')).toBeInTheDocument();
+    expect(screen.getAllByRole('switch')).toHaveLength(2);
   });
 
   it('muestra el switch y permite alternar la bandera PUBLIC_ONLY_RATIFIED a super_admin (R-026)', async () => {
@@ -88,6 +88,7 @@ describe('AjustesPage (T-050, R-026)', () => {
 
     mockUpdateSettingsMutateAsync.mockResolvedValueOnce({
       publicOnlyRatified: true,
+      publicAccessEnabled: true,
     });
 
     render(<AjustesPage />);
@@ -96,7 +97,7 @@ describe('AjustesPage (T-050, R-026)', () => {
       screen.getByRole('heading', { name: /ajustes globales del sistema/i }),
     ).toBeInTheDocument();
 
-    const toggle = screen.getByRole('switch');
+    const toggle = screen.getByRole('switch', { name: /modo estricto/i });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
 
     await userEvent.click(toggle);
@@ -107,6 +108,63 @@ describe('AjustesPage (T-050, R-026)', () => {
       });
       expect(toggle).toHaveAttribute('aria-checked', 'true');
       expect(screen.getByRole('alert')).toHaveTextContent(/actualizada a activada/i);
+    });
+  });
+
+  it('exige confirmación antes de restringir el acceso público y permite reactivarlo de inmediato', async () => {
+    useAuthStore.getState().setSession(
+      {
+        userId: 'usr-root-1',
+        email: 'root@namtrik.org',
+        roles: ['super_admin'],
+        permissions: ['system:settings:manage'],
+      },
+      'token-root',
+    );
+
+    mockUpdateSettingsMutateAsync.mockResolvedValueOnce({
+      publicOnlyRatified: false,
+      publicAccessEnabled: false,
+    });
+    mockUpdateSettingsMutateAsync.mockResolvedValueOnce({
+      publicOnlyRatified: false,
+      publicAccessEnabled: true,
+    });
+
+    render(<AjustesPage />);
+
+    const accessToggle = screen.getByRole('switch', { name: /acceso público al diccionario/i });
+    expect(accessToggle).toHaveAttribute('aria-checked', 'true');
+
+    // Al desactivar abre confirmación sin mutar todavía
+    await userEvent.click(accessToggle);
+    expect(mockUpdateSettingsMutateAsync).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('heading', { name: /restringir el acceso público al diccionario/i }),
+    ).toBeInTheDocument();
+
+    // Cancelar cierra diálogo sin mutar
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(mockUpdateSettingsMutateAsync).not.toHaveBeenCalled();
+
+    // Confirmar desactivación envía PATCH con publicAccessEnabled: false
+    await userEvent.click(accessToggle);
+    await userEvent.click(screen.getByRole('button', { name: /sí, restringir acceso público/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateSettingsMutateAsync).toHaveBeenCalledWith({
+        publicAccessEnabled: false,
+      });
+      expect(accessToggle).toHaveAttribute('aria-checked', 'false');
+    });
+
+    // Reactivar envía publicAccessEnabled: true sin bloqueo
+    await userEvent.click(accessToggle);
+    await waitFor(() => {
+      expect(mockUpdateSettingsMutateAsync).toHaveBeenCalledWith({
+        publicAccessEnabled: true,
+      });
+      expect(accessToggle).toHaveAttribute('aria-checked', 'true');
     });
   });
 
@@ -131,8 +189,8 @@ describe('AjustesPage (T-050, R-026)', () => {
       screen.getByRole('heading', { name: /apariencia del panel administrativo/i }),
     ).toBeInTheDocument();
 
-    // Solo debe existir 1 role="switch" (PUBLIC_ONLY_RATIFIED)
-    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    // Deben existir exactamente 2 role="switch" (PUBLIC_ONLY_RATIFIED y PUBLIC_ACCESS_ENABLED)
+    expect(screen.getAllByRole('switch')).toHaveLength(2);
 
     const lightRadio = screen.getByRole('radio', { name: /modo claro/i });
     const darkRadio = screen.getByRole('radio', { name: /modo oscuro/i });

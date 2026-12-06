@@ -25,6 +25,7 @@ vi.mock('@/services/dictionaryApi', async () => {
   );
   return {
     ...actual,
+    fetchPublicStatus: vi.fn(mockOk.fetchPublicStatus),
     fetchSemanticFields: vi.fn(mockOk.fetchSemanticFields),
     fetchSemanticFieldsSummary: vi.fn(async () => {
       const fields = await mockOk.fetchSemanticFields();

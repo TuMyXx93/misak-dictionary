@@ -538,5 +538,83 @@ describe('Public Media Routes (GET /api/media)', () => {
         delete mocks.storageService.getPresignedReadUrl;
       }
     });
+
+    it('en modo vista previa editorial (request.isPublicPreview=true) fuerza Cache-Control: private, no-store y omite ETag/304', async () => {
+      const { env } = await import('../../shared/config/env.js');
+      const prevMode = env.MEDIA_DELIVERY_MODE;
+      mocks.storageService.getPresignedReadUrl = mocks.getPresignedReadUrl;
+      mocks.getPresignedReadUrl.mockResolvedValue(
+        'https://acct.r2.cloudflarestorage.com/misak/media/imagen/2026/12/uuid-img/card_640.webp?X-Amz-Signature=ok',
+      );
+
+      const previewApp = Fastify();
+      previewApp.addHook('preHandler', async (request) => {
+        request.isPublicPreview = true;
+      });
+      await previewApp.register(mediaRoutes);
+      await previewApp.ready();
+
+      try {
+        // 1. Modo proxy con isPublicPreview
+        env.MEDIA_DELIVERY_MODE = 'proxy';
+        mockGetMediaStreamExecute.mockResolvedValueOnce({
+          notModified: false,
+          streamResult: {
+            stream: Readable.from(['WEBP_PREVIEW']),
+            totalBytes: 12,
+            start: 0,
+            end: 11,
+            contentLength: 12,
+            isPartial: false,
+          },
+          contentType: 'image/webp',
+          etag: '"var640"',
+          isImmutableCache: true,
+          medio: { estado: 'ratificado', uuid: 'uuid-img', mimetype: 'image/webp' },
+        });
+
+        const proxyPreviewRes = await previewApp.inject({
+          method: 'GET',
+          url: '/uuid-img/stream?v=card_640&h=abcd1234',
+          headers: { 'if-none-match': '"var640"' },
+        });
+        expect(proxyPreviewRes.statusCode).toBe(200);
+        expect(proxyPreviewRes.headers['cache-control']).toBe('private, no-store');
+        expect(proxyPreviewRes.headers.etag).toBeUndefined();
+        expect(mockGetMediaStreamExecute).toHaveBeenCalledWith(
+          expect.not.objectContaining({ ifNoneMatchHeader: '"var640"' }),
+        );
+
+        // 2. Modo redirect con isPublicPreview
+        env.MEDIA_DELIVERY_MODE = 'redirect';
+        mockGetMediaStreamExecute.mockResolvedValueOnce({
+          notModified: false,
+          objectKey: 'media/imagen/2026/12/uuid-img/card_640.webp',
+          contentType: 'image/webp',
+          sizeBytes: 18400,
+          etag: '"var640"',
+          isImmutableCache: true,
+          medio: { estado: 'ratificado', uuid: 'uuid-img', mimetype: 'image/jpeg' },
+        });
+
+        const redirectPreviewRes = await previewApp.inject({
+          method: 'GET',
+          url: '/uuid-img/stream?v=card_640&h=abcd1234',
+        });
+        expect(redirectPreviewRes.statusCode).toBe(302);
+        expect(redirectPreviewRes.headers['cache-control']).toBe('private, no-store');
+        expect(redirectPreviewRes.headers.etag).toBeUndefined();
+        expect(mocks.getPresignedReadUrl).toHaveBeenCalledWith(
+          'media/imagen/2026/12/uuid-img/card_640.webp',
+          expect.objectContaining({
+            responseCacheControl: 'private, no-store',
+          }),
+        );
+      } finally {
+        env.MEDIA_DELIVERY_MODE = prevMode;
+        delete mocks.storageService.getPresignedReadUrl;
+        await previewApp.close();
+      }
+    });
   });
 });
