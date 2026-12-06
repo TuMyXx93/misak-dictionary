@@ -1,12 +1,12 @@
 ---
 id: 019-actualizacion-corpus-campos-5-6-y-constelacion-6-slots
 version: 0.1.0
-status: in_progress
+status: done
 ---
 
 # Tareas: 019 — Actualización Lingüística (.xlsm), Integración de Campos C5–C6, Íconos SVG Culturales y Constelación Dinámica de 6 Slots
 
-- **Spec**: [`spec.md`](file:///home/tumidev/developments/misak-dictionary/specs/features/019-actualizacion-corpus-campos-5-6-y-constelacion-6-slots/spec.md) (`status: approved`, `cultural-gate: true` aprobado)
+- **Spec**: [`spec.md`](file:///home/tumidev/developments/misak-dictionary/specs/features/019-actualizacion-corpus-campos-5-6-y-constelacion-6-slots/spec.md) (`status: done`, `cultural-gate: true` aprobado)
 - **Plan**: [`plan.md`](file:///home/tumidev/developments/misak-dictionary/specs/features/019-actualizacion-corpus-campos-5-6-y-constelacion-6-slots/plan.md)
 - **Rama**: `feat/019-actualizacion-corpus-campos-5-6-y-constelacion-6-slots`
 
@@ -54,5 +54,5 @@ status: in_progress
 | ID | Tarea | Requisito | Estado |
 | --- | --- | --- | --- |
 | T-017 | **[@devops]** Ejecutar secuencia controlada en **Desarrollo local**: respaldo `pg_dump -Fc` → `prisma migrate deploy` (`0019`) → `taxonomy:import` (`--dry-run` → `--apply`) → `lexicon:consolidate` (`--dry-run` → `--apply`) → `lexicon:import` (`--dry-run` → `--apply`) → `equivalencias:sync` → verificación SQL de invariantes (`6` `home_slots`, `49` `medios_culturales` activos con `0` huérfanos y `0` `forma_id` perdidos, `2` `taxonomia_medios`, `2` `hero_slides`, `2` ratificados intactos, `C5=143`, `C6=175`) | R-006..R-011, R-014 | done |
-| T-018 | **[@devops]** Ejecutar protocolo pre-ingesta y réplica determinista en **Neon (Staging/Producción)** con `NEON_DIRECT_DATABASE_URL`: Pasos 1–5a completados y verificados en Neon (`0019`, `taxonomy:import`, `lexicon:consolidate`, `lexicon:import` lote `e960794a-dc6f-4809-9ea7-c888666a79a4`, `equivalencias:sync`; `6` `home_slots` activos `ya..namui-nu-piro`, `16` `medios_culturales` activos con `12/12` UUIDs R2 intactos, `1.671` sentidos, `1.960` equivalencias). Pendiente únicamente **Paso 5b** (smoke-test API + `302` R2 vía proxy Pages tras deploy en `main`) | R-008, R-014 | in_progress |
-| T-019 | **[@reviewer]** Validación integral (`biome ci` 476 archivos, backend `86/86` `650` tests, web `104/104` `737` tests, PG 18 `5/5` `32` tests, builds, `agents:check` `24/24`, bundle `74.74 kB`), `/check-arch` + `/review` (deuda menor no bloqueante diferida para sprint posterior: abstraer `PrismaClient` en `LexiconConsolidationUseCase`, consolidar filtro en `deleteMany` de `LexiconRepository` y estrechar parámetro de `equivalenciasBilingues.ts`), `## Trazabilidad` en `spec.md`, `/docs-gate`, `/version-bump` (`v0.6.0`), `/merge-gate` y cierre en Engram | R-001..R-014 | in_progress |
+| T-018 | **[@devops]** Ejecutar protocolo pre-ingesta y réplica determinista en **Neon (Staging/Producción)** con `NEON_DIRECT_DATABASE_URL`: Pasos 1–5a completados (`0019`, `taxonomy:import`, `lexicon:consolidate`, `lexicon:import` lote `e960794a-dc6f-4809-9ea7-c888666a79a4`, `equivalencias:sync`; `6` `home_slots` activos `ya..namui-nu-piro`, `16` `medios_culturales` activos con `12/12` UUIDs R2 intactos, `1.671` sentidos, `1.960` equivalencias) y **Paso 5b** verificado en vivo en `v0.6.0` sobre `https://misak-dictionary.pages.dev` (`/` HTTP `200`, `home-slots` con `6` slots `ya..namui-nu-piro`, `?view=summary` con `tusrmera` `subcampos=0`/`sentidosUbicacion=143` y `namui-nu-piro` `subcampos=9`, y `GET /api/media/b317bc08-042f-419a-bd2e-fb1af8e206a1/stream` retornando HTTP `302` hacia `https://<CF_ACCOUNT_ID>.r2.cloudflarestorage.com` con `Cache-Control: private, max-age=240`) | R-008, R-014 | done |
+| T-019 | **[@reviewer]** Validación integral (`biome ci`, backend `86/86` `650` tests, web `104/104` `737` tests, PG 18 `5/5` `32` tests, builds, `agents:check` `24/24`, bundle `74.74 kB`), `/check-arch` + `/review`, `## Trazabilidad` en `spec.md`, `/docs-gate`, `/version-bump` (`v0.6.0`), integración `PR #51` → `dev` y `PR #53` → `main` (`0` diferencias `origin/main..origin/dev`), cierre en Engram y resolución posterior de la deuda menor diferida en `chore/019-cierre-hardening-y-agentes` | R-001..R-014 | done |

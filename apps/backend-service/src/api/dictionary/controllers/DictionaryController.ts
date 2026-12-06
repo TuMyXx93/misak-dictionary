@@ -178,7 +178,7 @@ export class DictionaryController {
    * GET /api/dictionary/home-slots
    * Spec 004 / Spec 019 R-011: Obtener los slots activos del home con sus campos semánticos vinculados
    */
-  async getHomeSlots(request: FastifyRequest, reply: FastifyReply) {
+  async getHomeSlots(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
     try {
       const slots = await this.getHomeSlotsUseCase.execute();
       const serialized = this.serializeBigInt(slots);

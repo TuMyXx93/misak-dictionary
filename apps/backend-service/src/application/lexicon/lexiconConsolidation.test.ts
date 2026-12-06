@@ -85,23 +85,26 @@ describe('LexiconConsolidationUseCase (Spec 019 R-008)', () => {
     ]);
   });
 
-  it('en apply transfiere atómicamente medios con formaId remapeado, equivalencias sin colisión, ratificación y soft-delete + audit_log', async () => {
+  it('en apply lee origen/destino dentro de $transaction y transfiere atómicamente medios, equivalencias, ratificación y audit_log', async () => {
     const tx = {
-      medioCultural: { update: vi.fn().mockResolvedValue({}) },
-      equivalenciaBilingue: {
-        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
-        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-      },
-      sentidoLexico: { update: vi.fn().mockResolvedValue({}) },
-      auditLog: { create: vi.fn().mockResolvedValue({}) },
-    };
-
-    const db = {
       sentidoLexico: {
         findFirst: vi
           .fn()
           .mockResolvedValueOnce(origenFixture)
           .mockResolvedValueOnce(destinoFixture),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      medioCultural: { update: vi.fn().mockResolvedValue({}) },
+      equivalenciaBilingue: {
+        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
+    };
+
+    const db = {
+      sentidoLexico: {
+        findFirst: vi.fn(),
       },
       $transaction: vi.fn(async (cb: (client: unknown) => Promise<unknown>) => cb(tx)),
     } as unknown as PrismaClient;
@@ -113,6 +116,8 @@ describe('LexiconConsolidationUseCase (Spec 019 R-008)', () => {
       pares,
     });
 
+    expect(db.sentidoLexico.findFirst).not.toHaveBeenCalled();
+    expect(tx.sentidoLexico.findFirst).toHaveBeenCalledTimes(2);
     expect(informe.aplicado).toBe(true);
     expect(informe.pares[0]?.estado).toBe('consolidado');
 
@@ -163,10 +168,19 @@ describe('LexiconConsolidationUseCase (Spec 019 R-008)', () => {
     });
   });
 
-  it('es idempotente (ya_consolidado / no-op) cuando el sentido origen ya está ausente o borrado', async () => {
+  it('es idempotente (ya_consolidado / no-op) cuando el sentido origen ya está ausente o borrado dentro de $transaction', async () => {
+    const tx = {
+      sentidoLexico: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        update: vi.fn(),
+      },
+      medioCultural: { update: vi.fn() },
+      equivalenciaBilingue: { deleteMany: vi.fn(), updateMany: vi.fn() },
+      auditLog: { create: vi.fn() },
+    };
     const db = {
-      sentidoLexico: { findFirst: vi.fn().mockResolvedValue(null) },
-      $transaction: vi.fn(),
+      sentidoLexico: { findFirst: vi.fn() },
+      $transaction: vi.fn(async (cb: (client: unknown) => Promise<unknown>) => cb(tx)),
     } as unknown as PrismaClient;
 
     const useCase = new LexiconConsolidationUseCase(db);
@@ -176,9 +190,41 @@ describe('LexiconConsolidationUseCase (Spec 019 R-008)', () => {
       pares,
     });
 
-    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.sentidoLexico.findFirst).not.toHaveBeenCalled();
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(tx.medioCultural.update).not.toHaveBeenCalled();
+    expect(tx.equivalenciaBilingue.deleteMany).not.toHaveBeenCalled();
+    expect(tx.equivalenciaBilingue.updateMany).not.toHaveBeenCalled();
+    expect(tx.sentidoLexico.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
     expect(informe.pares[0]?.estado).toBe('ya_consolidado');
     expect(informe.resumen.yaConsolidados).toBe(1);
+  });
+
+  it('rechaza dentro de $transaction sin escrituras si el sentido destino no existe activo', async () => {
+    const tx = {
+      sentidoLexico: {
+        findFirst: vi.fn().mockResolvedValueOnce(origenFixture).mockResolvedValueOnce(null),
+        update: vi.fn(),
+      },
+      medioCultural: { update: vi.fn() },
+      equivalenciaBilingue: { deleteMany: vi.fn(), updateMany: vi.fn() },
+      auditLog: { create: vi.fn() },
+    };
+    const db = {
+      sentidoLexico: { findFirst: vi.fn() },
+      $transaction: vi.fn(async (cb: (client: unknown) => Promise<unknown>) => cb(tx)),
+    } as unknown as PrismaClient;
+
+    const useCase = new LexiconConsolidationUseCase(db);
+    await expect(useCase.ejecutar({ aplicar: true, aprobadoPor: 'Equipo', pares })).rejects.toThrow(
+      'el sentido destino C4.S6.E012 no existe activo',
+    );
+
+    expect(db.sentidoLexico.findFirst).not.toHaveBeenCalled();
+    expect(tx.medioCultural.update).not.toHaveBeenCalled();
+    expect(tx.sentidoLexico.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
   it('exige --approved-by al ejecutar con aplicar: true', async () => {
