@@ -1,7 +1,7 @@
 /**
  * authStore
- * Spec 006 (R-002) — Almacenamiento de sesión administrativa estrictamente en memoria.
- * No utiliza persistencia en localStorage ni sessionStorage para mitigar robo de tokens ante XSS.
+ * Spec 006 (R-002) & Spec 020 (R-002) — Almacenamiento de sesión administrativa en memoria
+ * con estado no destructivo de reconexión ante fallos transitorios.
  */
 
 import { create } from 'zustand';
@@ -20,14 +20,27 @@ export interface AdminUser {
   permissions?: string[];
 }
 
+export type ConnectionIssueKind = 'network' | 'upstream' | 'rate_limit';
+
+export interface ConnectionIssue {
+  kind: ConnectionIssueKind;
+  statusCode: number;
+  message: string;
+  occurredAt: number;
+  retryAfterSeconds?: number | undefined;
+}
+
 export interface AuthState {
   user: AdminUser | null;
   accessToken: string | null;
   isAuthenticated: boolean;
+  connectionIssue: ConnectionIssue | null;
   setSession: (user: AdminUser, accessToken: string) => void;
   setUser: (user: AdminUser) => void;
   updateUser: (partial: Partial<AdminUser>) => void;
   setAccessToken: (accessToken: string) => void;
+  setConnectionIssue: (issue: ConnectionIssue) => void;
+  clearConnectionIssue: () => void;
   clearSession: () => void;
   hasPermission: (permission: string) => boolean;
   hasRole: (role: string) => boolean;
@@ -46,12 +59,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
   isAuthenticated: false,
+  connectionIssue: null,
 
   setSession: (user: AdminUser, accessToken: string) => {
     set({
       user,
       accessToken,
       isAuthenticated: true,
+      connectionIssue: null,
     });
   },
 
@@ -70,7 +85,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({
       accessToken,
       isAuthenticated: Boolean(accessToken && get().user),
+      connectionIssue: null,
     });
+  },
+
+  setConnectionIssue: (issue: ConnectionIssue) => {
+    set({ connectionIssue: issue });
+  },
+
+  clearConnectionIssue: () => {
+    if (get().connectionIssue !== null) {
+      set({ connectionIssue: null });
+    }
   },
 
   clearSession: () => {
@@ -78,6 +104,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       user: null,
       accessToken: null,
       isAuthenticated: false,
+      connectionIssue: null,
     });
   },
 

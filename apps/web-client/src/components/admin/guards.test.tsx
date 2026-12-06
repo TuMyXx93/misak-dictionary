@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/stores/authStore';
@@ -16,6 +16,8 @@ describe('Admin route guards (R-001, R-004, R-028)', () => {
   beforeEach(() => {
     useAuthStore.getState().clearSession();
     vi.clearAllMocks();
+    vi.mocked(restoreSession).mockReset();
+    vi.mocked(adminHttp).mockReset();
   });
 
   describe('RequireAuth', () => {
@@ -184,6 +186,53 @@ describe('Admin route guards (R-001, R-004, R-028)', () => {
       );
 
       expect(await screen.findByText('Página de Login')).toBeInTheDocument();
+    });
+
+    it('muestra vista de reconexión sin redirigir a /admin/login ante fallo transitorio y reintenta en botón y evento online (Spec 020 R-002)', async () => {
+      vi.mocked(restoreSession).mockImplementationOnce(async () => {
+        useAuthStore.getState().setConnectionIssue({
+          kind: 'upstream',
+          statusCode: 503,
+          message: 'El servidor está iniciando temporalmente.',
+          occurredAt: Date.now(),
+        });
+        return null;
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/admin/dashboard']}>
+          <Routes>
+            <Route path="/admin/login" element={<div>Página de Login</div>} />
+            <Route
+              path="/admin/dashboard"
+              element={
+                <RequireAuth>
+                  <div>Contenido Protegido</div>
+                </RequireAuth>
+              }
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByText('Reconectando con el servidor…')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+      expect(screen.queryByText('Página de Login')).not.toBeInTheDocument();
+
+      vi.mocked(restoreSession).mockImplementationOnce(async () => {
+        useAuthStore
+          .getState()
+          .setSession(
+            { userId: '1', username: 'editor', roles: ['editor'], permissions: [] },
+            'token-ok',
+          );
+        return useAuthStore.getState().user;
+      });
+
+      fireEvent(window, new Event('online'));
+      await waitFor(() => {
+        expect(screen.getByText('Contenido Protegido')).toBeInTheDocument();
+      });
     });
   });
 

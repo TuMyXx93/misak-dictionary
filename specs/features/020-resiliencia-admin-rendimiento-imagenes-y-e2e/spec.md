@@ -219,8 +219,8 @@ Escenario: Protección intacta de corpus/migraciones y mantenimiento de todo el 
 | Requisito | Archivos | Tests |
 | :--- | :--- | :--- |
 | `R-001` | `shared/utils/hashToken.ts`, `domain/interfaces/IAuthServices.ts`, `infrastructure/repositories/SessionRepository.ts`, `application/use-cases/auth/RefreshGraceStore.ts`, `application/use-cases/auth/RefreshTokenUseCase.ts`, `LogoutUseCase.ts`, `ChangePasswordUseCase.ts`, `ToggleUserStatusUseCase.ts`, `ResetUserPasswordUseCase.ts` | `hashToken.test.ts`, `RefreshGraceStore.test.ts`, `RefreshTokenUseCase.test.ts`, `LogoutUseCase.test.ts`, `ChangePasswordUseCase.test.ts`, `ToggleUserStatusUseCase.test.ts`, `ResetUserPasswordUseCase.test.ts` |
-| `R-002` | | |
-| `R-003` | *(backend listo; `proxy.ts` pendiente en Fase 2)* `shared/http/rateLimitPolicy.ts`, `presentation/routes/authRoutes.ts` | `rateLimitPolicy.test.ts`, `rateLimitPolicy.integration.test.ts` |
+| `R-002` | `apps/web-client/src/stores/authStore.ts`, `apps/web-client/src/services/adminHttp.ts`, `apps/web-client/src/components/admin/RequireAuth.tsx`, `apps/web-client/src/components/admin/AdminLayout.tsx` | `authStore.test.ts`, `adminHttp.test.ts`, `guards.test.tsx`, `AdminLayout.test.tsx` |
+| `R-003` | `apps/backend-service/src/shared/http/rateLimitPolicy.ts`, `apps/backend-service/src/presentation/routes/authRoutes.ts`, `apps/web-client/functions/_shared/proxy.ts` | `rateLimitPolicy.test.ts`, `rateLimitPolicy.integration.test.ts`, `apps/web-client/functions/_shared/proxy.test.ts` |
 | `R-004` | `shared/errors/transientDatabaseError.ts`, `shared/config/prisma.ts`, `app.ts`, `presentation/controllers/AuthController.ts`, `shared/auth/rbacMicroCache.ts`, `presentation/middleware/authorizationMiddleware.ts`, `ManageUserRolesUseCase.ts`, `ToggleUserStatusUseCase.ts`, `ResetUserPasswordUseCase.ts`, `ChangePasswordUseCase.ts` | `transientDatabaseError.test.ts`, `AuthController.test.ts`, `rbacMicroCache.test.ts`, `requirePermission.test.ts`, `ManageUserRolesUseCase.test.ts`, `ToggleUserStatusUseCase.test.ts`, `ResetUserPasswordUseCase.test.ts`, `ChangePasswordUseCase.test.ts` |
 | `R-005` | | |
 | `R-006` | | |
