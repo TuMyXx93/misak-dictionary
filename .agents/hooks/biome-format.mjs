@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Hook PostToolUse (biome-format): formatea con Biome los archivos editados
- * por write_to_file, replace_file_content o multi_replace_file_content.
+ * por write_file, edit_file, write_to_file, replace_file_content o multi_replace_file_content.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -23,7 +23,9 @@ const SUPPORTED_EXTS = new Set([
 try {
   const raw = fs.readFileSync(0, 'utf8');
   const payload = JSON.parse(raw || '{}');
-  const targetFile = String(payload?.toolCall?.args?.TargetFile ?? '');
+  const targetFile = String(
+    payload?.toolCall?.args?.Path ?? payload?.toolCall?.args?.TargetFile ?? '',
+  );
   const ext = path.extname(targetFile);
 
   if (targetFile && SUPPORTED_EXTS.has(ext) && fs.existsSync(targetFile)) {

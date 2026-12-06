@@ -1,6 +1,6 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
-**Última Actualización**: 2026-12-04  
+**Última Actualización**: 2026-12-06  
 **Versión**: `v0.6.0`  
 **Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 019` consolidadas)  
 **Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y staging cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Free Docker + Neon PostgreSQL 18 + Cloudflare R2`) con `6` campos semánticos reales (`C1..C6`), constelación dinámica de `6` nodos, búsqueda híbrida multinivel, panel editorial RBAC endurecido y entrega multimedia `302` presignada.
@@ -58,8 +58,8 @@
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
 | `apps/web-client` | `104` archivos | `737` tests | `100% PASS` |
-| `apps/backend-service` (unitarios / API) | `86` archivos | `650` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`190` archivos** | **`1.387` tests** | **`100% PASS`** |
+| `apps/backend-service` (unitarios / API) | `87` archivos | `656` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`191` archivos** | **`1.393` tests** | **`100% PASS`** |
 | `apps/backend-service` (integración PG) | `5` PASS (`32` tests) / `0` FAIL | PostgreSQL 18 (`pgvector/pgvector:pg18`, migraciones `0001`–`0019`) | `100% PASS` |
 
 ### Corpus y Base de Datos
@@ -76,7 +76,7 @@
 ### Calidad Estática, Build y PWA
 
 - **Runtime**: Node.js `24.15.0` LTS · pnpm `10.20.0` · TypeScript `5.9.3` (`0` errores en `web-client` y `backend-service`).
-- **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `476` archivos sin advertencias ni errores).
+- **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `478` archivos sin advertencias ni errores).
 - **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `74.74 kB` (`-68.42%` vs baseline de `236.67 kB`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
 - **Infraestructura Contenedorizada**: `docker/compose.yml` (desarrollo) y `docker/compose.prod.yml` (producción endurecida con `read_only: true`, `cap_drop: ALL`, `media_data` persistente y proxy reverso Nginx) validados con `docker compose config`.
 
@@ -85,5 +85,6 @@
 ## Próximos Pasos Previos al Lanzamiento
 
 1. **Retiro Físico Controlado de Esquema Heredado**: Crear migración Prisma dedicada (`DROP TABLE` de `palabrasm1_microcampos`, `palabrasm2_microcampos`, `palabras_modelo_1`, `palabras_modelo_2` y `password_resets`), retirar sus adaptadores residuales de lectura y actualizar el esquema Prisma tras respaldo verificado.
-2. **Hardening Menor de Clean Architecture (Deuda Técnica Diferida de `/check-arch` Spec 019)**: Extraer puerto dedicado en `LexiconConsolidationUseCase` (evitando importar `PrismaClient` directamente en `application`), incluir la guarda de filtro en el `deleteMany` de formas excedentes en `LexiconRepository` y estrechar la firma del parámetro de lote en `equivalenciasBilingues.ts`.
-3. **Curaduría Multimedia y Ratificación Editorial**: Carga progresiva de grabaciones fonéticas de hablantes nativos e ilustraciones etnográficas desde `/admin/medios` y ratificación cultural de los campos `C5`–`C6` en `/admin/revision`.
+2. **Hardening Menor de Clean Architecture (Deuda Remanente post-Bloque 1)**: Extraer puerto dedicado en `LexiconConsolidationUseCase` / `equivalenciasBilingues.ts` para evitar acoplamiento directo a `PrismaClient` en `application`, consolidar la guarda de filtro en el `deleteMany` de formas excedentes en `LexiconRepository` y estrechar la firma del parámetro de lote en `equivalenciasBilingues.ts` (quedando ya resueltos en Bloque 1: extracción de `normalizeNamtrikEsQuery` a `shared/utils/namtrik.ts`, prevención TOCTOU dentro de `$transaction` en `LexiconConsolidationUseCase`, return types explícitos en `CampoSemanticoRepository`/`DictionaryController`, limpieza de `"7 slots"`, parseo seguro de flags CLI, conexión accesible de `buttonRefs` en `SemanticFieldsLayer` y reparación del subagente `reviewer`).
+3. **Spec 020 (Resiliencia `/admin`, Pool Neon/Render, Rendimiento de Imágenes y E2E + WCAG 2.2)**: Endurecimiento de renovación de sesión `HttpOnly`, pool `PrismaPg`/`pg` frente a *scale-to-zero*, entrega/caché de medios públicos WebP en Edge a `$0 USD` y verificación Playwright (`Slow 3G`) + `axe-core` WCAG 2.2 AA.
+4. **Curaduría Multimedia y Ratificación Editorial**: Carga progresiva de grabaciones fonéticas de hablantes nativos e ilustraciones etnográficas desde `/admin/medios` y ratificación cultural de los campos `C5`–`C6` en `/admin/revision`.

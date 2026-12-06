@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import { normalizeNamtrikEsQuery } from '../../infrastructure/repositories/PalabraRepository.js';
+import { normalizeNamtrikEsQuery } from '../../shared/utils/namtrik.js';
 
 export type TipoRelacionEquivalencia =
   | 'glosa_directa'

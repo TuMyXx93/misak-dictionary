@@ -356,6 +356,39 @@ function conArbol<T extends CampoConJerarquiaPlana>(campo: T) {
   };
 }
 
+export type CampoSemanticoSummaryItem = {
+  id: bigint;
+  codigo: string;
+  slug: string;
+  namtrikTermino: string;
+  espanolTermino: string;
+  namtrikDescripcion: string | null;
+  espanolDescripcion: string | null;
+  imagen: string | null;
+  posicion: number;
+  estado: string;
+  _count: {
+    subcampos: number;
+    sentidosUbicacion: number;
+  };
+  portada: PublicVisualMedia | null;
+};
+
+export type HomeSlotPublicItem = {
+  id: bigint;
+  clave: string;
+  etiqueta: string;
+  posicion: number;
+  campo: {
+    id: bigint;
+    codigo: string;
+    slug: string;
+    namtrikTermino: string;
+    espanolTermino: string;
+    espanolDescripcion: string | null;
+  };
+};
+
 export class CampoSemanticoRepository {
   private readonly settingsService: SystemSettingsService;
 
@@ -428,7 +461,7 @@ export class CampoSemanticoRepository {
    * Spec 017 (T-024): Vista ligera (?view=summary) para el catálogo de campos (/campos),
    * con portada ratificada desde `taxonomia_medios` y sin cargar el árbol de sentidos.
    */
-  async findSummary() {
+  async findSummary(): Promise<CampoSemanticoSummaryItem[]> {
     const onlyRatified = await this.settingsService.getPublicOnlyRatified();
     const campos = await this.prisma.campoSemantico.findMany({
       where: {
@@ -504,7 +537,7 @@ export class CampoSemanticoRepository {
    * (home_slots), ordenados por posición, filtrando exclusivamente slots con campo activo
    * vinculado (`campo !== null`) que respete `PUBLIC_ONLY_RATIFIED`.
    */
-  async findHomeSlots() {
+  async findHomeSlots(): Promise<HomeSlotPublicItem[]> {
     const onlyRatified = await this.settingsService.getPublicOnlyRatified();
     const slots = await this.prisma.homeSlot.findMany({
       orderBy: { posicion: 'asc' },
@@ -544,6 +577,6 @@ export class CampoSemanticoRepository {
               }
             : null,
       }))
-      .filter((slot) => slot.campo !== null);
+      .filter((slot): slot is HomeSlotPublicItem => slot.campo !== null);
   }
 }

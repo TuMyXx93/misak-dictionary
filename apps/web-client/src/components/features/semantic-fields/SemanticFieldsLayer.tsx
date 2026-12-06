@@ -14,11 +14,11 @@ import { SemanticFieldModal } from './SemanticFieldModal';
 
 export const SemanticFieldsLayer = () => {
   const [activeField, setActiveField] = useState<SemanticFieldSummary | null>(null);
-  const [triggerId, setTriggerId] = useState<string | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [isStageVisible, setIsStageVisible] = useState(true);
   const stageRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const activeTriggerRef = useRef<HTMLButtonElement | null>(null);
   const navigate = useNavigate();
 
   // Pausa las animaciones CSS del drift cuando la constelación sale del viewport
@@ -93,7 +93,7 @@ export const SemanticFieldsLayer = () => {
     if (item.targetSlug) {
       navigate(`/campos/${item.targetSlug}`);
     } else {
-      setTriggerId(item.key);
+      activeTriggerRef.current = buttonRefs.current[item.key] ?? null;
       setActiveField(item.field);
     }
   };
@@ -101,8 +101,6 @@ export const SemanticFieldsLayer = () => {
   const handleClose = () => {
     setActiveField(null);
   };
-
-  const triggerRef = triggerId ? { current: buttonRefs.current[triggerId] ?? null } : undefined;
 
   return (
     <>
@@ -115,6 +113,9 @@ export const SemanticFieldsLayer = () => {
         {items.map(({ key, field, targetSlug }, index) => (
           <SemanticFieldButton
             key={key}
+            buttonRef={(el) => {
+              buttonRefs.current[key] = el;
+            }}
             field={field}
             index={index}
             onClick={() => handleClick({ key, field, targetSlug })}
@@ -125,7 +126,7 @@ export const SemanticFieldsLayer = () => {
         ))}
       </div>
 
-      <SemanticFieldModal field={activeField} onClose={handleClose} triggerRef={triggerRef} />
+      <SemanticFieldModal field={activeField} onClose={handleClose} triggerRef={activeTriggerRef} />
     </>
   );
 };

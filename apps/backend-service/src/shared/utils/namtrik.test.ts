@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizarNamtrik } from './namtrik.js';
+import { normalizarNamtrik, normalizeNamtrikEsQuery } from './namtrik.js';
 
 describe('normalizarNamtrik (Spec 019 R-002)', () => {
   it('normaliza vocales ASCII y fonéticas (o/O/ə/Ə/ɔ/Ɔ) hacia ɵ/Ɵ contando cambios', () => {
@@ -36,5 +36,14 @@ describe('normalizarNamtrik (Spec 019 R-002)', () => {
       valor: 'Namui nu pirɵ',
       cambios: 0,
     });
+  });
+});
+
+describe('normalizeNamtrikEsQuery', () => {
+  it('recorta espacios, pasa a minúsculas, remueve tildes/diacríticos y normaliza variantes de ɵ a "o"', () => {
+    expect(normalizeNamtrikEsQuery('  Ú  ')).toBe('u');
+    expect(normalizeNamtrikEsQuery('Kɵnchapik')).toBe('konchapik');
+    expect(normalizeNamtrikEsQuery('ɵƟθΘϴøØ∅əɔ')).toBe('oooooooooo');
+    expect(normalizeNamtrikEsQuery('Corazón Munásrɵ?')).toBe('corazon munasro?');
   });
 });

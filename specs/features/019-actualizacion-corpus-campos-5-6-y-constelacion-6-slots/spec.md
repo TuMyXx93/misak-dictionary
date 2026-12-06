@@ -1,7 +1,7 @@
 ---
 id: 019-actualizacion-corpus-campos-5-6-y-constelacion-6-slots
 version: 0.1.0
-status: approved
+status: done
 cultural-gate: true
 cultural-gate-approved: true
 cultural-gate-approved-at: 2026-12-04

@@ -4,8 +4,8 @@
  */
 
 import type { Prisma, PrismaClient } from '../../../generated/prisma/client.js';
-import { normalizeNamtrikEsQuery } from '../../../infrastructure/repositories/PalabraRepository.js';
 import { prisma as defaultPrisma } from '../../../shared/config/prisma.js';
+import { normalizeNamtrikEsQuery } from '../../../shared/utils/namtrik.js';
 import type { ListSentidosAdminQuery } from '../../dtos/AdminSentidoDto.js';
 
 export interface SentidoAdminItem {

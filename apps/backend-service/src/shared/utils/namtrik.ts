@@ -33,3 +33,16 @@ export function normalizarNamtrik(texto: string): ResultadoNormalizacion {
   });
   return { valor, cambios };
 }
+
+/**
+ * Normaliza una cadena Namtrik o Castellano en memoria de forma equivalente a
+ * `public.immutable_normalize_namtrik_es` en PostgreSQL.
+ */
+export function normalizeNamtrikEsQuery(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[ɵƟθΘϴøØ∅əɔ]/g, 'o')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}

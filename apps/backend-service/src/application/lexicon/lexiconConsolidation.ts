@@ -122,12 +122,29 @@ export class LexiconConsolidationUseCase {
     };
   }
 
-  private async procesarPar(
+  private async evaluarPar(
+    reader: Pick<PrismaClient, 'sentidoLexico'>,
     par: ParConsolidacion,
-    aplicar: boolean,
-    aprobadoPor: string,
-  ): Promise<InformeParConsolidacion> {
-    const origen = await this.db.sentidoLexico.findFirst({
+  ): Promise<
+    | { estado: 'ya_consolidado'; informe: InformeParConsolidacion }
+    | {
+        estado: 'pendiente';
+        informe: InformeParConsolidacion;
+        origen: {
+          id: bigint;
+          codigo: string;
+          ratificadoPorId: bigint | null;
+          ratificadoAt: Date | null;
+          medios: Array<{ id: bigint; formaId: bigint | null }>;
+        };
+        destino: { id: bigint; codigo: string };
+        remapeosForma: RemapeoFormaMedio[];
+        eqIdsDuplicadas: bigint[];
+        eqIdsATransferir: bigint[];
+        ratificacionATransferir: boolean;
+      }
+  > {
+    const origen = await reader.sentidoLexico.findFirst({
       where: { codigo: par.origenCodigo, deletedAt: null },
       include: {
         formas: { orderBy: { orden: 'asc' } },
@@ -138,19 +155,22 @@ export class LexiconConsolidationUseCase {
 
     if (!origen) {
       return {
-        origenCodigo: par.origenCodigo,
-        destinoCodigo: par.destinoCodigo,
-        motivo: par.motivo,
         estado: 'ya_consolidado',
-        mediosATransferir: 0,
-        mediosConFormaARemapear: [],
-        equivalenciasATransferir: 0,
-        equivalenciasDuplicadasAEliminar: 0,
-        ratificacionATransferir: false,
+        informe: {
+          origenCodigo: par.origenCodigo,
+          destinoCodigo: par.destinoCodigo,
+          motivo: par.motivo,
+          estado: 'ya_consolidado',
+          mediosATransferir: 0,
+          mediosConFormaARemapear: [],
+          equivalenciasATransferir: 0,
+          equivalenciasDuplicadasAEliminar: 0,
+          ratificacionATransferir: false,
+        },
       };
     }
 
-    const destino = await this.db.sentidoLexico.findFirst({
+    const destino = await reader.sentidoLexico.findFirst({
       where: { codigo: par.destinoCodigo, deletedAt: null },
       include: {
         formas: { orderBy: { orden: 'asc' } },
@@ -225,8 +245,9 @@ export class LexiconConsolidationUseCase {
     const ratificacionATransferir =
       origen.estado === 'ratificado' && destino.estado !== 'ratificado';
 
-    if (!aplicar) {
-      return {
+    return {
+      estado: 'pendiente',
+      informe: {
         origenCodigo: par.origenCodigo,
         destinoCodigo: par.destinoCodigo,
         motivo: par.motivo,
@@ -236,13 +257,43 @@ export class LexiconConsolidationUseCase {
         equivalenciasATransferir: eqIdsATransferir.length,
         equivalenciasDuplicadasAEliminar: eqIdsDuplicadas.length,
         ratificacionATransferir,
-      };
+      },
+      origen,
+      destino,
+      remapeosForma,
+      eqIdsDuplicadas,
+      eqIdsATransferir,
+      ratificacionATransferir,
+    };
+  }
+
+  private async procesarPar(
+    par: ParConsolidacion,
+    aplicar: boolean,
+    aprobadoPor: string,
+  ): Promise<InformeParConsolidacion> {
+    if (!aplicar) {
+      const evaluacion = await this.evaluarPar(this.db, par);
+      return evaluacion.informe;
     }
 
-    const remapeoPorMedioId = new Map(remapeosForma.map((r) => [r.medioId, r.formaDestinoId]));
-
-    await this.db.$transaction(
+    return this.db.$transaction(
       async (tx) => {
+        // Lecturas dentro de $transaction para prevenir condiciones TOCTOU
+        const evaluacion = await this.evaluarPar(tx, par);
+        if (evaluacion.estado === 'ya_consolidado') {
+          return evaluacion.informe;
+        }
+
+        const {
+          origen,
+          destino,
+          remapeosForma,
+          eqIdsDuplicadas,
+          eqIdsATransferir,
+          ratificacionATransferir,
+        } = evaluacion;
+        const remapeoPorMedioId = new Map(remapeosForma.map((r) => [r.medioId, r.formaDestinoId]));
         const ahora = new Date();
 
         // 1) Reasignar cada MedioCultural al destino, remapeando obligatoriamente formaId no nulo
@@ -320,20 +371,13 @@ export class LexiconConsolidationUseCase {
             },
           },
         });
+
+        return {
+          ...evaluacion.informe,
+          estado: 'consolidado',
+        };
       },
       { timeout: 30_000 },
     );
-
-    return {
-      origenCodigo: par.origenCodigo,
-      destinoCodigo: par.destinoCodigo,
-      motivo: par.motivo,
-      estado: 'consolidado',
-      mediosATransferir: origen.medios.length,
-      mediosConFormaARemapear: remapeosForma,
-      equivalenciasATransferir: eqIdsATransferir.length,
-      equivalenciasDuplicadasAEliminar: eqIdsDuplicadas.length,
-      ratificacionATransferir,
-    };
   }
 }
