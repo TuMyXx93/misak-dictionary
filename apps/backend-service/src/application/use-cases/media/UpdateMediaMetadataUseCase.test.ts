@@ -3,6 +3,7 @@ import type { MedioCultural } from '../../../domain/entities/MedioCultural.js';
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
 import { AppError } from '../../../shared/errors/AppError.js';
+import { clearRatifiedMediaMetaCache, ratifiedMediaMetaCache } from './RatifiedMediaMetaCache.js';
 import { UpdateMediaMetadataUseCase } from './UpdateMediaMetadataUseCase.js';
 
 function createBaseMedia(overrides: Partial<MedioCultural> = {}): MedioCultural {
@@ -257,5 +258,33 @@ describe('UpdateMediaMetadataUseCase', () => {
       1,
     );
     expect(updated.estado).toBe('borrador');
+  });
+
+  it('invalida RatifiedMediaMetaCache al actualizar metadatos con y sin transacción (T-010 / R-006)', async () => {
+    clearRatifiedMediaMetaCache();
+    const existing = createBaseMedia({ estado: 'ratificado' });
+    ratifiedMediaMetaCache.set(existing);
+    expect(ratifiedMediaMetaCache.get(existing.uuid)).not.toBeNull();
+
+    const { mediaRepo: repoTx, auditService: auditTx } = createMocks(existing, { withTx: true });
+    const txUseCase = new UpdateMediaMetadataUseCase(repoTx, auditTx);
+    await txUseCase.execute({
+      id: existing.id,
+      payload: { descripcionEspanol: 'Actualizado en tx' },
+      actorUserId: 4n,
+    });
+    expect(ratifiedMediaMetaCache.get(existing.uuid)).toBeNull();
+
+    ratifiedMediaMetaCache.set(existing);
+    const { mediaRepo: repoNoTx, auditService: auditNoTx } = createMocks(existing, {
+      withTx: false,
+    });
+    const noTxUseCase = new UpdateMediaMetadataUseCase(repoNoTx, auditNoTx);
+    await noTxUseCase.execute({
+      id: existing.id,
+      payload: { descripcionEspanol: 'Actualizado sin tx' },
+      actorUserId: 4n,
+    });
+    expect(ratifiedMediaMetaCache.get(existing.uuid)).toBeNull();
   });
 });

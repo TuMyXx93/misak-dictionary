@@ -19,6 +19,7 @@ import { UserRepository } from '../../infrastructure/repositories/UserRepository
 import { AuditService } from '../../shared/audit/AuditService.js';
 import { env, isDevelopment } from '../../shared/config/env.js';
 import { getEffectiveClientIp } from '../../shared/http/clientIp.js';
+import { extractCookieValue } from '../../shared/http/rateLimitPolicy.js';
 import { AuthController } from '../controllers/AuthController.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 
@@ -116,7 +117,23 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
             rateLimit: {
               max: 60,
               timeWindow: '1 minute',
-              keyGenerator: (request) => getEffectiveClientIp(request),
+              keyGenerator: (request) => {
+                const cookies = (request as { cookies?: Record<string, string | undefined> })
+                  .cookies;
+                const rt =
+                  cookies?.['misak_rt'] ?? extractCookieValue(request.headers.cookie, 'misak_rt');
+                if (rt) {
+                  try {
+                    const payload = tokenService.verifyRefreshToken(rt);
+                    if (payload) {
+                      return `refresh:user:${payload.userId.toString()}`;
+                    }
+                  } catch {
+                    // fallback por IP si la cookie es inválida
+                  }
+                }
+                return `refresh:ip:${getEffectiveClientIp(request)}`;
+              },
             },
           },
         },

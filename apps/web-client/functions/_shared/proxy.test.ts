@@ -150,6 +150,7 @@ describe('Cloudflare Pages Functions proxy (Spec 018 T-016 / R-009)', () => {
         },
       },
       fetchSpy,
+      { maxRetries: 0 },
     );
 
     expect(res.status).toBe(502);
@@ -158,6 +159,99 @@ describe('Cloudflare Pages Functions proxy (Spec 018 T-016 / R-009)', () => {
       statusCode: 502,
       code: 'UPSTREAM_UNAVAILABLE',
     });
+  });
+
+  it('reintenta hasta 2 veces GET/HEAD ante 502/503 o fallo de red cancelando body descartado y usando AbortSignal.timeout (Spec 020 R-003)', async () => {
+    const cancelSpy1 = vi.fn().mockResolvedValue(undefined);
+    const cancelSpy2 = vi.fn().mockResolvedValue(undefined);
+    const sleepSpy = vi.fn().mockResolvedValue(undefined);
+
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: 502,
+        statusText: 'Bad Gateway',
+        headers: new Headers(),
+        body: { cancel: cancelSpy1 },
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: new Headers(),
+        body: { cancel: cancelSpy2 },
+      } as unknown as Response)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+
+    const res = await proxyToBackend(
+      {
+        request: new Request('https://misak.pages.dev/api/dictionary/home-slots', {
+          method: 'GET',
+        }),
+        env: {
+          BACKEND_ORIGIN: 'https://misak-api.onrender.com',
+          EDGE_PROXY_SECRET: 'real-edge-secret-32-chars-minimum!!',
+        },
+      },
+      fetchSpy,
+      { timeoutMs: 28_000, maxRetries: 2, baseRetryDelayMs: 10, sleepFn: sleepSpy },
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(cancelSpy1).toHaveBeenCalledTimes(1);
+    expect(cancelSpy2).toHaveBeenCalledTimes(1);
+    expect(sleepSpy).toHaveBeenCalledTimes(2);
+    const sentInit = fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined;
+    expect(sentInit?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('nunca reintenta peticiones mutadoras POST/PUT/PATCH/DELETE ante 503 o error de red (Spec 020 R-003)', async () => {
+    const sleepSpy = vi.fn().mockResolvedValue(undefined);
+    const fetchPostSpy = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ message: 'cold start' }), { status: 503 }));
+
+    const postRes = await proxyToBackend(
+      {
+        request: new Request('https://misak.pages.dev/api/admin/sentidos', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ lema: 'Misak' }),
+        }),
+        env: {
+          BACKEND_ORIGIN: 'https://misak-api.onrender.com',
+          EDGE_PROXY_SECRET: 'real-edge-secret-32-chars-minimum!!',
+        },
+      },
+      fetchPostSpy,
+      { maxRetries: 2, sleepFn: sleepSpy },
+    );
+
+    expect(postRes.status).toBe(503);
+    expect(fetchPostSpy).toHaveBeenCalledTimes(1);
+    expect(sleepSpy).not.toHaveBeenCalled();
+
+    const fetchDeleteSpy = vi.fn().mockRejectedValue(new TypeError('network cut'));
+    const delRes = await proxyToBackend(
+      {
+        request: new Request('https://misak.pages.dev/api/admin/sentidos/1', { method: 'DELETE' }),
+        env: {
+          BACKEND_ORIGIN: 'https://misak-api.onrender.com',
+          EDGE_PROXY_SECRET: 'real-edge-secret-32-chars-minimum!!',
+        },
+      },
+      fetchDeleteSpy,
+      { maxRetries: 2, sleepFn: sleepSpy },
+    );
+
+    expect(delRes.status).toBe(502);
+    expect(fetchDeleteSpy).toHaveBeenCalledTimes(1);
   });
 
   it('handlers catch-all functions/api y functions/auth delegan en proxyToBackend', async () => {

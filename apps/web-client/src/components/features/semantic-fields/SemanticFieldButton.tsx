@@ -31,6 +31,8 @@ export interface SemanticFieldButtonProps {
   onExpand?: () => void;
   /** Fuerza el colapso cuando otro nodo de la constelación se expande */
   forceCollapsed?: boolean;
+  /** Referencia opcional al elemento <button> subyacente (no aplica cuando variant='global-catalog' usa `to`) */
+  buttonRef?: React.Ref<HTMLButtonElement>;
   className?: string;
 }
 
@@ -56,6 +58,7 @@ export const SemanticFieldButton = ({
   to,
   onExpand,
   forceCollapsed = false,
+  buttonRef,
   className,
 }: SemanticFieldButtonProps) => {
   const prefersReducedMotion = useReducedMotion() ?? false;
@@ -226,6 +229,7 @@ export const SemanticFieldButton = ({
 
     return (
       <motion.button
+        ref={buttonRef}
         type="button"
         onClick={handleClick}
         onMouseEnter={handleMouseEnter}
@@ -261,6 +265,7 @@ export const SemanticFieldButton = ({
 
   return (
     <motion.button
+      ref={buttonRef}
       type="button"
       initial={prefersReducedMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}

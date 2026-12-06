@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearRbacCache } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import { adminHomeRoutes } from './adminHomeRoutes.js';
@@ -63,6 +64,7 @@ describe('adminHomeRoutes (app.inject)', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    clearRbacCache();
     mockUserPermissions = [];
     mockMustChangePassword = false;
 
@@ -84,6 +86,7 @@ describe('adminHomeRoutes (app.inject)', () => {
   });
 
   afterEach(async () => {
+    clearRbacCache();
     await app.close();
   });
 
@@ -99,6 +102,7 @@ describe('adminHomeRoutes (app.inject)', () => {
     });
     expect(res403List.statusCode).toBe(403);
 
+    clearRbacCache();
     mockUserPermissions = [PERMISSIONS.MEDIOS_ESCRIBIR];
     const res403Ratify = await app.inject({
       method: 'POST',
@@ -193,6 +197,7 @@ describe('adminHomeRoutes (app.inject)', () => {
     });
     expect(forbiddenPatch.statusCode).toBe(403);
 
+    clearRbacCache();
     mockUserPermissions = [PERMISSIONS.AJUSTES_GESTIONAR];
     mockSlotsUpdate.mockRejectedValueOnce(
       new AppError('Conflicto de versión', 409, true, 'VERSION_CONFLICT', { serverVersion: 2 }),
@@ -213,6 +218,7 @@ describe('adminHomeRoutes (app.inject)', () => {
       PERMISSIONS.AJUSTES_GESTIONAR,
       PERMISSIONS.TAXONOMIA_RATIFICAR,
     ]) {
+      clearRbacCache();
       mockUserPermissions = [perm];
       mockSlidesList.mockResolvedValueOnce([]);
       const listRes = await app.inject({
@@ -223,6 +229,7 @@ describe('adminHomeRoutes (app.inject)', () => {
       expect(listRes.statusCode).toBe(200);
     }
 
+    clearRbacCache();
     mockUserPermissions = [PERMISSIONS.MEDIOS_LEER, PERMISSIONS.AJUSTES_GESTIONAR];
 
     const resPost = await app.inject({

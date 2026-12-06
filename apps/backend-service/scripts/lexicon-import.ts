@@ -19,6 +19,7 @@ import {
   DirectDatabaseUrlRequiredError,
 } from '../src/shared/config/directDatabaseGuard.js';
 import { prisma } from '../src/shared/config/prisma.js';
+import { readCliFlagValue } from '../src/shared/utils/cliFlags.js';
 
 interface Argumentos {
   aplicar: boolean;
@@ -28,15 +29,14 @@ interface Argumentos {
 }
 
 function leerArgumentos(argv: string[]): Argumentos {
-  const indiceAprobador = argv.indexOf('--approved-by');
-  const indiceArchivo = argv.indexOf('--file');
   const archivoPorDefecto = resolve(import.meta.dirname, '../../../data/lexicon/v1/lexico.yaml');
+  const fileFlag = readCliFlagValue(argv, '--file');
 
   return {
     aplicar: argv.includes('--apply'),
     forzarRatificados: argv.includes('--force-ratified'),
-    aprobadoPor: indiceAprobador === -1 ? undefined : argv[indiceAprobador + 1],
-    archivo: indiceArchivo === -1 ? archivoPorDefecto : resolve(argv[indiceArchivo + 1] ?? ''),
+    aprobadoPor: readCliFlagValue(argv, '--approved-by'),
+    archivo: fileFlag ? resolve(fileFlag) : archivoPorDefecto,
   };
 }
 
@@ -105,9 +105,8 @@ function imprimirInforme(informe: InformeImportacionLexico): void {
 }
 
 async function main(): Promise<void> {
-  const args = leerArgumentos(process.argv.slice(2));
-
   try {
+    const args = leerArgumentos(process.argv.slice(2));
     assertDirectDatabaseUrl(process.env.DATABASE_URL, 'lexicon:import');
     const useCase = new LexiconImportUseCase();
     const informe = await useCase.ejecutar({

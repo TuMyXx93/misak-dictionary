@@ -10,6 +10,9 @@ vi.mock('@/services/adminHttp', () => ({
   adminLogout: vi.fn(),
   adminChangePassword: vi.fn(),
   adminGetMe: vi.fn().mockRejectedValue(new Error('unauthorized')),
+  restoreSession: vi.fn().mockResolvedValue(null),
+  broadcastAdminLogout: vi.fn(),
+  reconnectAdminSession: vi.fn().mockResolvedValue(false),
 }));
 
 vi.mock('@/hooks/useAdmin', () => ({

@@ -1,7 +1,7 @@
 {
   "name": "misak-dictionary",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "description": "Monorepo oficial del Diccionario Misak (Wamtɵrmarɵpik)",
   "scripts": {
@@ -12,6 +12,7 @@
     "test:coverage": "pnpm --filter web-client test:coverage",
     "test:backend": "pnpm --filter @misak/backend-service test",
     "test:backend:coverage": "pnpm --filter @misak/backend-service test:coverage",
+    "test:e2e": "playwright test",
     "lint": "biome lint .",
     "lint:fix": "biome lint --write .",
     "format": "biome format --write .",
@@ -55,8 +56,10 @@
     "yarn": "please-use-pnpm"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.4.6",
     "@commitlint/config-conventional": "20.4.3",
+    "@playwright/test": "1.65.2",
     "@types/node": "^24.10.1",
     "commit-and-tag-version": "12.6.1",
     "commitlint": "20.4.3",

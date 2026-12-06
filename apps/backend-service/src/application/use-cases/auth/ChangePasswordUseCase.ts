@@ -8,6 +8,8 @@
 import type { PasswordService } from '../../../infrastructure/auth/PasswordService.js';
 import type { UserRepository } from '../../../infrastructure/repositories/UserRepository.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { invalidateRbacCache } from '../../../shared/auth/rbacMicroCache.js';
+import { defaultRefreshGraceStore, type RefreshGraceStore } from './RefreshGraceStore.js';
 
 export interface ChangePasswordInput {
   userId: bigint;
@@ -27,6 +29,7 @@ export class ChangePasswordUseCase {
     private readonly userRepository: UserRepository,
     private readonly passwordService: PasswordService,
     private readonly auditService?: AuditService,
+    private readonly graceStore: RefreshGraceStore = defaultRefreshGraceStore,
   ) {}
 
   async execute(input: ChangePasswordInput): Promise<ChangePasswordOutput> {
@@ -60,6 +63,8 @@ export class ChangePasswordUseCase {
 
     const newHash = await this.passwordService.hash(input.newPassword);
     await this.userRepository.updatePasswordAndClearMustChange(input.userId, newHash);
+    invalidateRbacCache(input.userId);
+    this.graceStore.purgeByUserId(input.userId);
 
     await this.auditService?.record({
       actorUserId: input.userId,

@@ -14,7 +14,7 @@ import { AdminThemeQuickToggle } from '@/components/admin/ui';
 import { MisakBandStripe, MisakBrandEmblem } from '@/components/ui/MisakBandStripe';
 import { AdminThemeProvider, useAdminTheme } from '@/contexts/AdminThemeContext';
 import { getRoleVisualDef } from '@/pages/admin/usuarios/roleCatalog';
-import { adminHttp } from '@/services/adminHttp';
+import { adminHttp, broadcastAdminLogout, reconnectAdminSession } from '@/services/adminHttp';
 import { canAccessAdminPath } from '@/shared/adminRoutes';
 import { PERMISSIONS } from '@/shared/permissions';
 import { useAuthStore } from '@/stores/authStore';
@@ -115,8 +115,10 @@ const AdminLayoutShell = ({ children, title = 'Panel Editorial Misak' }: AdminLa
   const navigate = useNavigate();
   const location = useLocation();
   const { mode, resolvedTheme } = useAdminTheme();
-  const { user, hasPermission, hasRole, clearSession } = useAuthStore();
+  const { user, connectionIssue, hasPermission, hasRole, clearConnectionIssue, clearSession } =
+    useAuthStore();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showPasswordChangedBanner, setShowPasswordChangedBanner] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -199,6 +201,43 @@ const AdminLayoutShell = ({ children, title = 'Panel Editorial Misak' }: AdminLa
     };
   }, []);
 
+  const handleRetryConnection = useCallback(async () => {
+    setIsReconnecting(true);
+    try {
+      const recovered =
+        typeof reconnectAdminSession === 'function'
+          ? await reconnectAdminSession()
+          : Boolean(await adminHttp('/auth/me', { method: 'GET' }));
+      if (recovered) {
+        clearConnectionIssue();
+      }
+    } catch {
+      // Mantiene connectionIssue visible para nuevo intento
+    } finally {
+      setIsReconnecting(false);
+    }
+  }, [clearConnectionIssue]);
+
+  useEffect(() => {
+    if (!connectionIssue) return;
+
+    const handleOnline = () => {
+      void handleRetryConnection();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void handleRetryConnection();
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [connectionIssue, handleRetryConnection]);
+
   const handleLogout = async () => {
     setIsLoggingOut(true);
     try {
@@ -209,6 +248,7 @@ const AdminLayoutShell = ({ children, title = 'Panel Editorial Misak' }: AdminLa
     } catch {
       // Ignorar error de red y limpiar sesión localmente
     } finally {
+      broadcastAdminLogout?.();
       navigate('/admin/login', { replace: true, state: null });
       clearSession();
     }
@@ -464,6 +504,27 @@ const AdminLayoutShell = ({ children, title = 'Panel Editorial Misak' }: AdminLa
           tabIndex={-1}
           className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 outline-none"
         >
+          {connectionIssue && (
+            <output
+              aria-live="polite"
+              className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-[var(--admin-text)]"
+            >
+              <div className="space-y-0.5">
+                <p className="font-semibold">Conexión temporalmente inestable</p>
+                <p className="text-xs text-[var(--admin-text-secondary)]">
+                  {connectionIssue.message} Tus formularios abiertos permanecen intactos.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRetryConnection()}
+                disabled={isReconnecting}
+                className="shrink-0 min-h-[44px] px-4 py-2 rounded-xl bg-[#0055AA] hover:bg-[#004488] text-white text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {isReconnecting ? 'Reconectando…' : 'Reintentar'}
+              </button>
+            </output>
+          )}
           {showPasswordChangedBanner && (
             <output
               aria-live="polite"

@@ -1,6 +1,7 @@
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
 import { AppError } from '../../../shared/errors/AppError.js';
+import { type RatifiedMediaMetaCache, ratifiedMediaMetaCache } from './RatifiedMediaMetaCache.js';
 
 export interface DeleteMediaInput {
   id: bigint;
@@ -14,6 +15,7 @@ export class DeleteMediaUseCase {
   constructor(
     private readonly mediaRepository: IMedioCulturalRepository,
     private readonly auditService: AuditService,
+    private readonly metaCache: RatifiedMediaMetaCache = ratifiedMediaMetaCache,
   ) {}
 
   async execute(input: DeleteMediaInput): Promise<void> {
@@ -24,6 +26,7 @@ export class DeleteMediaUseCase {
     }
 
     await this.mediaRepository.softDelete(input.id);
+    this.metaCache.invalidate(medio.uuid);
 
     await this.auditService.record({
       action: 'MEDIA_DELETE',

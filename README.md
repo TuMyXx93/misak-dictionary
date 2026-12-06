@@ -16,7 +16,7 @@ Plataforma digital bilingüe (**Namtrik – Castellano**) del **Diccionario Misa
 
 ## Documentación Canónica
 
-- **[Documento Maestro de Arquitectura y Dominio](docs/project.md)** — Visión integral, modelo lingüístico, decisiones arquitectónicas (`ADR-0001`..`ADR-0014`) y seguridad.
+- **[Documento Maestro de Arquitectura y Dominio](docs/project.md)** — Visión integral, modelo lingüístico, decisiones arquitectónicas (`ADR-0001`..`ADR-0015`) y seguridad.
 - **[Estado Actual del Proyecto](docs/CURRENT-STATE.md)** — Capacidades consolidadas, métricas verificadas y hoja de ruta vigente.
 - **[Web Client (`apps/web-client`)](apps/web-client/README.md)** — PWA en React 19, Vite 8 (`Rolldown` + `Oxc`), TailwindCSS 4 (`Lightning CSS`), sistema cromático oficial Misak y tipografía compuesta.
 - **[Backend Service (`apps/backend-service`)](apps/backend-service/README.md)** — API HTTP en Fastify 5, Prisma 7, PostgreSQL 18, Clean Architecture y RBAC de 6 roles.
@@ -83,7 +83,7 @@ misak-dictionary/
 | **Backend (`@misak/backend-service`)** | Fastify 5.8 · Prisma 7.4 (`@prisma/adapter-pg`) · PostgreSQL 18.1 · Argon2id (`@node-rs/argon2`) · JWT + Cookie `HttpOnly` · Zod 4 |
 | **Identidad Visual Misak** | Paleta oficial de 4 colores (`#e52d6d` magenta, `#0055aa` azul, `#ffffff` blanco, `#000000` negro) + modo Claro/Oscuro WCAG 2.2 AA en administración y armonización tipográfica del grafema `ɵ` (`U+0275`) |
 | **Corpus Persistido (`v1`)** | `76` nodos taxonómicos recursivos (`6` campos, `27` subcampos, `43` microcampos), `6` Home Slots activos 1:1 (extensible a `N`), `1.671` sentidos léxicos activos, `1.789` formas en Namtrik, `1.960` equivalencias en Neon (`2.055` en dev local) y `46` abreviaturas gramaticales |
-| **Calidad Automatizada** | `1.387` pruebas unitarias/API (`737` frontend en `104` suites + `650` backend en `86` suites) + `5` suites de integración PostgreSQL 18 (`32` tests, `100% PASS`) |
+| **Calidad Automatizada** | `1.450` pruebas unitarias/API (`764` frontend en `105` suites + `686` backend en `92` suites) + `5` suites de integración PostgreSQL 18 (`32` tests, `100% PASS`) + `4` pruebas E2E Playwright (`Slow 3G` + WCAG 2.2 AA, `100% PASS`) |
 
 ---
 
@@ -157,6 +157,7 @@ Al combinar `docker/compose.prod.yml` y `apps/web-client/nginx.conf`:
 | `pnpm run ci` | Validación integral de formato y linting con **Biome 2.4** en modo CI |
 | `pnpm run check:fix` | Aplica correcciones automáticas de formato y linting en todo el repositorio |
 | `pnpm test` / `pnpm test:coverage` | Ejecuta pruebas unitarias y reporte de cobertura de `web-client` |
+| `pnpm test:e2e` | Ejecuta la suite Playwright (`Slow 3G` + `axe-core` WCAG 2.2 AA) contra el entorno local |
 | `pnpm --filter @misak/backend-service test` | Ejecuta la suite unitaria de `backend-service` |
 | `pnpm prisma:generate` / `pnpm prisma:studio` | Genera el cliente Prisma o abre Prisma Studio |
 | `pnpm agents:sync` / `pnpm agents:check` | Sincroniza o verifica la paridad entre `.opencode/` y `.agents/` |

@@ -29,12 +29,16 @@ vi.mock('@/contexts/AudioPlayerContext', () => ({
 vi.mock('@/components/ui/LazyImage', () => ({
   LazyImage: ({
     src,
+    webpSrcSet,
+    sizes,
     alt,
     className,
     imgClassName,
     fit,
   }: {
     src: string;
+    webpSrcSet?: string;
+    sizes?: string;
     alt: string;
     className?: string;
     imgClassName?: string;
@@ -46,6 +50,8 @@ vi.mock('@/components/ui/LazyImage', () => ({
       className={imgClassName ?? className}
       data-wrapper-class={className}
       data-fit={fit}
+      data-webp-srcset={webpSrcSet}
+      data-sizes={sizes}
       data-testid="mock-lazy-image"
     />
   ),
@@ -612,5 +618,74 @@ describe('TermRow', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(videoBtn);
+  });
+
+  it('usa thumb_320 con &h= y webpSrcSet cuando hay variantes, y cae a streamUrl base en medios históricos sin variantes (Spec 020 T-014)', () => {
+    const termWithVariants: Term = {
+      ...baseTerm,
+      id: 'term-variants',
+      medios: [
+        {
+          uuid: 'img-var-1',
+          tipo: 'imagen',
+          proposito: 'ilustracion_cultural',
+          streamUrl: '/api/media/img-var-1/stream',
+          descripcionEspanol: 'Tejido con variantes',
+          variantes: [
+            {
+              perfil: 'thumb_320',
+              anchoPx: 320,
+              hashPrefix: 'aaaa1111',
+              url: '/api/media/img-var-1/stream?v=thumb_320&h=aaaa1111',
+            },
+            {
+              perfil: 'medium_1024',
+              anchoPx: 1024,
+              hashPrefix: 'bbbb2222',
+              url: '/api/media/img-var-1/stream?v=medium_1024&h=bbbb2222',
+            },
+          ],
+        },
+        {
+          uuid: 'img-legacy-1',
+          tipo: 'imagen',
+          proposito: 'ilustracion_cultural',
+          streamUrl: '/api/media/img-legacy-1/stream',
+          descripcionEspanol: 'Medio histórico sin variantes',
+        },
+      ],
+    };
+
+    render(<TermRow term={termWithVariants} />);
+
+    const imgs = screen.getAllByTestId('mock-lazy-image');
+    expect(imgs[0]).toHaveAttribute('src', '/api/media/img-var-1/stream?v=thumb_320&h=aaaa1111');
+    expect(imgs[0]).toHaveAttribute(
+      'data-webp-srcset',
+      '/api/media/img-var-1/stream?v=thumb_320&h=aaaa1111 320w, /api/media/img-var-1/stream?v=medium_1024&h=bbbb2222 1024w',
+    );
+    expect(imgs[0]).toHaveAttribute('data-sizes', '64px');
+
+    expect(imgs[1]).toHaveAttribute('src', '/api/media/img-legacy-1/stream');
+    expect(imgs[1]).not.toHaveAttribute('data-webp-srcset');
+    expect(imgs[1]).not.toHaveAttribute('data-sizes');
+
+    // Al abrir el Lightbox de la imagen versionada, recibe medium_1024 + webpSrcSet
+    const btnWithVariants = screen.getByRole('button', {
+      name: /Abrir ilustración cultural 1 de Shɵka/i,
+    });
+    fireEvent.click(btnWithVariants);
+    // El mock de LazyImage dentro del Lightbox también renderiza data-testid="mock-lazy-image"
+    const allMockImgs = screen.getAllByTestId('mock-lazy-image');
+    expect(allMockImgs).toHaveLength(3);
+    const dialogImg = allMockImgs[allMockImgs.length - 1];
+    expect(dialogImg).toHaveAttribute(
+      'src',
+      '/api/media/img-var-1/stream?v=medium_1024&h=bbbb2222',
+    );
+    expect(dialogImg).toHaveAttribute(
+      'data-webp-srcset',
+      '/api/media/img-var-1/stream?v=thumb_320&h=aaaa1111 320w, /api/media/img-var-1/stream?v=medium_1024&h=bbbb2222 1024w',
+    );
   });
 });

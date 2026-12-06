@@ -24,7 +24,7 @@ try {
 }
 
 const args = payload?.toolCall?.args ?? {};
-const targetPath = String(args.AbsolutePath ?? args.TargetFile ?? '');
+const targetPath = String(args.Path ?? args.AbsolutePath ?? args.TargetFile ?? '');
 const base = path.basename(targetPath);
 
 const isEnvSecret = (base === '.env' || base.startsWith('.env.')) && !base.endsWith('.example');

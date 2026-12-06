@@ -4,7 +4,9 @@ import {
   buildAdminMediaStreamUrlByUuid,
   buildPublicMediaStreamUrl,
   buildWebpSrcSet,
+  publicVisualMediaToLightboxItem,
   resolveApiAssetUrl,
+  resolveBestVariantUrl,
 } from './mediaUrl';
 
 describe('mediaUrl helpers', () => {
@@ -55,6 +57,80 @@ describe('mediaUrl helpers', () => {
 
     expect(srcSet).toBe(
       '/api/media/uuid-1/stream?v=thumb_320&h=aabbccdd 320w, /api/media/uuid-1/stream?v=card_640 640w, /api/media/uuid-1/stream?v=hero_1600&h=11223344 1600w',
+    );
+  });
+
+  it('resolveBestVariantUrl y publicVisualMediaToLightboxItem priorizan variantes WebP versionadas con fallback seguro (Spec 020 T-014 / R-007)', () => {
+    const variantes = [
+      {
+        perfil: 'thumb_320',
+        anchoPx: 320,
+        hashPrefix: 'aaaa1111',
+        url: '/api/media/u1/stream?v=thumb_320&h=aaaa1111',
+      },
+      {
+        perfil: 'medium_1024',
+        anchoPx: 1024,
+        hashPrefix: 'bbbb2222',
+        url: '/api/media/u1/stream?v=medium_1024&h=bbbb2222',
+      },
+      {
+        perfil: 'hero_1600',
+        anchoPx: 1600,
+        hashPrefix: 'cccc3333',
+        url: '/api/media/u1/stream?v=hero_1600&h=cccc3333',
+      },
+    ];
+
+    expect(resolveBestVariantUrl('u1', variantes, ['thumb_320', 'card_640'])).toBe(
+      '/api/media/u1/stream?v=thumb_320&h=aaaa1111',
+    );
+    expect(resolveBestVariantUrl('u1', variantes, ['medium_1024', 'hero_1600'])).toBe(
+      '/api/media/u1/stream?v=medium_1024&h=bbbb2222',
+    );
+    expect(resolveBestVariantUrl('u1', undefined, ['thumb_320'], '/api/media/u1/stream')).toBe(
+      '/api/media/u1/stream',
+    );
+    expect(buildWebpSrcSet('u1', [{ perfil: 'thumb_320', anchoPx: 0 }])).toBeUndefined();
+
+    const item = publicVisualMediaToLightboxItem(
+      {
+        id: '1',
+        uuid: 'u1',
+        altText: 'Paisaje',
+        anchoPx: 1600,
+        altoPx: 900,
+        focalX: 50,
+        focalY: 50,
+        fallbackUrl: '/api/media/u1/stream',
+        variants: [
+          {
+            perfil: 'thumb_320',
+            width: 320,
+            url: '/api/media/u1/stream?v=thumb_320&h=aaaa1111',
+            mimetype: 'image/webp',
+          },
+          {
+            perfil: 'medium_1024',
+            width: 1024,
+            url: '/api/media/u1/stream?v=medium_1024&h=bbbb2222',
+            mimetype: 'image/webp',
+          },
+        ],
+        creditos: {
+          autor: 'Taita',
+          variante: null,
+          licencia: 'CC-BY-NC-SA',
+          descripcionNamtrik: null,
+          descripcionEspanol: null,
+        },
+      },
+      'Fallback',
+    );
+
+    expect(item.src).toBe('/api/media/u1/stream?v=medium_1024&h=bbbb2222');
+    expect(item.webpSrcSet).toBe(
+      '/api/media/u1/stream?v=thumb_320&h=aaaa1111 320w, /api/media/u1/stream?v=medium_1024&h=bbbb2222 1024w',
     );
   });
 });

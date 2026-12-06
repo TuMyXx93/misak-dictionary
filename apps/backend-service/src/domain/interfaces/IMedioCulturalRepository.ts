@@ -2,6 +2,7 @@ import type {
   CreateMedioCulturalPayload,
   EstadoMedio,
   MedioCultural,
+  MedioStreamRecord,
   TipoMedio,
   UpdateMedioCulturalMetadataPayload,
 } from '../entities/MedioCultural.js';
@@ -28,6 +29,7 @@ export interface ListMediosResult {
 export interface IMedioCulturalRepository {
   findById(id: bigint): Promise<MedioCultural | null>;
   findByUuid(uuid: string): Promise<MedioCultural | null>;
+  findByUuidForStream?(uuid: string): Promise<MedioStreamRecord | null>;
   findByHash(hashSha256: string): Promise<MedioCultural | null>;
   findBySentidoId(sentidoId: bigint, soloRatificados?: boolean): Promise<MedioCultural[]>;
   findByFormaId(formaId: bigint, soloRatificados?: boolean): Promise<MedioCultural[]>;

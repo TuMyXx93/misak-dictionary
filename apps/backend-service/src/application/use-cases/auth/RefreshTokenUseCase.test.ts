@@ -4,12 +4,13 @@
  * R-006: rotación de refresh tokens con detección de reuso.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   ISessionRepository,
   ITokenService,
   IUserRepository,
 } from '../../../domain/interfaces/IAuthServices.js';
+import { defaultRefreshGraceStore, RefreshGraceStore } from './RefreshGraceStore.js';
 import { RefreshTokenUseCase } from './RefreshTokenUseCase.js';
 
 describe('RefreshTokenUseCase', () => {
@@ -54,6 +55,7 @@ describe('RefreshTokenUseCase', () => {
   };
 
   beforeEach(() => {
+    defaultRefreshGraceStore.clear();
     // Mock UserRepository
     mockUserRepository = {
       findByIdWithRoles: vi.fn(),
@@ -87,6 +89,10 @@ describe('RefreshTokenUseCase', () => {
       mockSessionRepository,
       mockAuditService,
     );
+  });
+
+  afterEach(() => {
+    defaultRefreshGraceStore.clear();
   });
 
   describe('execute', () => {
@@ -224,6 +230,94 @@ describe('RefreshTokenUseCase', () => {
           roles: ['user', 'admin'],
         }),
       );
+    });
+
+    it('usa rotateSession transaccional, retorna resultado idempotente en 15 s y deduplica in-flight (Spec 020 R-001)', async () => {
+      // Arrange
+      let nowMs = 10_000;
+      const isolatedStore = new RefreshGraceStore({ ttlMs: 15_000, now: () => nowMs });
+      const rotateSession = vi.fn().mockResolvedValue({
+        ...mockSession,
+        id: 'session-uuid-2',
+        token: 'new-refresh-token',
+      });
+      const casRepo = {
+        ...mockSessionRepository,
+        rotateSession,
+      } as unknown as ISessionRepository;
+
+      const casUseCase = new RefreshTokenUseCase(
+        mockUserRepository,
+        mockTokenService,
+        casRepo,
+        mockAuditService,
+        isolatedStore,
+      );
+
+      vi.mocked(mockTokenService.verifyRefreshToken).mockReturnValue(mockTokenPayload);
+      vi.mocked(casRepo.findByTokenHash).mockResolvedValue(mockSession);
+      vi.mocked(mockUserRepository.findByIdWithRoles).mockResolvedValue(mockUser);
+
+      // Act — dos llamadas concurrentes sobre RT_1 comparten promesa in-flight
+      const [first, second] = await Promise.all([
+        casUseCase.execute({ refreshToken: 'valid-refresh-token' }),
+        casUseCase.execute({ refreshToken: 'valid-refresh-token' }),
+      ]);
+
+      // Reintento a los 5 s dentro de la ventana de gracia tras pérdida de respuesta
+      nowMs += 5_000;
+      const graceRetry = await casUseCase.execute({ refreshToken: 'valid-refresh-token' });
+
+      // Assert
+      expect(rotateSession).toHaveBeenCalledTimes(1);
+      expect(first.tokens).toEqual(second.tokens);
+      expect(graceRetry).toEqual(first);
+      expect(casRepo.revokeFamily).not.toHaveBeenCalled();
+
+      // Pasados 15 s, el reuso de RT_1 sí revoca la familia (RFC 9700)
+      nowMs += 11_000;
+      vi.mocked(casRepo.findByTokenHash).mockResolvedValue(null);
+      vi.mocked(casRepo.findRevokedByTokenHash).mockResolvedValue({
+        ...mockSession,
+        revokedAt: new Date(),
+      });
+
+      await expect(casUseCase.execute({ refreshToken: 'valid-refresh-token' })).rejects.toThrow(
+        'Session revoked due to token reuse',
+      );
+      expect(casRepo.revokeFamily).toHaveBeenCalledWith('family-uuid-1');
+      expect(mockAuditService.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'auth.refresh.reuse_detected' }),
+      );
+    });
+
+    it('si rotateSession CAS retorna null, consulta ventana de gracia antes de revocar por reuso', async () => {
+      // Arrange
+      const isolatedStore = new RefreshGraceStore({ ttlMs: 15_000 });
+      const rotateSession = vi.fn().mockResolvedValue(null);
+      const casRepo = {
+        ...mockSessionRepository,
+        rotateSession,
+      } as unknown as ISessionRepository;
+
+      const casUseCase = new RefreshTokenUseCase(
+        mockUserRepository,
+        mockTokenService,
+        casRepo,
+        mockAuditService,
+        isolatedStore,
+      );
+
+      vi.mocked(mockTokenService.verifyRefreshToken).mockReturnValue(mockTokenPayload);
+      vi.mocked(casRepo.findByTokenHash).mockResolvedValue(mockSession);
+      vi.mocked(mockUserRepository.findByIdWithRoles).mockResolvedValue(mockUser);
+
+      // Act & Assert — sin entrada de gracia, CAS null revoca la familia
+      await expect(casUseCase.execute({ refreshToken: 'valid-refresh-token' })).rejects.toThrow(
+        'Session revoked due to token reuse',
+      );
+      expect(rotateSession).toHaveBeenCalledTimes(1);
+      expect(casRepo.revokeFamily).toHaveBeenCalledWith('family-uuid-1');
     });
   });
 });

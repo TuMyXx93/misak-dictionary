@@ -113,9 +113,51 @@ export default defineConfig({
               },
             },
           },
-          // /api/media/*/stream y /api/admin/medios/*/stream se excluyen explícitamente
-          // de Workbox runtimeCaching (Spec 018 R-007) para evitar bloqueos connect-src al
-          // seguir redirecciones 302 hacia R2 e interferencias Range 206 en Safari.
+          {
+            // Imágenes públicas ratificadas servidas en mismo origen con hash de versión (&h=): CacheFirst inmutable (Spec 020 R-005).
+            // Matchers autocontenidos (sin variables externas al closure) para serialización segura de Workbox generateSW.
+            urlPattern: ({ url, request }) => {
+              if (request.destination !== 'image') return false;
+              if (!/^\/api\/media\/[^/]+\/stream$/.test(url.pathname)) return false;
+              const downloadFlag = url.searchParams.get('download');
+              if (downloadFlag === '1' || downloadFlag === 'true') return false;
+              const hash = url.searchParams.get('h') ?? '';
+              return /^[a-f0-9]{8,64}$/i.test(hash);
+            },
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'misak-media-images-immutable-v1',
+              expiration: {
+                maxEntries: 250,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
+          {
+            // Fallback para imágenes públicas en mismo origen sin &h= válido (excluye audio/video, 206, ?download=1 y /api/admin/*).
+            urlPattern: ({ url, request }) => {
+              if (request.destination !== 'image') return false;
+              if (!/^\/api\/media\/[^/]+\/stream$/.test(url.pathname)) return false;
+              const downloadFlag = url.searchParams.get('download');
+              if (downloadFlag === '1' || downloadFlag === 'true') return false;
+              const hash = url.searchParams.get('h') ?? '';
+              return !/^[a-f0-9]{8,64}$/i.test(hash);
+            },
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'misak-media-images-swr-v1',
+              expiration: {
+                maxEntries: 120,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
         ],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],

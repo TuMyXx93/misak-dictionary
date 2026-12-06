@@ -72,11 +72,52 @@ const HeroRotatingHeading = ({
   );
 };
 
-function resolveBestPreloadUrl(slide: PublicHeroSlide): string {
-  const preferred =
-    slide.variants.find((v) => v.perfil === 'hero_1600') ??
-    slide.variants.find((v) => v.perfil === 'medium_1024') ??
-    slide.variants[slide.variants.length - 1];
+interface NetworkInformationLike {
+  saveData?: boolean | undefined;
+  effectiveType?: string | undefined;
+}
+
+/**
+ * Omite precarga especulativa en modo ahorro de datos o conexiones muy lentas (`2g`/`slow-2g`).
+ * Lectura defensiva compatible con Safari, Firefox y jsdom donde `navigator.connection` no existe.
+ */
+// biome-ignore lint/style/useComponentExportOnlyModules: utilidad testeable de ahorro de datos exportada junto a HeroSection
+export function shouldSkipSpeculativePreload(
+  nav: { connection?: NetworkInformationLike | undefined } | undefined = typeof navigator !==
+  'undefined'
+    ? (navigator as Navigator & { connection?: NetworkInformationLike })
+    : undefined,
+): boolean {
+  const connection = nav?.connection;
+  if (!connection) {
+    return false;
+  }
+  if (connection.saveData === true) {
+    return true;
+  }
+  return connection.effectiveType === 'slow-2g' || connection.effectiveType === '2g';
+}
+
+/**
+ * Selecciona la variante WebP óptima según ancho de viewport para evitar forzar `hero_1600` en móvil.
+ */
+// biome-ignore lint/style/useComponentExportOnlyModules: utilidad testeable de selección adaptativa exportada junto a HeroSection
+export function resolveBestPreloadUrl(slide: PublicHeroSlide, viewportWidth?: number): string {
+  const effectiveWidth =
+    viewportWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1280);
+  const preferredOrder =
+    effectiveWidth <= 640
+      ? (['medium_1024', 'card_640', 'hero_1600'] as const)
+      : (['hero_1600', 'medium_1024', 'card_640'] as const);
+
+  let preferred = slide.variants[slide.variants.length - 1];
+  for (const profile of preferredOrder) {
+    const match = slide.variants.find((v) => v.perfil === profile);
+    if (match) {
+      preferred = match;
+      break;
+    }
+  }
   return resolveApiAssetUrl(preferred ? preferred.url : slide.fallbackUrl);
 }
 
@@ -162,7 +203,7 @@ export const HeroSection = () => {
 
   // Precarga diferida únicamente del slide inmediato n+1 ~1.5s antes del cambio
   useEffect(() => {
-    if (!canPreloadNext || validSlides.length <= 1) {
+    if (!canPreloadNext || validSlides.length <= 1 || shouldSkipSpeculativePreload()) {
       return;
     }
 
@@ -173,7 +214,7 @@ export const HeroSection = () => {
     const delayMs = Math.max(250, intervalMs - 1500);
 
     const timer = window.setTimeout(() => {
-      if (typeof Image === 'undefined') return;
+      if (typeof Image === 'undefined' || shouldSkipSpeculativePreload()) return;
       const preloader = new Image();
       preloader.src = resolveBestPreloadUrl(nextSlide);
     }, delayMs);

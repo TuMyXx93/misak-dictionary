@@ -10,9 +10,11 @@ import type {
   ISessionRepository,
   ITokenService,
   IUserRepository,
+  TokenPayload,
 } from '../../../domain/interfaces/IAuthServices.js';
-import { hashToken } from '../../../infrastructure/repositories/SessionRepository.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { hashToken } from '../../../shared/utils/hashToken.js';
+import { defaultRefreshGraceStore, type RefreshGraceStore } from './RefreshGraceStore.js';
 
 export interface RefreshTokenInput {
   refreshToken: string;
@@ -38,6 +40,7 @@ export class RefreshTokenUseCase {
     private readonly tokenService: ITokenService,
     private readonly sessionRepository: ISessionRepository,
     private readonly auditService?: AuditService,
+    private readonly graceStore: RefreshGraceStore = defaultRefreshGraceStore,
   ) {}
 
   async execute(input: RefreshTokenInput): Promise<RefreshTokenOutput> {
@@ -48,46 +51,76 @@ export class RefreshTokenUseCase {
       throw new Error('Invalid or expired refresh token');
     }
 
-    // 2. Buscar sesión activa por hash
+    const oldTokenHash = hashToken(input.refreshToken);
+
+    // 2. Ventana de gracia idempotente de 15 s ante pérdida transitoria de respuesta
+    const graceHit = this.graceStore.getGraceEntry(oldTokenHash);
+    if (graceHit) {
+      return graceHit;
+    }
+
+    // 3. Deduplicación in-flight por oldTokenHash (evita colisiones simultáneas en el CAS)
+    return this.graceStore.runInFlight(oldTokenHash, async () => {
+      const insideGraceHit = this.graceStore.getGraceEntry(oldTokenHash);
+      if (insideGraceHit) {
+        return insideGraceHit;
+      }
+      return this.executeRotation(input, payload, oldTokenHash);
+    });
+  }
+
+  private async handleReuseDetected(
+    sessionId: string,
+    familyId: string,
+    payload: TokenPayload,
+    input: RefreshTokenInput,
+  ): Promise<never> {
+    this.graceStore.purgeByFamilyId(familyId);
+    const revokedCount = await this.sessionRepository.revokeFamily(familyId);
+    await this.auditService?.record({
+      action: 'auth.refresh.reuse_detected',
+      entity: 'session',
+      entityId: sessionId,
+      actorUserId: payload.userId,
+      actorUsername: payload.username,
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
+      newData: {
+        familyId,
+        revokedSessions: revokedCount,
+      },
+    });
+    throw new Error('Session revoked due to token reuse');
+  }
+
+  private async executeRotation(
+    input: RefreshTokenInput,
+    payload: TokenPayload,
+    oldTokenHash: string,
+  ): Promise<RefreshTokenOutput> {
+    // Buscar sesión activa (revokedAt: null) por hash
     const session = await this.sessionRepository.findByTokenHash(input.refreshToken);
 
     if (!session) {
-      // 2b. R-006: ¿token ya rotado? → reuso detectado → revocar familia
+      const lateGraceHit = this.graceStore.getGraceEntry(oldTokenHash);
+      if (lateGraceHit) {
+        return lateGraceHit;
+      }
+
+      // R-006 / RFC 9700: token ya rotado fuera de ventana de gracia → reuso detectado → revocar familia
       const revoked = await this.sessionRepository.findRevokedByTokenHash(input.refreshToken);
       if (revoked) {
-        const revokedCount = await this.sessionRepository.revokeFamily(revoked.familyId);
-        await this.auditService?.record({
-          action: 'auth.refresh.reuse_detected',
-          entity: 'session',
-          entityId: revoked.id,
-          actorUserId: payload.userId,
-          actorUsername: payload.username,
-          ipAddress: input.ipAddress,
-          userAgent: input.userAgent,
-          newData: {
-            familyId: revoked.familyId,
-            revokedSessions: revokedCount,
-          },
-        });
-        throw new Error('Session revoked due to token reuse');
+        return this.handleReuseDetected(revoked.id, revoked.familyId, payload, input);
       }
       throw new Error('Session not found');
     }
 
     if (session.revokedAt) {
-      // Sesión revocada pero localizable: trato como reuso
-      const revokedCount = await this.sessionRepository.revokeFamily(session.familyId);
-      await this.auditService?.record({
-        action: 'auth.refresh.reuse_detected',
-        entity: 'session',
-        entityId: session.id,
-        actorUserId: payload.userId,
-        actorUsername: payload.username,
-        ipAddress: input.ipAddress,
-        userAgent: input.userAgent,
-        newData: { familyId: session.familyId, revokedSessions: revokedCount },
-      });
-      throw new Error('Session revoked due to token reuse');
+      const lateGraceHit = this.graceStore.getGraceEntry(oldTokenHash);
+      if (lateGraceHit) {
+        return lateGraceHit;
+      }
+      return this.handleReuseDetected(session.id, session.familyId, payload, input);
     }
 
     if (session.expiresAt < new Date()) {
@@ -95,18 +128,14 @@ export class RefreshTokenUseCase {
       throw new Error('Session expired');
     }
 
-    // 3. Obtener usuario con roles actualizados
+    // Obtener usuario con roles actualizados
     const userWithRoles = await this.userRepository.findByIdWithRoles(payload.userId);
 
-    if (!userWithRoles) {
+    if (!userWithRoles || !userWithRoles.isActive) {
       throw new Error('Invalid or expired refresh token');
     }
 
-    if (!userWithRoles.isActive) {
-      throw new Error('Invalid or expired refresh token');
-    }
-
-    // 4. Generar NUEVO par de tokens (rotación)
+    // Generar NUEVO par de tokens (rotación)
     const tokenPayload = {
       userId: userWithRoles.id,
       username: userWithRoles.username,
@@ -117,29 +146,38 @@ export class RefreshTokenUseCase {
     const newAccessToken = this.tokenService.generateAccessToken(tokenPayload);
     const newRefreshToken = this.tokenService.generateRefreshToken(tokenPayload);
 
-    // 5. Rotar: revocar el actual, crear el nuevo en la misma familia
-    await this.sessionRepository.revoke(session.id);
-    await this.sessionRepository.create({
-      userId: userWithRoles.id,
-      token: newRefreshToken,
-      ipAddress: input.ipAddress,
-      userAgent: input.userAgent,
-      expiresAt: session.expiresAt,
-      familyId: session.familyId,
-    });
+    // Rotar atómicamente en $transaction cuando el repositorio implemente CAS transaccional
+    if (typeof this.sessionRepository.rotateSession === 'function') {
+      const rotated = await this.sessionRepository.rotateSession({
+        oldSessionId: session.id,
+        userId: userWithRoles.id,
+        token: newRefreshToken,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        expiresAt: session.expiresAt,
+        familyId: session.familyId,
+      });
 
-    await this.auditService?.record({
-      action: 'auth.refresh.rotated',
-      entity: 'session',
-      entityId: session.id,
-      actorUserId: userWithRoles.id,
-      actorUsername: userWithRoles.username,
-      ipAddress: input.ipAddress,
-      userAgent: input.userAgent,
-      newData: { tokenHash: `${hashToken(newRefreshToken).slice(0, 8)}…` },
-    });
+      if (!rotated) {
+        const casGraceHit = this.graceStore.getGraceEntry(oldTokenHash);
+        if (casGraceHit) {
+          return casGraceHit;
+        }
+        return this.handleReuseDetected(session.id, session.familyId, payload, input);
+      }
+    } else {
+      await this.sessionRepository.revoke(session.id);
+      await this.sessionRepository.create({
+        userId: userWithRoles.id,
+        token: newRefreshToken,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        expiresAt: session.expiresAt,
+        familyId: session.familyId,
+      });
+    }
 
-    return {
+    const output: RefreshTokenOutput = {
       user: {
         id: userWithRoles.id.toString(),
         username: userWithRoles.username,
@@ -154,5 +192,26 @@ export class RefreshTokenUseCase {
         expiresIn: 900,
       },
     };
+
+    // Guardar en ventana de gracia únicamente tras rotación exitosa
+    this.graceStore.saveGraceEntry({
+      oldTokenHash,
+      familyId: session.familyId,
+      userId: userWithRoles.id,
+      result: output,
+    });
+
+    await this.auditService?.record({
+      action: 'auth.refresh.rotated',
+      entity: 'session',
+      entityId: session.id,
+      actorUserId: userWithRoles.id,
+      actorUsername: userWithRoles.username,
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
+      newData: { tokenHash: `${hashToken(newRefreshToken).slice(0, 8)}…` },
+    });
+
+    return output;
   }
 }

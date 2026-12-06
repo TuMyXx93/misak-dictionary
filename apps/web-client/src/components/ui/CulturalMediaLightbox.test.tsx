@@ -15,6 +15,9 @@ import { type CulturalMediaItem, CulturalMediaLightbox } from './CulturalMediaLi
 vi.mock('./LazyImage', () => ({
   LazyImage: ({
     src,
+    webpSrcSet,
+    sizes,
+    priority,
     alt,
     className,
     imgClassName,
@@ -23,6 +26,9 @@ vi.mock('./LazyImage', () => ({
     height,
   }: {
     src: string;
+    webpSrcSet?: string;
+    sizes?: string;
+    priority?: boolean;
     alt: string;
     className?: string;
     imgClassName?: string;
@@ -36,6 +42,9 @@ vi.mock('./LazyImage', () => ({
       className={imgClassName ?? className}
       data-wrapper-class={className}
       data-fit={fit}
+      data-webp-srcset={webpSrcSet}
+      data-sizes={sizes}
+      data-priority={priority ? 'true' : 'false'}
       width={width}
       height={height}
       data-testid="lightbox-image"
@@ -298,5 +307,33 @@ describe('CulturalMediaLightbox', () => {
 
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
+  });
+
+  it('propaga webpSrcSet, sizes y priority=true al visor LazyImage y cae limpiamente sin webpSrcSet (Spec 020 T-014)', () => {
+    const versionedMedia: CulturalMediaItem = {
+      ...sampleMedia,
+      src: '/api/media/uuid-img-1/stream?v=medium_1024&h=abcd1234',
+      webpSrcSet:
+        '/api/media/uuid-img-1/stream?v=card_640&h=11112222 640w, /api/media/uuid-img-1/stream?v=medium_1024&h=abcd1234 1024w',
+    };
+
+    const { rerender } = render(
+      <CulturalMediaLightbox isOpen={true} onClose={mockOnClose} media={versionedMedia} />,
+    );
+
+    const img = screen.getByTestId('lightbox-image');
+    expect(img).toHaveAttribute('src', '/api/media/uuid-img-1/stream?v=medium_1024&h=abcd1234');
+    expect(img).toHaveAttribute(
+      'data-webp-srcset',
+      '/api/media/uuid-img-1/stream?v=card_640&h=11112222 640w, /api/media/uuid-img-1/stream?v=medium_1024&h=abcd1234 1024w',
+    );
+    expect(img).toHaveAttribute('data-sizes', '(max-width: 768px) 92vw, 896px');
+    expect(img).toHaveAttribute('data-priority', 'true');
+
+    rerender(<CulturalMediaLightbox isOpen={true} onClose={mockOnClose} media={sampleMedia} />);
+    const fallbackImg = screen.getByTestId('lightbox-image');
+    expect(fallbackImg).toHaveAttribute('src', '/api/media/uuid-img-1/stream');
+    expect(fallbackImg).not.toHaveAttribute('data-webp-srcset');
+    expect(fallbackImg).not.toHaveAttribute('data-sizes');
   });
 });

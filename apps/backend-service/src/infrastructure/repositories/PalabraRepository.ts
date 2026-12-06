@@ -13,6 +13,7 @@ import {
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { prisma as defaultPrisma } from '../../shared/config/prisma.js';
 import { SystemSettingsService } from '../../shared/settings/SystemSettingsService.js';
+import { normalizeNamtrikEsQuery } from '../../shared/utils/namtrik.js';
 import { mapearMedioPublico } from './CampoSemanticoRepository.js';
 
 export type SearchMatchField =
@@ -24,19 +25,6 @@ export type SearchMatchField =
   | 'taxonomia';
 
 export type SearchResultType = 'campo' | 'subcampo' | 'microcampo' | 'subnivel' | 'termino';
-
-/**
- * Normaliza una cadena Namtrik o Castellano en memoria de forma equivalente a
- * `public.immutable_normalize_namtrik_es` en PostgreSQL.
- */
-export function normalizeNamtrikEsQuery(raw: string): string {
-  return raw
-    .trim()
-    .toLowerCase()
-    .replace(/[ɵƟθΘϴøØ∅əɔ]/g, 'o')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
 
 /**
  * Escapa todos los metacaracteres de expresiones regulares POSIX ERE de PostgreSQL

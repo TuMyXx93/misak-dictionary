@@ -6,9 +6,11 @@ import { AdminLayout } from './AdminLayout';
 
 vi.mock('@/services/adminHttp', () => ({
   adminHttp: vi.fn(),
+  broadcastAdminLogout: vi.fn(),
+  reconnectAdminSession: vi.fn(),
 }));
 
-import { adminHttp } from '@/services/adminHttp';
+import { adminHttp, reconnectAdminSession } from '@/services/adminHttp';
 
 describe('AdminLayout (R-005, R-021, R-024, Spec 014 R-015)', () => {
   beforeEach(() => {
@@ -363,5 +365,67 @@ describe('AdminLayout (R-005, R-021, R-024, Spec 014 R-015)', () => {
         value: originalMatchMedia,
       });
     }
+  });
+
+  it('muestra banner no destructivo de reconexión conservando formularios abiertos y autorecupera en online/visibilitychange (Spec 020 R-002)', async () => {
+    useAuthStore.getState().setSession(
+      {
+        userId: '1',
+        username: 'editor',
+        roles: ['content_admin'],
+        permissions: ['dictionary:write'],
+      },
+      'token-activo',
+    );
+    useAuthStore.getState().setConnectionIssue({
+      kind: 'network',
+      statusCode: 0,
+      message: 'Sin conexión temporal.',
+      occurredAt: Date.now(),
+    });
+
+    vi.mocked(reconnectAdminSession).mockResolvedValueOnce(true);
+
+    render(
+      <MemoryRouter>
+        <AdminLayout>
+          <form>
+            <input aria-label="Término editado" defaultValue="Wamtɵ" />
+          </form>
+        </AdminLayout>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Conexión temporalmente inestable');
+    expect(screen.getByLabelText('Término editado')).toHaveValue('Wamtɵ');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => {
+      expect(reconnectAdminSession).toHaveBeenCalledTimes(1);
+      expect(useAuthStore.getState().connectionIssue).toBeNull();
+    });
+    expect(screen.getByLabelText('Término editado')).toHaveValue('Wamtɵ');
+    expect(screen.queryByText('Conexión temporalmente inestable')).not.toBeInTheDocument();
+
+    // Disparo automático cuando se recupera visibilitychange -> visible
+    act(() => {
+      useAuthStore.getState().setConnectionIssue({
+        kind: 'upstream',
+        statusCode: 503,
+        message: 'Cold start',
+        occurredAt: Date.now(),
+      });
+    });
+    vi.mocked(reconnectAdminSession).mockResolvedValueOnce(true);
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    fireEvent(document, new Event('visibilitychange'));
+
+    await waitFor(() => {
+      expect(useAuthStore.getState().connectionIssue).toBeNull();
+    });
   });
 });

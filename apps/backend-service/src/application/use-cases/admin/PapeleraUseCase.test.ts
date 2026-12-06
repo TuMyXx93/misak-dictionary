@@ -68,6 +68,10 @@ vi.mock('../../../shared/config/prisma.js', () => ({
 
 import { prisma } from '../../../shared/config/prisma.js';
 import { AppError } from '../../../shared/errors/AppError.js';
+import {
+  clearRatifiedMediaMetaCache,
+  ratifiedMediaMetaCache,
+} from '../media/RatifiedMediaMetaCache.js';
 import { PapeleraUseCase } from './PapeleraUseCase.js';
 
 const actor = { userId: 1n, username: 'moderador' };
@@ -420,6 +424,65 @@ describe('PapeleraUseCase', () => {
       expect(partialRetryDelete).toHaveBeenNthCalledWith(2, [
         'media/imagen/2026/12/uuid-p/thumb_320.webp',
       ]);
+    });
+
+    it('invalida RatifiedMediaMetaCache al restaurar medio, purgar medio o purgar en cascada (T-010 / R-006)', async () => {
+      clearRatifiedMediaMetaCache();
+      const baseRecord = {
+        id: 88n,
+        uuid: 'uuid-restore-purge',
+        tipo: 'imagen' as const,
+        estado: 'ratificado' as const,
+        filename: 'media/imagen/2026/12/uuid-restore-purge/original.jpg',
+        originalName: 'img.jpg',
+        mimetype: 'image/jpeg',
+        sizeBytes: 1000n,
+        hashSha256: 'abc12345',
+        createdAt: new Date('2026-10-01'),
+        updatedAt: new Date('2026-10-01'),
+        deletedAt: null,
+      };
+
+      // 1) Restaurar medio
+      ratifiedMediaMetaCache.set(baseRecord);
+      vi.mocked(prisma.medioCultural.findUnique).mockResolvedValue({
+        id: 88n,
+        uuid: 'uuid-restore-purge',
+        deletedAt: new Date('2026-11-01'),
+      } as never);
+      vi.mocked(prisma.medioCultural.update).mockResolvedValue({} as never);
+
+      await useCase.restaurar('medio', 88n, actor);
+      expect(ratifiedMediaMetaCache.get('uuid-restore-purge')).toBeNull();
+
+      // 2) Purgar medio directamente
+      ratifiedMediaMetaCache.set(baseRecord);
+      await useCase.purgar('medio', 88n, 'MED-88', superAdminActor);
+      expect(ratifiedMediaMetaCache.get('uuid-restore-purge')).toBeNull();
+
+      // 3) Purgar nodo padre con medios en cascada
+      const cascadedRecord = { ...baseRecord, id: 89n, uuid: 'uuid-cascade-purge' };
+      ratifiedMediaMetaCache.set(cascadedRecord);
+      vi.mocked(prisma.campoSemantico.findUnique).mockResolvedValue({
+        id: 5n,
+        codigo: 'C5',
+        deletedAt: new Date('2026-10-01'),
+      } as never);
+      vi.mocked(prisma.subcampoSemantico.count).mockResolvedValue(0);
+      vi.mocked(prisma.sentidoUbicacion.count).mockResolvedValue(0);
+      vi.mocked(prisma.medioCultural.count).mockResolvedValue(0);
+      vi.mocked(prisma.medioCultural.findMany).mockResolvedValue([
+        {
+          id: 89n,
+          uuid: 'uuid-cascade-purge',
+          filename: 'media/imagen/2026/12/uuid-cascade-purge/original.jpg',
+          variantes: [],
+        },
+      ] as never);
+      vi.mocked(prisma.campoSemantico.delete).mockResolvedValue({} as never);
+
+      await useCase.purgar('campo', 5n, 'C5', superAdminActor);
+      expect(ratifiedMediaMetaCache.get('uuid-cascade-purge')).toBeNull();
     });
   });
 });

@@ -4,7 +4,10 @@
  * Caso de uso para obtener la jerarquía semántica completa
  */
 
-import type { CampoSemanticoRepository } from '../../../infrastructure/repositories/CampoSemanticoRepository.js';
+import type {
+  CampoSemanticoRepository,
+  CampoSemanticoSummaryItem,
+} from '../../../infrastructure/repositories/CampoSemanticoRepository.js';
 
 export class GetSemanticFieldsUseCase {
   constructor(private readonly campoSemanticoRepository: CampoSemanticoRepository) {}
@@ -19,7 +22,7 @@ export class GetSemanticFieldsUseCase {
   /**
    * Obtener vista ligera de campos semánticos (?view=summary) sin sentidos
    */
-  async executeSummary() {
+  async executeSummary(): Promise<CampoSemanticoSummaryItem[]> {
     return this.campoSemanticoRepository.findSummary();
   }
 

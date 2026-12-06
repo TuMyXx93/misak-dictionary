@@ -7,6 +7,7 @@
 
 import type { IUserRepository } from '../../../domain/interfaces/IAuthServices.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { invalidateRbacCache } from '../../../shared/auth/rbacMicroCache.js';
 
 export interface AssignRoleInput {
   targetUserId: bigint;
@@ -42,6 +43,7 @@ export class ManageUserRolesUseCase {
     }
 
     await this.userRepository.assignRole(input.targetUserId, role.id);
+    invalidateRbacCache(input.targetUserId);
 
     await this.auditService.record({
       actorUserId: input.actorUserId,
@@ -75,6 +77,7 @@ export class ManageUserRolesUseCase {
     }
 
     await this.userRepository.revokeRole(input.targetUserId, role.id);
+    invalidateRbacCache(input.targetUserId);
 
     await this.auditService.record({
       actorUserId: input.actorUserId,

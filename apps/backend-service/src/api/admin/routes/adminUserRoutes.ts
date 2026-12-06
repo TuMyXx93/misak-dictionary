@@ -11,6 +11,7 @@ import { ListUsersUseCase } from '../../../application/use-cases/admin/ListUsers
 import { ManageUserRolesUseCase } from '../../../application/use-cases/admin/ManageUserRolesUseCase.js';
 import { ResetUserPasswordUseCase } from '../../../application/use-cases/admin/ResetUserPasswordUseCase.js';
 import { ToggleUserStatusUseCase } from '../../../application/use-cases/admin/ToggleUserStatusUseCase.js';
+import { defaultRefreshGraceStore } from '../../../application/use-cases/auth/RefreshGraceStore.js';
 import { PasswordService } from '../../../infrastructure/auth/PasswordService.js';
 import { SessionRepository } from '../../../infrastructure/repositories/SessionRepository.js';
 import { UserRepository } from '../../../infrastructure/repositories/UserRepository.js';
@@ -21,6 +22,7 @@ import {
 } from '../../../presentation/middleware/authorizationMiddleware.js';
 import { AuditService } from '../../../shared/audit/AuditService.js';
 import { PERMISSIONS } from '../../../shared/auth/permissions.js';
+import { invalidateRbacCache } from '../../../shared/auth/rbacMicroCache.js';
 import { serializeBigInt } from '../../../shared/utils/serializeBigInt.js';
 
 export function cleanString(str: string): string {
@@ -416,6 +418,15 @@ export async function adminUserRoutes(app: FastifyInstance): Promise<void> {
               : {}),
             ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
           });
+
+          if (body.isActive !== undefined && body.isActive !== target.isActive) {
+            const targetId = BigInt(id);
+            invalidateRbacCache(targetId);
+            defaultRefreshGraceStore.purgeByUserId(targetId);
+            if (body.isActive === false) {
+              await sessionRepository.revokeAllForUser(targetId);
+            }
+          }
 
           // Sincronizar roles si fueron enviados
           if (body.roles && Array.isArray(body.roles)) {
