@@ -72,8 +72,9 @@ jobs:
           SEED_ADMIN_PASSWORD: e2e-ci-seed-admin-temp-password-01
         run: |
           pnpm --filter @misak/backend-service db:seed
-          pnpm --filter @misak/backend-service taxonomy:import -- --apply
-          pnpm --filter @misak/backend-service lexicon:import -- --apply
+          pnpm --filter @misak/backend-service taxonomy:import --apply --approved-by "ci-e2e-runner"
+          pnpm --filter @misak/backend-service lexicon:import --apply --approved-by "ci-e2e-runner"
+          pnpm --filter @misak/backend-service equivalencias:sync
 
       - name: Build backend & web-client
         run: |
