@@ -28,12 +28,25 @@ import { SystemSettingsService } from '../../shared/settings/SystemSettingsServi
 import {
   buildHierarchyInclude,
   CampoSemanticoRepository,
+  mapearMedioPublico,
   mapearSentidoUbicacion,
 } from './CampoSemanticoRepository.js';
 
 const MEDIOS_INCLUDE_ESPERADO = {
   where: { deletedAt: null, estado: 'ratificado' },
   orderBy: { createdAt: 'asc' },
+  include: {
+    variantes: {
+      where: { formato: 'webp' },
+      orderBy: { anchoPx: 'asc' },
+      select: {
+        perfil: true,
+        formato: true,
+        anchoPx: true,
+        hashSha256: true,
+      },
+    },
+  },
 };
 
 const SENTIDOS_UBICACIONES_ESPERADOS = {
@@ -978,6 +991,61 @@ describe('CampoSemanticoRepository', () => {
       expect(res[0]?.subcampos[0]?.microcampos[0]?.portada?.altText).toBe(
         'Portada solo microcampo',
       );
+    });
+
+    it('mapearMedioPublico proyecta únicamente { perfil, anchoPx, hashPrefix, url } ordenados en imágenes sin exponer objectKey ni rutas internas (T-011 / R-007)', () => {
+      const mapped = mapearMedioPublico({
+        id: 42n,
+        uuid: '99999999-8888-4777-8666-555555555555',
+        tipo: 'imagen',
+        proposito: 'ilustracion_cultural',
+        mimetype: 'image/jpeg',
+        estado: 'ratificado',
+        duracionSegundos: null,
+        anchoPx: 1600,
+        altoPx: 1200,
+        hablanteAutor: 'Taita',
+        varianteDialectal: null,
+        descripcionEspanol: 'Tejido ancestral',
+        descripcionNamtrik: null,
+        licenciaComunitaria: 'Propiedad Colectiva Misak',
+        variantes: [
+          {
+            perfil: 'medium_1024',
+            formato: 'webp',
+            anchoPx: 1024,
+            hashSha256: 'FEDCBA98765432100000111122223333',
+            objectKey: 'private/r2/secret/medium_1024.webp',
+          },
+          {
+            perfil: 'thumb_320',
+            formato: 'webp',
+            anchoPx: 320,
+            hashSha256: '0123456789ABCDEF0000111122223333',
+            objectKey: 'private/r2/secret/thumb_320.webp',
+          },
+        ],
+      });
+
+      expect(mapped.streamUrl).toBe('/api/media/99999999-8888-4777-8666-555555555555/stream');
+      expect(mapped.variantes).toEqual([
+        {
+          perfil: 'thumb_320',
+          anchoPx: 320,
+          hashPrefix: '01234567',
+          url: '/api/media/99999999-8888-4777-8666-555555555555/stream?v=thumb_320&h=01234567',
+        },
+        {
+          perfil: 'medium_1024',
+          anchoPx: 1024,
+          hashPrefix: 'fedcba98',
+          url: '/api/media/99999999-8888-4777-8666-555555555555/stream?v=medium_1024&h=fedcba98',
+        },
+      ]);
+      const serializedVariants = JSON.stringify(mapped.variantes);
+      expect(serializedVariants).not.toContain('objectKey');
+      expect(serializedVariants).not.toContain('private/r2/secret');
+      expect('objectKey' in (mapped.variantes?.[0] ?? {})).toBe(false);
     });
   });
 });

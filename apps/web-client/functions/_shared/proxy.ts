@@ -40,7 +40,12 @@ const HOP_BY_HOP_HEADERS = new Set([
   'upgrade',
 ]);
 
-function jsonErrorResponse(status: number, error: string, code: string, message: string): Response {
+export function jsonErrorResponse(
+  status: number,
+  error: string,
+  code: string,
+  message: string,
+): Response {
   return new Response(
     JSON.stringify({
       statusCode: status,

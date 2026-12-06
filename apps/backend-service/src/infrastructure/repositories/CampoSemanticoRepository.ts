@@ -10,9 +10,32 @@ import {
   buildPublicVisualMedia,
   type PublicVisualMedia,
   type VisualMediaSourceRecord,
+  type VisualVariantProfile,
 } from '../../shared/media/publicVisualMedia.js';
 import { SystemSettingsService } from '../../shared/settings/SystemSettingsService.js';
 import { arbolarMicrocampos } from '../../shared/utils/arbolMicrocampos.js';
+
+const VALID_VISUAL_PROFILES = new Set<string>([
+  'thumb_320',
+  'card_640',
+  'medium_1024',
+  'hero_1600',
+]);
+
+export interface MedioVarianteRawRow {
+  perfil: string;
+  formato?: string | undefined;
+  anchoPx: number;
+  hashSha256: string;
+  objectKey?: string | undefined;
+}
+
+export interface PublicMedioVariante {
+  perfil: VisualVariantProfile;
+  anchoPx: number;
+  hashPrefix: string;
+  url: string;
+}
 
 export interface MedioCulturalRow {
   id: bigint;
@@ -31,9 +54,34 @@ export interface MedioCulturalRow {
   licenciaComunitaria: string;
   posterUuid?: string | null;
   metadata?: unknown;
+  variantes?: MedioVarianteRawRow[] | undefined;
 }
 
 export function mapearMedioPublico(m: MedioCulturalRow) {
+  const variantes: PublicMedioVariante[] =
+    m.tipo === 'imagen' && Array.isArray(m.variantes)
+      ? [...m.variantes]
+          .filter(
+            (v) =>
+              (v.formato === undefined || v.formato === 'webp') &&
+              VALID_VISUAL_PROFILES.has(v.perfil),
+          )
+          .sort((a, b) => a.anchoPx - b.anchoPx)
+          .map((v) => {
+            const hashPrefix =
+              typeof v.hashSha256 === 'string' ? v.hashSha256.trim().slice(0, 8).toLowerCase() : '';
+            const perfil = v.perfil as VisualVariantProfile;
+            return {
+              perfil,
+              anchoPx: v.anchoPx,
+              hashPrefix,
+              url: hashPrefix
+                ? `/api/media/${m.uuid}/stream?v=${perfil}&h=${hashPrefix}`
+                : `/api/media/${m.uuid}/stream?v=${perfil}`,
+            };
+          })
+      : [];
+
   return {
     id: m.id,
     uuid: m.uuid,
@@ -52,6 +100,7 @@ export function mapearMedioPublico(m: MedioCulturalRow) {
     posterUuid: m.posterUuid ?? null,
     metadata: m.metadata ?? null,
     streamUrl: `/api/media/${m.uuid}/stream`,
+    ...(variantes.length > 0 ? { variantes } : {}),
   };
 }
 
@@ -147,6 +196,18 @@ export function buildHierarchyInclude(onlyRatified: boolean) {
   const mediosInclude = {
     where: medioWhere,
     orderBy: { createdAt: 'asc' as const },
+    include: {
+      variantes: {
+        where: { formato: 'webp' },
+        orderBy: { anchoPx: 'asc' as const },
+        select: {
+          perfil: true,
+          formato: true,
+          anchoPx: true,
+          hashSha256: true,
+        },
+      },
+    },
   };
 
   const taxonomiaMediosInclude = {

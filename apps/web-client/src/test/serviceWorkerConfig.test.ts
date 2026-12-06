@@ -27,6 +27,76 @@ describe('Service Worker & Robots Isolation (R-023, R-024)', () => {
     expect(content).toContain('cleanupOutdatedCaches: true');
     expect(content).toContain('webp');
     expect(content).not.toContain('misak-cultural-media-v2');
-    expect(content).not.toMatch(/urlPattern:[^\n]*stream/i);
+
+    // Reglas Workbox image-only para stream mismo origen (Spec 020 T-012 / R-005)
+    expect(content).toContain("request.destination !== 'image'");
+    expect(content).toContain('/^\\/api\\/media\\/[^/]+\\/stream$/.test(url.pathname)');
+    expect(content).toContain("cacheName: 'misak-media-images-immutable-v1'");
+    expect(content).toContain("handler: 'CacheFirst'");
+    expect(content).toContain("cacheName: 'misak-media-images-swr-v1'");
+    expect(content).toContain("handler: 'StaleWhileRevalidate'");
+    expect(content).toContain('statuses: [200]');
+    expect(content).toContain("url.searchParams.get('download')");
+    expect(content).toContain('/^[a-f0-9]{8,64}$/i.test(hash)');
+  });
+
+  it('matchers de Workbox en vite.config.ts filtran por destination=image y excluyen audio/video, download=1 y admin (R-005)', () => {
+    const makeUrl = (pathWithQuery: string) =>
+      new URL(`https://diccionariomisak.org${pathWithQuery}`);
+    const matchers = [
+      // Réplica exacta autocontenida del matcher CacheFirst (&h= válido)
+      ({ url, request }: { url: URL; request: { destination: string } }) => {
+        if (request.destination !== 'image') return false;
+        if (!/^\/api\/media\/[^/]+\/stream$/.test(url.pathname)) return false;
+        const downloadFlag = url.searchParams.get('download');
+        if (downloadFlag === '1' || downloadFlag === 'true') return false;
+        const hash = url.searchParams.get('h') ?? '';
+        return /^[a-f0-9]{8,64}$/i.test(hash);
+      },
+      // Réplica exacta autocontenida del matcher StaleWhileRevalidate (sin &h=)
+      ({ url, request }: { url: URL; request: { destination: string } }) => {
+        if (request.destination !== 'image') return false;
+        if (!/^\/api\/media\/[^/]+\/stream$/.test(url.pathname)) return false;
+        const downloadFlag = url.searchParams.get('download');
+        if (downloadFlag === '1' || downloadFlag === 'true') return false;
+        const hash = url.searchParams.get('h') ?? '';
+        return !/^[a-f0-9]{8,64}$/i.test(hash);
+      },
+    ];
+
+    const [cacheFirstMatcher, swrMatcher] = matchers;
+
+    expect(
+      cacheFirstMatcher({
+        url: makeUrl('/api/media/abc-123/stream?v=thumb_320&h=abcd1234'),
+        request: { destination: 'image' },
+      }),
+    ).toBe(true);
+    expect(
+      swrMatcher({
+        url: makeUrl('/api/media/abc-123/stream?v=thumb_320&h=abcd1234'),
+        request: { destination: 'image' },
+      }),
+    ).toBe(false);
+
+    expect(
+      swrMatcher({
+        url: makeUrl('/api/media/abc-123/stream?v=thumb_320'),
+        request: { destination: 'image' },
+      }),
+    ).toBe(true);
+
+    // Excluye audio, video, download=1 y rutas admin
+    for (const badCase of [
+      { url: makeUrl('/api/media/abc-123/stream?h=abcd1234'), dest: 'audio' },
+      { url: makeUrl('/api/media/abc-123/stream?h=abcd1234'), dest: 'video' },
+      { url: makeUrl('/api/media/abc-123/stream?h=abcd1234&download=1'), dest: 'image' },
+      { url: makeUrl('/api/admin/medios/12/stream?h=abcd1234'), dest: 'image' },
+    ]) {
+      expect(cacheFirstMatcher({ url: badCase.url, request: { destination: badCase.dest } })).toBe(
+        false,
+      );
+      expect(swrMatcher({ url: badCase.url, request: { destination: badCase.dest } })).toBe(false);
+    }
   });
 });

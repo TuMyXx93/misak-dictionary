@@ -2,6 +2,7 @@ import type { MedioCultural } from '../../../domain/entities/MedioCultural.js';
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
 import { AppError } from '../../../shared/errors/AppError.js';
+import { type RatifiedMediaMetaCache, ratifiedMediaMetaCache } from './RatifiedMediaMetaCache.js';
 
 export interface RatifyMediaInput {
   id: bigint;
@@ -17,6 +18,7 @@ export class RatifyMediaUseCase {
   constructor(
     private readonly mediaRepository: IMedioCulturalRepository,
     private readonly auditService: AuditService,
+    private readonly metaCache: RatifiedMediaMetaCache = ratifiedMediaMetaCache,
   ) {}
 
   async execute(input: RatifyMediaInput): Promise<MedioCultural> {
@@ -117,14 +119,16 @@ export class RatifyMediaUseCase {
     });
 
     if (this.mediaRepository.withTransaction) {
-      return this.mediaRepository.withTransaction(async (txRepo, txClient) => {
-        const ratified = await txRepo.ratify(input.id, input.actorUserId, input.expectedVersion);
+      const ratified = await this.mediaRepository.withTransaction(async (txRepo, txClient) => {
+        const saved = await txRepo.ratify(input.id, input.actorUserId, input.expectedVersion);
         await this.auditService.recordInTx(
           txClient as Parameters<AuditService['recordInTx']>[0],
-          buildAuditData(ratified),
+          buildAuditData(saved),
         );
-        return ratified;
+        return saved;
       });
+      this.metaCache.invalidate(medio.uuid);
+      return ratified;
     }
 
     const ratified = await this.mediaRepository.ratify(
@@ -133,6 +137,7 @@ export class RatifyMediaUseCase {
       input.expectedVersion,
     );
     await this.auditService.record(buildAuditData(ratified));
+    this.metaCache.invalidate(medio.uuid);
 
     return ratified;
   }

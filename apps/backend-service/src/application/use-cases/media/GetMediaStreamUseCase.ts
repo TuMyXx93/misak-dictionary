@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream';
-import type { MedioCultural } from '../../../domain/entities/MedioCultural.js';
+import type { MedioStreamRecord } from '../../../domain/entities/MedioCultural.js';
 import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedioCulturalRepository.js';
 import { AppError } from '../../../shared/errors/AppError.js';
 import type { ImageVariantProfile } from '../../../shared/media/ImageProcessingService.js';
@@ -8,6 +8,7 @@ import type {
   StreamFileOptions,
   StreamFileResult,
 } from '../../../shared/storage/storage.service.js';
+import { type RatifiedMediaMetaCache, ratifiedMediaMetaCache } from './RatifiedMediaMetaCache.js';
 
 export interface GetMediaStreamInput {
   uuid: string;
@@ -19,13 +20,13 @@ export interface GetMediaStreamInput {
   canReadDrafts?: boolean | (() => Promise<boolean>) | undefined;
   headOnly?: boolean | undefined;
   skipStreamOpen?: boolean | undefined;
-  preloadedMedio?: MedioCultural | undefined;
+  preloadedMedio?: MedioStreamRecord | undefined;
 }
 
 export interface GetMediaStreamOutput {
   streamResult: StreamFileResult;
   contentType: string;
-  medio: MedioCultural;
+  medio: MedioStreamRecord;
   objectKey: string;
   sizeBytes: number;
   etag?: string | undefined;
@@ -106,10 +107,28 @@ export class GetMediaStreamUseCase {
   constructor(
     private readonly mediaRepository: IMedioCulturalRepository,
     private readonly storageService: IStorageService,
+    private readonly metaCache: RatifiedMediaMetaCache = ratifiedMediaMetaCache,
   ) {}
 
+  private async resolveMedioForStream(uuid: string): Promise<MedioStreamRecord | null> {
+    const cached = this.metaCache.get(uuid);
+    if (cached) {
+      return cached;
+    }
+
+    const fetched = this.mediaRepository.findByUuidForStream
+      ? await this.mediaRepository.findByUuidForStream(uuid)
+      : await this.mediaRepository.findByUuid(uuid);
+
+    if (fetched && fetched.estado === 'ratificado' && fetched.deletedAt === null) {
+      this.metaCache.set(fetched);
+    }
+
+    return fetched;
+  }
+
   async execute(input: GetMediaStreamInput): Promise<GetMediaStreamOutput> {
-    const medio = input.preloadedMedio ?? (await this.mediaRepository.findByUuid(input.uuid));
+    const medio = input.preloadedMedio ?? (await this.resolveMedioForStream(input.uuid));
 
     if (!medio) {
       throw new AppError('Archivo multimedia no encontrado', 404);

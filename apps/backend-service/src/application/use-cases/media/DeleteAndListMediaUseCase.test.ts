@@ -4,6 +4,7 @@ import type { IMedioCulturalRepository } from '../../../domain/interfaces/IMedio
 import type { AuditService } from '../../../shared/audit/AuditService.js';
 import { DeleteMediaUseCase } from './DeleteMediaUseCase.js';
 import { ListMediaUseCase } from './ListMediaUseCase.js';
+import { clearRatifiedMediaMetaCache, ratifiedMediaMetaCache } from './RatifiedMediaMetaCache.js';
 
 describe('DeleteMediaUseCase & ListMediaUseCase', () => {
   let mockMediaRepo: IMedioCulturalRepository;
@@ -83,6 +84,22 @@ describe('DeleteMediaUseCase & ListMediaUseCase', () => {
           actorUserId: BigInt(2),
         }),
       );
+    });
+
+    it('invalida RatifiedMediaMetaCache al eliminar un medio ratificado (T-010 / R-006)', async () => {
+      clearRatifiedMediaMetaCache();
+      ratifiedMediaMetaCache.set(sampleMedio);
+      expect(ratifiedMediaMetaCache.get(sampleMedio.uuid)).not.toBeNull();
+
+      vi.mocked(mockMediaRepo.findById).mockResolvedValue(sampleMedio);
+      const useCase = new DeleteMediaUseCase(mockMediaRepo, mockAuditService);
+
+      await useCase.execute({
+        id: sampleMedio.id,
+        actorUserId: BigInt(2),
+      });
+
+      expect(ratifiedMediaMetaCache.get(sampleMedio.uuid)).toBeNull();
     });
 
     it('falla con 404 si el medio no existe', async () => {
