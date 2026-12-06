@@ -259,6 +259,10 @@ export async function handleMediaStream(
   }
 
   outHeaders.set('x-content-type-options', 'nosniff');
+  const resolvedContentType = outHeaders.get('content-type')?.toLowerCase() ?? '';
+  if (resolvedContentType.includes('svg')) {
+    outHeaders.set('content-security-policy', "default-src 'none'; sandbox");
+  }
   outHeaders.set('cross-origin-resource-policy', 'cross-origin');
   outHeaders.set('vary', 'Accept');
 

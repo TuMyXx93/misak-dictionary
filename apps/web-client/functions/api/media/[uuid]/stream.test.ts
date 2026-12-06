@@ -385,4 +385,41 @@ describe('Cloudflare Pages Function /api/media/[uuid]/stream (Spec 020 T-012 / R
     });
     expect(missingEnvRes.status).toBe(503);
   });
+
+  it('emite X-Content-Type-Options nosniff y CSP sandbox solo cuando R2 devuelve SVG', async () => {
+    const svgUrl = 'https://misak-media.r2.cloudflarestorage.com/media/imagen/u7/vector.svg';
+    const webpUrl = 'https://misak-media.r2.cloudflarestorage.com/media/imagen/u8/hero.webp';
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: svgUrl } }))
+      .mockResolvedValueOnce(
+        new Response('<svg></svg>', { status: 200, headers: { 'content-type': 'image/svg+xml' } }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: webpUrl } }))
+      .mockResolvedValueOnce(
+        new Response('WEBP', { status: 200, headers: { 'content-type': 'image/webp' } }),
+      );
+
+    const resSvg = await handleMediaStream(
+      {
+        request: new Request('https://diccionariomisak.org/api/media/u7/stream'),
+        env: createBaseEnv(),
+      },
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(resSvg.status).toBe(200);
+    expect(resSvg.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(resSvg.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+
+    const resWebp = await handleMediaStream(
+      {
+        request: new Request('https://diccionariomisak.org/api/media/u8/stream'),
+        env: createBaseEnv(),
+      },
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(resWebp.status).toBe(200);
+    expect(resWebp.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(resWebp.headers.get('content-security-policy')).toBeNull();
+  });
 });

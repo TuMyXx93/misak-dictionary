@@ -16,6 +16,7 @@ export default defineConfig({
       'node_modules',
       'dist',
       'coverage',
+      '**/e2e/**',
       ...(process.env.RUN_INTEGRATION ? [] : ['src/**/*.integration.test.ts']),
     ],
     coverage: {

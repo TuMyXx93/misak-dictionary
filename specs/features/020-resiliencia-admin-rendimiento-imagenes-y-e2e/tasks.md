@@ -1,12 +1,12 @@
 ---
 id: 020-resiliencia-admin-rendimiento-imagenes-y-e2e
 version: 0.1.0
-status: in_progress
+status: done
 ---
 
 # Tareas: 020 — Resiliencia de Sesiones Admin y BD, Rendimiento de Imágenes ($0 USD) y Verificación E2E (Slow 3G + WCAG 2.2)
 
-- **Spec**: [`spec.md`](file:///home/tumidev/developments/misak-dictionary/specs/features/020-resiliencia-admin-rendimiento-imagenes-y-e2e/spec.md) (`status: approved`, `cultural-gate: false`)
+- **Spec**: [`spec.md`](file:///home/tumidev/developments/misak-dictionary/specs/features/020-resiliencia-admin-rendimiento-imagenes-y-e2e/spec.md) (`status: done`, `cultural-gate: false`)
 - **Plan**: [`plan.md`](file:///home/tumidev/developments/misak-dictionary/specs/features/020-resiliencia-admin-rendimiento-imagenes-y-e2e/plan.md)
 - **Rama**: `feat/020-resiliencia-admin-rendimiento-imagenes-y-e2e`
 
@@ -70,6 +70,6 @@ status: in_progress
 
 | ID | Tarea | Requisito | Estado |
 | --- | --- | --- | --- |
-| T-017 | **[@devops]** Instalar `@playwright/test` y `@axe-core/playwright` en `devDependencies`, configurar `playwright.config.ts` + script `pnpm test:e2e` en servidor local contra PG local (`0` variables ni conexión a Neon), y crear `.github/workflows/e2e.yml` con disparadores exclusivos `workflow_dispatch` y `pull_request` hacia `main` | R-008 | pending |
-| T-018 | **[@tester]** Implementar y ejecutar las suites Playwright `e2e/*.spec.ts` bajo emulación CDP `Slow 3G` e intercepción `page.route()`: resiliencia `/admin` sin expulsión ni pérdida de formulario ante `502`/corte en `/auth/refresh`, concurrencia bi-pestaña sin `reuse_detected`, carga WebP mismo origen `200` con `CLS < 0.1`, y auditoría `AxeBuilder` (`0` violaciones críticas/serias WCAG 2.2 AA) en `/`, 6 nodos, `/campos`, `/campos/tusrmera`, diálogo de búsqueda con `ɵ` y `/admin` | R-008 | pending |
-| T-019 | **[@reviewer]** Ejecutar validación integral final (`pnpm run ci`, `pnpm agents:check`, `pnpm test:backend:coverage` `≥ 656`, `pnpm test:coverage --run` `≥ 737`, PG 18 `5/5`, `pnpm build:backend`, `pnpm build:web`, `check-bundle-size.mjs ≤ +5 %`, `pnpm test:e2e`), verificar `0` cambios en `data/`/`prisma/migrations/`/`<CF_ACCOUNT_ID>`, correr `/check-arch` + `/review`, completar `## Trazabilidad` en `spec.md`, `/docs-gate` y marcar `Spec 020` como `done` | R-009 | pending |
+| T-017 | **[@devops]** Instalar `@playwright/test` y `@axe-core/playwright` en `devDependencies`, configurar `playwright.config.ts` + script `pnpm test:e2e` en servidor local contra PG local (`0` variables ni conexión a Neon), y crear `.github/workflows/e2e.yml` con disparadores exclusivos `workflow_dispatch` y `pull_request` hacia `main` | R-008 | done |
+| T-018 | **[@tester]** Implementar y ejecutar las suites Playwright `e2e/*.spec.ts` bajo emulación CDP `Slow 3G` e intercepción `page.route()`: resiliencia `/admin` sin expulsión ni pérdida de formulario ante `502`/corte en `/auth/refresh`, concurrencia bi-pestaña sin `reuse_detected`, carga WebP mismo origen `200` con `CLS < 0.1`, y auditoría `AxeBuilder` (`0` violaciones críticas/serias WCAG 2.2 AA) en `/`, 6 nodos, `/campos`, `/campos/tusrmera`, diálogo de búsqueda con `ɵ` y `/admin` (incluye corrección WCAG 2.5.3 en `UsuariosPage.tsx`) | R-008 | done |
+| T-019 | **[@reviewer]** Ejecutar validación integral final (`pnpm run ci`, `pnpm agents:check`, `pnpm test:backend:coverage` `686/686`, `pnpm test:coverage --run` `764/764`, PG 18 `5/5`, `pnpm build:backend`, `pnpm build:web`, `check-bundle-size.mjs -68.39 %`, `pnpm test:e2e` `4/4`), verificar `0` cambios en `data/`/`prisma/migrations/`/`<CF_ACCOUNT_ID>`, correr `/check-arch` + `/review` (`APPROVED`), completar `## Trazabilidad` en `spec.md`, `/docs-gate` y marcar `Spec 020` como `done` | R-009 | done |
