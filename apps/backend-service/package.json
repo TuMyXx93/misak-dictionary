@@ -1,6 +1,6 @@
 {
   "name": "@misak/backend-service",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "description": "Servicio API backend para el Diccionario Misak",
   "main": "dist/server.js",

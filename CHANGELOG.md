@@ -5,6 +5,22 @@ Todos los cambios notables del proyecto estan documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 y el proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0](https://github.com/Tumi-dev/misak-dictionary/compare/v0.6.0...v0.7.0) (2026-12-06)
+
+
+### Funcionalidades
+
+* **backend:** implementar resiliencia auth, pool PG, micro-cache RBAC y mapeo unificado `503` (Spec 020 Frente A) ([dcb9d28](https://github.com/Tumi-dev/misak-dictionary/commit/dcb9d28f0539da74459f9487a1353c12c14c6a60))
+* **web-client:** añadir reintentos edge `GET`/`HEAD` (`28_000 ms`) y resiliencia no destructiva cross-tab en `/admin` ([db8489f](https://github.com/Tumi-dev/misak-dictionary/commit/db8489f0b4b21219f9aa79a8a75c81b001d77a3c))
+* **shared:** entregar stream multimedia en mismo origen (`200`/`206` \$0 USD, anti-SSRF), caché `ETag`/`304` y Workbox `image`-only ([fc1a774](https://github.com/Tumi-dev/misak-dictionary/commit/fc1a774fe05da02f10ac7f49a6f5ed9528695dd9))
+* **web-client:** adoptar variantes WebP `&h=`, `content-visibility: auto` y precarga adaptativa en Hero ([fcd3675](https://github.com/Tumi-dev/misak-dictionary/commit/fcd3675abb5d833ba91b3f2724533a0f3d46355f))
+* **ci:** completar E2E Playwright (`Slow 3G`), auditoría WCAG 2.2 AA (`axe-core`), hardening final y cierre Spec 020 ([502d4df](https://github.com/Tumi-dev/misak-dictionary/commit/502d4dfd56238de8af1009272b4f7cfa8f29d624))
+
+
+### Mantenimiento y Cierre Spec 019
+
+* **shared:** cerrar formalmente Spec 019, reparar configuración del subagente `reviewer` y saldar deuda de Clean Architecture/accesibilidad ([6ac71b0](https://github.com/Tumi-dev/misak-dictionary/commit/6ac71b0))
+
 ## [0.6.0](https://github.com/Tumi-dev/misak-dictionary/compare/v0.5.0...v0.6.0) (2026-12-04)
 
 
