@@ -422,4 +422,101 @@ describe('Cloudflare Pages Function /api/media/[uuid]/stream (Spec 020 T-012 / R
     expect(resWebp.headers.get('x-content-type-options')).toBe('nosniff');
     expect(resWebp.headers.get('content-security-policy')).toBeNull();
   });
+
+  it('no cachea 503 ni vista previa editorial (private, no-store / X-Misak-Preview: 1) en pass-through ni en 302 hacia R2', async () => {
+    const edgeCache = createMemoryEdgeCache();
+    vi.stubGlobal('caches', { default: edgeCache });
+
+    const r2Url = 'https://misak-media.r2.cloudflarestorage.com/media/imagen/u9/thumb_320.webp';
+    const fetchMock = vi
+      .fn()
+      // 1) 503 PUBLIC_ACCESS_RESTRICTED (pass-through)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ statusCode: 503, code: 'PUBLIC_ACCESS_RESTRICTED' }), {
+          status: 503,
+          headers: {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            'retry-after': '3600',
+          },
+        }),
+      )
+      // 2) 200 pass-through vista previa editorial
+      .mockResolvedValueOnce(
+        new Response('WEBP_PREVIEW_LOCAL', {
+          status: 200,
+          headers: {
+            'content-type': 'image/webp',
+            'cache-control': 'private, no-store',
+            'x-misak-preview': '1',
+          },
+        }),
+      )
+      // 3) 302 hacia R2 con X-Misak-Preview: 1 y Cache-Control: private, no-store
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: {
+            location: r2Url,
+            'cache-control': 'private, no-store',
+            'x-misak-preview': '1',
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response('WEBP_PREVIEW_R2', {
+          status: 200,
+          headers: {
+            'content-type': 'image/webp',
+            etag: '"r2-etag"',
+          },
+        }),
+      );
+
+    const res503 = await handleMediaStream(
+      {
+        request: new Request(
+          'https://diccionariomisak.org/api/media/u9/stream?v=thumb_320&h=abcd1234',
+        ),
+        env: createBaseEnv(),
+      },
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(res503.status).toBe(503);
+    expect(res503.headers.get('cache-control')).toBe('no-store');
+    expect(res503.headers.get('retry-after')).toBe('3600');
+
+    const resPreviewLocal = await handleMediaStream(
+      {
+        request: new Request(
+          'https://diccionariomisak.org/api/media/u9/stream?v=thumb_320&h=abcd1234',
+          { headers: { cookie: 'misak_at=valid-jwt' } },
+        ),
+        env: createBaseEnv(),
+      },
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(resPreviewLocal.status).toBe(200);
+    expect(resPreviewLocal.headers.get('cache-control')).toBe('private, no-store');
+    expect(resPreviewLocal.headers.get('x-misak-preview')).toBe('1');
+
+    const resPreviewR2 = await handleMediaStream(
+      {
+        request: new Request(
+          'https://diccionariomisak.org/api/media/u9/stream?v=thumb_320&h=abcd1234',
+          { headers: { cookie: 'misak_at=valid-jwt' } },
+        ),
+        env: createBaseEnv(),
+      },
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(resPreviewR2.status).toBe(200);
+    expect(resPreviewR2.headers.get('cache-control')).toBe('private, no-store');
+    expect(resPreviewR2.headers.get('x-misak-preview')).toBe('1');
+    expect(resPreviewR2.headers.get('etag')).toBeNull();
+    expect(await resPreviewR2.text()).toBe('WEBP_PREVIEW_R2');
+
+    expect(edgeCache.put).not.toHaveBeenCalled();
+    expect(edgeCache.match).toHaveBeenCalledTimes(1); // Solo el 1er request sin credenciales
+  });
 });

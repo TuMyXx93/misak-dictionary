@@ -28,6 +28,34 @@ const UpdatePublicOnlyRatifiedBodySchema = z
     message: 'El campo enabled o value es requerido y debe ser booleano',
   });
 
+const UpdatePublicAccessEnabledBodySchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    value: z.boolean().optional(),
+    publicAccessEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (data) =>
+      data.enabled !== undefined ||
+      data.value !== undefined ||
+      data.publicAccessEnabled !== undefined,
+    {
+      message: 'El campo publicAccessEnabled, enabled o value es requerido y debe ser booleano',
+    },
+  );
+
+const PatchSettingsBodySchema = z
+  .object({
+    publicOnlyRatified: z.boolean().optional(),
+    publicAccessEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (data) => data.publicOnlyRatified !== undefined || data.publicAccessEnabled !== undefined,
+    {
+      message: 'Debe enviar al menos un ajuste válido (publicOnlyRatified o publicAccessEnabled)',
+    },
+  );
+
 export async function adminSettingsRoutes(app: FastifyInstance): Promise<void> {
   const settingsService = new SystemSettingsService();
 
@@ -35,6 +63,62 @@ export async function adminSettingsRoutes(app: FastifyInstance): Promise<void> {
   app.addHook('onRequest', authMiddleware);
   app.addHook('onRequest', requirePasswordChanged());
   app.addHook('onRequest', requirePermission(PERMISSIONS.AJUSTES_GESTIONAR));
+
+  /**
+   * GET /api/admin/settings
+   * Consulta unificada de ajustes globales (PUBLIC_ONLY_RATIFIED y PUBLIC_ACCESS_ENABLED)
+   */
+  app.get('/', async (_request: FastifyRequest, reply: FastifyReply) => {
+    const [publicOnlyRatified, publicAccessEnabled] = await Promise.all([
+      settingsService.getPublicOnlyRatified(),
+      settingsService.getPublicAccessEnabled(),
+    ]);
+    return reply.code(200).send({
+      publicOnlyRatified,
+      publicAccessEnabled,
+    });
+  });
+
+  /**
+   * PATCH /api/admin/settings
+   * Actualización unificada de PUBLIC_ONLY_RATIFIED y/o PUBLIC_ACCESS_ENABLED con auditoría
+   */
+  app.patch('/', async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsedBody = PatchSettingsBodySchema.safeParse(request.body);
+    if (!parsedBody.success) {
+      throw new AppError(parsedBody.error.issues[0]?.message ?? 'Datos inválidos', 400);
+    }
+
+    const actor = request.user;
+    if (!actor) {
+      throw new AppError('No estás autenticado', 401);
+    }
+
+    const actorMeta = {
+      userId: BigInt(actor.userId),
+      username: actor.username,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    };
+
+    const publicOnlyRatified =
+      parsedBody.data.publicOnlyRatified !== undefined
+        ? await settingsService.setPublicOnlyRatified(parsedBody.data.publicOnlyRatified, actorMeta)
+        : await settingsService.getPublicOnlyRatified();
+
+    const publicAccessEnabled =
+      parsedBody.data.publicAccessEnabled !== undefined
+        ? await settingsService.setPublicAccessEnabled(
+            parsedBody.data.publicAccessEnabled,
+            actorMeta,
+          )
+        : await settingsService.getPublicAccessEnabled();
+
+    return reply.code(200).send({
+      publicOnlyRatified,
+      publicAccessEnabled,
+    });
+  });
 
   /**
    * GET /api/admin/settings/public-only-ratified
@@ -82,6 +166,57 @@ export async function adminSettingsRoutes(app: FastifyInstance): Promise<void> {
 
   app.put('/public-only-ratified', handleUpdate);
   app.patch('/public-only-ratified', handleUpdate);
+
+  /**
+   * GET /api/admin/settings/public-access-enabled
+   * Consulta el estado de la bandera PUBLIC_ACCESS_ENABLED
+   */
+  app.get('/public-access-enabled', async (_request: FastifyRequest, reply: FastifyReply) => {
+    const enabled = await settingsService.getPublicAccessEnabled();
+    return reply.code(200).send({
+      enabled,
+      value: enabled,
+      publicAccessEnabled: enabled,
+    });
+  });
+
+  /**
+   * PUT & PATCH /api/admin/settings/public-access-enabled
+   * Actualiza el estado de la bandera PUBLIC_ACCESS_ENABLED con auditoría
+   */
+  const handleUpdatePublicAccess = async (request: FastifyRequest, reply: FastifyReply) => {
+    const parsedBody = UpdatePublicAccessEnabledBodySchema.safeParse(request.body);
+    if (!parsedBody.success) {
+      throw new AppError(parsedBody.error.issues[0]?.message ?? 'Datos inválidos', 400);
+    }
+
+    const actor = request.user;
+    if (!actor) {
+      throw new AppError('No estás autenticado', 401);
+    }
+
+    const isEnabled =
+      parsedBody.data.publicAccessEnabled ??
+      parsedBody.data.enabled ??
+      parsedBody.data.value ??
+      true;
+
+    const updated = await settingsService.setPublicAccessEnabled(isEnabled, {
+      userId: BigInt(actor.userId),
+      username: actor.username,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
+    return reply.code(200).send({
+      enabled: updated,
+      value: updated,
+      publicAccessEnabled: updated,
+    });
+  };
+
+  app.put('/public-access-enabled', handleUpdatePublicAccess);
+  app.patch('/public-access-enabled', handleUpdatePublicAccess);
 
   /**
    * GET /api/admin/settings/home-hero

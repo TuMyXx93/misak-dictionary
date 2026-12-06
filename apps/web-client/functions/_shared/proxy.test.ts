@@ -328,4 +328,36 @@ describe('Cloudflare Pages Functions proxy (Spec 018 T-016 / R-009)', () => {
     expect(resHead.status).toBe(200);
     expect(resHead.body).toBeNull();
   });
+
+  it('no reintenta GET cuando backend responde 503 con Retry-After >= 60 (PUBLIC_ACCESS_RESTRICTED)', async () => {
+    const sleepSpy = vi.fn().mockResolvedValue(undefined);
+    const fetchSpy = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ statusCode: 503, code: 'PUBLIC_ACCESS_RESTRICTED' }), {
+        status: 503,
+        headers: {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          'retry-after': '3600',
+        },
+      }),
+    );
+
+    const res = await proxyToBackend(
+      {
+        request: new Request('https://misak.pages.dev/api/dictionary/home-slots'),
+        env: {
+          BACKEND_ORIGIN: 'https://misak-api.onrender.com',
+          EDGE_PROXY_SECRET: 'real-edge-secret-32-chars-minimum!!',
+        },
+      },
+      fetchSpy,
+      { maxRetries: 2, sleepFn: sleepSpy },
+    );
+
+    expect(res.status).toBe(503);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('retry-after')).toBe('3600');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(sleepSpy).not.toHaveBeenCalled();
+  });
 });

@@ -387,19 +387,35 @@ describe('useAdmin hooks', () => {
     });
 
     it('useSystemSettings y useUpdateSystemSettings gestionan configuraciones globales', async () => {
-      mockAdminHttp.mockResolvedValueOnce({ publicOnlyRatified: false });
+      mockAdminHttp.mockResolvedValueOnce({
+        publicOnlyRatified: false,
+        publicAccessEnabled: true,
+      });
 
       const { result: settings } = renderHook(() => useSystemSettings(), { wrapper });
       await waitFor(() => expect(settings.current.isSuccess).toBe(true));
-      expect(mockAdminHttp).toHaveBeenCalledWith('/api/admin/settings/public-only-ratified');
+      expect(mockAdminHttp).toHaveBeenCalledWith('/api/admin/settings');
+      expect(settings.current.data).toMatchObject({
+        publicOnlyRatified: false,
+        publicAccessEnabled: true,
+      });
 
-      mockAdminHttp.mockResolvedValueOnce({ publicOnlyRatified: true });
+      mockAdminHttp.mockResolvedValueOnce({
+        publicOnlyRatified: true,
+        publicAccessEnabled: false,
+      });
 
       const { result: update } = renderHook(() => useUpdateSystemSettings(), { wrapper });
-      await update.current.mutateAsync({ publicOnlyRatified: true });
+      await update.current.mutateAsync({
+        publicOnlyRatified: true,
+        publicAccessEnabled: false,
+      });
       expect(mockAdminHttp).toHaveBeenCalledWith(
-        '/api/admin/settings/public-only-ratified',
-        expect.objectContaining({ method: 'PATCH' }),
+        '/api/admin/settings',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ publicOnlyRatified: true, publicAccessEnabled: false }),
+        }),
       );
     });
   });

@@ -934,10 +934,13 @@ dialog.misak-search-dialog::backdrop {
   background: rgba(0, 0, 0, 0.84);
 }
 
-/* Pausar animaciones de fondo (constelación, cue, SVGs) mientras el modal de búsqueda está abierto */
+/* Pausar animaciones de fondo (constelación, cue, SVGs) mientras el modal de búsqueda o lightbox está abierto */
 body:has(dialog.misak-search-dialog[open]) .misak-field-node-drift,
 body:has(dialog.misak-search-dialog[open]) .misak-scroll-cue,
-body:has(dialog.misak-search-dialog[open]) .misak-field-icon * {
+body:has(dialog.misak-search-dialog[open]) .misak-field-icon *,
+body:has(dialog.misak-lightbox-backdrop[open]) .misak-field-node-drift,
+body:has(dialog.misak-lightbox-backdrop[open]) .misak-scroll-cue,
+body:has(dialog.misak-lightbox-backdrop[open]) .misak-field-icon * {
   animation-play-state: paused;
 }
 
@@ -1090,18 +1093,33 @@ body:has(dialog.misak-search-dialog[open]) .misak-field-icon * {
 }
 
 /* ============================================================================
- * Visor Multimodal CulturalMediaLightbox (Spec 007 R-011 / Spec 014 R-014)
+ * Visor Multimodal CulturalMediaLightbox (Spec 007 R-011 / Spec 014 R-014 / Top Layer v0.7.1)
+ * - Nativo <dialog> en top-layer portaleado a document.body (escapa content-visibility: auto).
  * - Fallback vh + unidades dinámicas dvh vía @supports.
  * - Restricción dual simultánea en ancho y alto sin recortes ni scrollbars.
  * - Compactación en mobile landscape (max-height: 500px, ej. 800x360).
  * ============================================================================ */
-.misak-lightbox-backdrop {
+dialog.misak-lightbox-backdrop {
   overscroll-behavior: contain;
   padding: 0.75rem;
+  background: transparent;
+}
+
+dialog.misak-lightbox-backdrop[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+dialog.misak-lightbox-backdrop::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(12px);
 }
 
 @media (min-width: 640px) {
-  .misak-lightbox-backdrop {
+  dialog.misak-lightbox-backdrop {
     padding: 1.5rem;
   }
 }
@@ -1170,7 +1188,7 @@ body:has(dialog.misak-search-dialog[open]) .misak-field-icon * {
 }
 
 @media (max-height: 500px) {
-  .misak-lightbox-backdrop {
+  dialog.misak-lightbox-backdrop {
     padding: 0.5rem;
   }
 

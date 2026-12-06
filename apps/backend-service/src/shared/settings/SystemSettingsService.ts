@@ -13,6 +13,7 @@ import { prisma as defaultPrisma } from '../config/prisma.js';
 import { AppError } from '../errors/AppError.js';
 
 export const KEY_PUBLIC_ONLY_RATIFIED = 'PUBLIC_ONLY_RATIFIED';
+export const KEY_PUBLIC_ACCESS_ENABLED = 'PUBLIC_ACCESS_ENABLED';
 export const KEY_HOME_HERO_CONFIG = 'HOME_HERO_CONFIG';
 export const CACHE_TTL_MS = 30_000; // 30 segundos
 
@@ -124,6 +125,64 @@ export class SystemSettingsService {
 
       // Actualizar caché de inmediato
       this.setInCache(KEY_PUBLIC_ONLY_RATIFIED, value);
+
+      return value;
+    });
+  }
+
+  async getPublicAccessEnabled(): Promise<boolean> {
+    const cached = this.getFromCache<boolean>(KEY_PUBLIC_ACCESS_ENABLED);
+    if (cached !== null) {
+      return cached;
+    }
+
+    const setting = await this.prisma.systemSetting.findUnique({
+      where: { key: KEY_PUBLIC_ACCESS_ENABLED },
+    });
+
+    // Por defecto `true` para mantener compatibilidad en despliegues y tests sin registro creado aún
+    const valor = setting ? Boolean(setting.value) : true;
+    this.setInCache(KEY_PUBLIC_ACCESS_ENABLED, valor);
+    return valor;
+  }
+
+  async setPublicAccessEnabled(value: boolean, actor: ActorSetting): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const previo = await tx.systemSetting.findUnique({
+        where: { key: KEY_PUBLIC_ACCESS_ENABLED },
+      });
+
+      const valorAnterior = previo ? Boolean(previo.value) : true;
+      const ahora = new Date();
+
+      await tx.systemSetting.upsert({
+        where: { key: KEY_PUBLIC_ACCESS_ENABLED },
+        create: {
+          key: KEY_PUBLIC_ACCESS_ENABLED,
+          value,
+          updatedById: actor.userId,
+          updatedAt: ahora,
+        },
+        update: {
+          value,
+          updatedById: actor.userId,
+          updatedAt: ahora,
+        },
+      });
+
+      await this.auditService.recordInTx(tx, {
+        actorUserId: actor.userId,
+        actorUsername: actor.username,
+        action: 'update_setting',
+        entity: 'system_setting',
+        entityId: KEY_PUBLIC_ACCESS_ENABLED,
+        oldData: { value: valorAnterior },
+        newData: { value },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+
+      this.setInCache(KEY_PUBLIC_ACCESS_ENABLED, value);
 
       return value;
     });
