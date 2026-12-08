@@ -1,7 +1,7 @@
 # Web Client — Diccionario Misak
 
 **Última Actualización**: 2026-12-08  
-**Versión**: `0.7.1`  
+**Versión**: `0.8.0`  
 **Paquete**: `web-client`
 
 Aplicación web progresiva (**PWA**) del **Diccionario Misak** (`Wamtɵrmarɵpik`), construida con **React 19**, **Vite 8** (`Rolldown` + `Oxc`), **TailwindCSS 4** (`Lightning CSS`) y **Framer Motion 12**. Combina una experiencia pública inmersiva de exploración territorial y lingüística con un panel administrativo aislado en bundles independientes (`admin`, `admin-editorial`, `admin-home` y `admin-media-governance`).

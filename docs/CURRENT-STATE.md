@@ -1,7 +1,7 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
 **Última Actualización**: 2026-12-08  
-**Versión**: `v0.7.1`  
+**Versión**: `v0.8.0`  
 **Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 021` consolidadas)  
 **Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y entorno cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Docker + Neon PostgreSQL 18 + Cloudflare R2`) con `6` campos semánticos reales (`C1..C6`), Espiral de Cosmovisión Misak polar `C¹` de `6` nodos, tipografía autoalojada `Andika` WOFF2-only, búsqueda híbrida multinivel, panel editorial RBAC endurecido, acceso público gobernable y entrega multimedia mismo origen `200`/`206` ($0 USD) con validación anti-SSRF y caché Edge/Workbox.
 
