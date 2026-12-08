@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { MisakBrandEmblem } from '@/components/ui/MisakBandStripe';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { TEXTS } from '@/constants/assets';
 
@@ -49,12 +50,14 @@ export const CreditsSection = () => {
 
         {/* Cabildo info */}
         <div className="max-w-2xl mx-auto mb-6 space-y-2">
-          <p className="text-xl font-semibold text-white">{TEXTS.CREDITS.ORGANIZATION}</p>
-          <p className="text-base sm:text-lg text-gray-200">
-            {TEXTS.CREDITS.AUTHORITIES.GOBERNADORA}
+          <p className="text-xl font-semibold text-white">
+            <NamtrikInlineText text={TEXTS.CREDITS.ORGANIZATION} />
           </p>
           <p className="text-base sm:text-lg text-gray-200">
-            {TEXTS.CREDITS.AUTHORITIES.VICEGOBERNADOR}
+            <NamtrikInlineText text={TEXTS.CREDITS.AUTHORITIES.GOBERNADORA} />
+          </p>
+          <p className="text-base sm:text-lg text-gray-200">
+            <NamtrikInlineText text={TEXTS.CREDITS.AUTHORITIES.VICEGOBERNADOR} />
           </p>
         </div>
 

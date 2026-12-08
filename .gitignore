@@ -76,3 +76,6 @@ apps/backend-service/uploads/**
 !apps/backend-service/uploads/.gitkeep
 apps/backend-service/storage/**
 !apps/backend-service/storage/.gitkeep
+
+# Insumos temporales locales de auditoría y diseño (nunca versionar)
+.tmp-assets/

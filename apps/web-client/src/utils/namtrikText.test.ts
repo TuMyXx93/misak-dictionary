@@ -56,18 +56,20 @@ describe('namtrikText — Normalizador Ortográfico y Constantes de Marca (Spec 
     expect(normalizeNamtrikGraphemes('')).toBe('');
   });
 
-  it('guarda reglas @font-face y tokens @theme armonizados en src/index.css (R-001, R-002)', async () => {
+  it('guarda reglas @font-face de Andika WOFF2-only y tokens @theme actualizados en src/index.css (Spec 021)', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const cssPath = path.resolve(__dirname, '../index.css');
     const css = fs.readFileSync(cssPath, 'utf8');
 
-    // Regla @font-face con unicode-range de grafemas Namtrik
-    expect(css).toContain('unicode-range: U+019F, U+0259, U+0268, U+0275, U+028A');
-    expect(css).toContain('size-adjust: 96%');
+    // Cobertura nativa latin-ext de Andika (incluye ɵ U+0275 y Ɵ U+019F) sin size-adjust sintético
+    expect(css).toContain('andika-latin-ext-400-normal.woff2');
+    expect(css).toContain('U+0100-02BA');
+    expect(css).not.toContain('size-adjust: 96%');
 
     // Tokens @theme
-    expect(css).toContain("--font-display: 'Noto Sans', 'Spline Sans', sans-serif;");
+    expect(css).toContain("--font-namtrik: 'Andika', 'Noto Sans', sans-serif;");
+    expect(css).toContain("--font-display: 'Andika', 'Noto Sans', sans-serif;");
     expect(css).toContain("--font-body: 'Noto Sans', sans-serif;");
     expect(css).toContain("--font-sans: 'Noto Sans', sans-serif;");
 

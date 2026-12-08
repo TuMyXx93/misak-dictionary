@@ -7,6 +7,7 @@
  */
 
 import { Link } from 'react-router-dom';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
 import { TaxonomyCoverImage } from '@/components/ui/TaxonomyCoverImage';
 import { resolveBilingualTitle, type Subfield } from '@/types/semanticField';
 
@@ -53,7 +54,7 @@ export const SubfieldCard = ({ subfield, fieldId }: SubfieldCardProps) => {
         <div className="p-5 sm:p-6 space-y-2.5 min-w-0">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h3 className="text-lg sm:text-xl font-bold font-display text-white group-hover:text-primary-light transition-colors break-words">
+              <h3 className="text-lg sm:text-xl font-bold font-namtrik text-white group-hover:text-primary-light transition-colors break-words">
                 {title}
               </h3>
               {subtitle && (
@@ -71,13 +72,16 @@ export const SubfieldCard = ({ subfield, fieldId }: SubfieldCardProps) => {
           </div>
 
           {subfield.descriptionMisak && (
-            <p className="text-xs sm:text-sm text-white/95 font-sans font-medium leading-relaxed break-words">
+            <p
+              lang="gum"
+              className="text-[15px] sm:text-base text-white/95 font-namtrik font-normal leading-relaxed break-words"
+            >
               {subfield.descriptionMisak}
             </p>
           )}
           {subfield.description && (
             <p className="text-sm text-gray-300 leading-relaxed break-words">
-              {subfield.description}
+              <NamtrikInlineText text={subfield.description} />
             </p>
           )}
         </div>

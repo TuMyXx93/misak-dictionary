@@ -1,9 +1,10 @@
 # Wamtɵrmarɵpik — Diccionario Misak
 
-[![Tests](https://github.com/Tumi-dev/misak-dictionary/actions/workflows/test.yml/badge.svg)](https://github.com/Tumi-dev/misak-dictionary/actions/workflows/test.yml)
-[![Code Quality](https://github.com/Tumi-dev/misak-dictionary/actions/workflows/lint.yml/badge.svg)](https://github.com/Tumi-dev/misak-dictionary/actions/workflows/lint.yml)
-[![Build](https://github.com/Tumi-dev/misak-dictionary/actions/workflows/build.yml/badge.svg)](https://github.com/Tumi-dev/misak-dictionary/actions/workflows/build.yml)
-[![codecov](https://codecov.io/gh/Tumi-dev/misak-dictionary/branch/main/graph/badge.svg)](https://codecov.io/gh/Tumi-dev/misak-dictionary)
+[![Tests](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/test.yml/badge.svg)](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/test.yml)
+[![Code Quality](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/lint.yml/badge.svg)](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/lint.yml)
+[![Build](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/build.yml/badge.svg)](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/build.yml)
+[![codecov](https://codecov.io/gh/TuMyXx93/misak-dictionary/branch/main/graph/badge.svg)](https://codecov.io/gh/TuMyXx93/misak-dictionary)
+[![Version](https://img.shields.io/badge/Version-0.8.0-e52d6d.svg)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/Node.js-24.15.0_LTS-339933.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6.svg)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19.2-61DAFB.svg)](https://react.dev/)
@@ -16,9 +17,9 @@ Plataforma digital bilingüe (**Namtrik – Castellano**) del **Diccionario Misa
 
 ## Documentación Canónica
 
-- **[Documento Maestro de Arquitectura y Dominio](docs/project.md)** — Visión integral, modelo lingüístico, decisiones arquitectónicas (`ADR-0001`..`ADR-0015`) y seguridad.
+- **[Documento Maestro de Arquitectura y Dominio](docs/project.md)** — Visión integral, modelo lingüístico, decisiones arquitectónicas (`ADR-0001`..`ADR-0016`) y seguridad.
 - **[Estado Actual del Proyecto](docs/CURRENT-STATE.md)** — Capacidades consolidadas, métricas verificadas y hoja de ruta vigente.
-- **[Web Client (`apps/web-client`)](apps/web-client/README.md)** — PWA en React 19, Vite 8 (`Rolldown` + `Oxc`), TailwindCSS 4 (`Lightning CSS`), sistema cromático oficial Misak y tipografía compuesta.
+- **[Web Client (`apps/web-client`)](apps/web-client/README.md)** — PWA en React 19, Vite 8 (`Rolldown` + `Oxc`), TailwindCSS 4 (`Lightning CSS`), tipografía autoalojada `Andika` WOFF2-only, espiral polar `C¹` Misak y Escudo oficial.
 - **[Backend Service (`apps/backend-service`)](apps/backend-service/README.md)** — API HTTP en Fastify 5, Prisma 7, PostgreSQL 18, Clean Architecture y RBAC de 6 roles.
 - **[Constitución SDD](specs/constitution.md)** · **[Registro de ADRs](specs/adr/)** · **[Changelog](CHANGELOG.md)**.
 
@@ -34,7 +35,7 @@ Plataforma digital bilingüe (**Namtrik – Castellano**) del **Diccionario Misa
 
 ```bash
 # 1. Clonar el repositorio y activar la versión exacta de Node.js
-git clone https://github.com/Tumi-dev/misak-dictionary.git
+git clone https://github.com/TuMyXx93/misak-dictionary.git
 cd misak-dictionary
 fnm use
 
@@ -79,11 +80,11 @@ misak-dictionary/
 
 | Dimensión | Implementación Actual |
 | --- | --- |
-| **Frontend (`web-client`)** | React 19.2 · Vite 8.3 (`Rolldown` + `Oxc`) · TailwindCSS 4.2 (`@tailwindcss/vite` + `Lightning CSS`) · Framer Motion 12 · React Router 7 · TanStack Query 5 · Zustand 5 · PWA Workbox 7 |
+| **Frontend (`web-client`)** | React 19.2 · Vite 8.3 (`Rolldown` + `Oxc`) · TailwindCSS 4.2 (`@tailwindcss/vite` + `Lightning CSS`) · Framer Motion 12 · React Router 7 · TanStack Query 5 · Zustand 5 · PWA Workbox 7 · Playwright + `@axe-core/playwright` |
 | **Backend (`@misak/backend-service`)** | Fastify 5.8 · Prisma 7.4 (`@prisma/adapter-pg`) · PostgreSQL 18.1 · Argon2id (`@node-rs/argon2`) · JWT + Cookie `HttpOnly` · Zod 4 |
-| **Identidad Visual Misak** | Paleta oficial de 4 colores (`#e52d6d` magenta, `#0055aa` azul, `#ffffff` blanco, `#000000` negro) + modo Claro/Oscuro WCAG 2.2 AA en administración y armonización tipográfica del grafema `ɵ` (`U+0275`) |
+| **Identidad Visual Misak** | Paleta oficial de 4 colores (`#e52d6d` magenta, `#0055aa` azul, `#ffffff` blanco, `#000000` negro), tipografía `Andika` autoalojada WOFF2-only para `ɵ`/`Ɵ` (`ADR-0016`), `<NamtrikInlineText />`, `<ScientificName />`, Espiral de Cosmovisión Misak polar `C¹` y Escudo oficial del Resguardo de Guambia |
 | **Corpus Persistido (`v1`)** | `76` nodos taxonómicos recursivos (`6` campos, `27` subcampos, `43` microcampos), `6` Home Slots activos 1:1 (extensible a `N`), `1.671` sentidos léxicos activos, `1.789` formas en Namtrik, `1.960` equivalencias en Neon (`2.055` en dev local) y `46` abreviaturas gramaticales |
-| **Calidad Automatizada** | `1.472` pruebas unitarias/API (`772` frontend en `106` suites + `700` backend en `93` suites) + `5` suites de integración PostgreSQL 18 (`32` tests, `100% PASS`) + `7` pruebas E2E Playwright (`Slow 3G` + Lightbox + Acceso Público + WCAG 2.2 AA, `100% PASS`) |
+| **Calidad Automatizada** | `1.491` pruebas unitarias/API (`790` frontend en `110` suites + `701` backend en `93` suites) + `5` suites de integración PostgreSQL 18 (`32` tests, `100% PASS`) + `18` pruebas E2E Playwright (`Slow 3G` + Espiral + Lightbox + Acceso Público + Audio `206` + WCAG 2.2 AA, `100% PASS`) |
 
 ---
 
@@ -104,7 +105,7 @@ El repositorio provee una arquitectura contenedorizada reproducible bajo el proy
 **Volúmenes persistentes nombrados:**
 
 - `postgres_data`: Almacena el clúster de datos de PostgreSQL 18 (`/var/lib/postgresql/data`).
-- `media_data`: Persiste los audios de pronunciación e ilustraciones culturales validados en subdirectorios UUIDv4 (`/app/uploads/media` en producción), garantizando durabilidad incluso con el sistema de archivos raíz en solo lectura.
+- `media_data`: Persiste los audios de pronunciación e ilustraciones culturales validados en subdirectorios UUIDv4 (`/app/storage/media` en producción, con fallback de solo lectura hacia `/app/uploads/media` en `LocalStorageAdapter`), garantizando durabilidad incluso con el sistema de archivos raíz en solo lectura.
 
 ### 2. Builds Multi-Stage
 

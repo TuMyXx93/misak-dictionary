@@ -19,7 +19,14 @@ describe('SemanticFieldModal', () => {
     render(<SemanticFieldModal field={mockField} onClose={vi.fn()} />);
     expect(screen.getByText('Ya')).toBeInTheDocument();
     expect(screen.getByText('La Casa')).toBeInTheDocument();
-    expect(screen.getByText('El hogar y el fogón central de la vida Misak.')).toBeInTheDocument();
+    const description = screen.getByText(
+      (_content, element) =>
+        element?.tagName === 'P' &&
+        element.textContent === 'El hogar y el fogón central de la vida Misak.',
+    );
+    expect(description).toBeInTheDocument();
+    const misakItalic = description.querySelector('i[lang="gum"]');
+    expect(misakItalic).toHaveTextContent('Misak');
   });
 
   it('no renderiza cuando field es null', () => {

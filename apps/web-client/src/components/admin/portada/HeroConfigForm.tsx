@@ -241,10 +241,6 @@ export function HeroConfigForm({ canManageSettings }: HeroConfigFormProps) {
                   label: 'Pausar rotación al enfocar o situar cursor encima',
                 },
                 {
-                  key: 'showIndicators',
-                  label: 'Mostrar indicadores de posición cuando hay múltiples imágenes',
-                },
-                {
                   key: 'showCreditsChip',
                   label: 'Mostrar etiqueta discreta de autoría y créditos cuando exista',
                 },

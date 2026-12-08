@@ -23,6 +23,6 @@
     "apps/backend-service/package.json"
   ],
   "tagPrefix": "v",
-  "commitUrlFormat": "https://github.com/Tumi-dev/misak-dictionary/commit/{{hash}}",
-  "compareUrlFormat": "https://github.com/Tumi-dev/misak-dictionary/compare/{{previousTag}}...{{currentTag}}"
+  "commitUrlFormat": "https://github.com/TuMyXx93/misak-dictionary/commit/{{hash}}",
+  "compareUrlFormat": "https://github.com/TuMyXx93/misak-dictionary/compare/{{previousTag}}...{{currentTag}}"
 }

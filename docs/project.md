@@ -1,8 +1,8 @@
 # Documento Maestro de Arquitectura y Dominio — Diccionario Misak
 
 **Proyecto**: `Wamtɵrmarɵpik — Diccionario Misak`  
-**Última Actualización**: 2026-12-04  
-**Versión Vigente**: `v0.6.0`
+**Última Actualización**: 2026-12-08  
+**Versión Vigente**: `v0.8.0`
 
 ---
 
@@ -24,17 +24,17 @@ El repositorio opera como un **monorepo `pnpm`** compuesto por dos aplicaciones 
 
 ```mermaid
 flowchart LR
-  User["Comunidad / Equipo Editorial"] --> Web["apps/web-client (PWA React 19 + Nginx)"]
+  User["Comunidad / Equipo Editorial"] --> Web["apps/web-client (PWA React 19 + BFF Edge / Nginx)"]
   Web -->|"/api/* y /auth/* (Mismo Origen)"| API["apps/backend-service (Fastify 5 Clean Arch)"]
   API --> PG[("PostgreSQL 18 + pgvector")]
-  API --> Media[("Volumen Local media_data (UUIDv4)")]
+  API --> Media[("storage/media (Docker) · Cloudflare R2 (Cloud)")]
 ```
 
 ### Fronteras Arquitectónicas
 
 1. **Separación estricta de responsabilidades**: `web-client` consume únicamente contratos HTTP JSON/binarios y nunca accede a PostgreSQL; `backend-service` expone lógica de dominio, seguridad y streaming sin acoplarse al renderizado UI.
-2. **Clean Architecture en el servidor**: Las reglas de negocio residen en `src/domain/` y `src/application/`, independientes de Fastify (`src/presentation/`, `src/api/`) y de Prisma/almacenamiento (`src/infrastructure/`).
-3. **Aislamiento de carga pública vs. administrativa**: Todo el código de `/admin/*` se compila en chunks independientes (`admin`, `admin-editorial`, `admin-home` y `admin-media-governance`) excluidos del precache del Service Worker público.
+2. **Clean Architecture en el servidor**: Las reglas de negocio residen en `src/domain/` y `src/application/`, independientes de Fastify (`src/presentation/`, `src/api/`) y de Prisma/almacenamiento (`src/infrastructure/`, `src/shared/`).
+3. **Aislamiento de carga pública vs. administrativa y entrega Edge mismo origen (`ADR-0015`)**: Todo el código de `/admin/*` se compila en chunks independientes (`admin`, `admin-editorial`, `admin-home` y `admin-media-governance`) excluidos del precache del Service Worker público; la entrega de medios en el borde usa `functions/api/media/[uuid]/stream.ts` (`200`/`206` en mismo origen con validación anti-SSRF y caché Edge/Workbox filtrada).
 
 ---
 
@@ -72,25 +72,25 @@ El endpoint `GET /api/dictionary/words/search` indexa desde `>= 1` carácter tan
 
 ---
 
-## 4. Sistema Multimedia Escalonado, WebP y Portada Visual (`ADR-0005`, `ADR-0010`, `ADR-0012`)
+## 4. Sistema Multimedia Escalonado, WebP, Edge Streaming y Portada Visual (`ADR-0005`, `ADR-0010`, `ADR-0012`, `ADR-0015`, `ADR-0016`)
 
 Los recursos audiovisuales (`MedioCultural`), sus variantes WebP (`MedioVariante`), las diapositivas administrables del Hero (`HeroSlide`, con unicidad activa por `medio_id` vía `uq_hero_slides_medio_active`) y las portadas/galerías taxonómicas (`TaxonomiaMedio`) operan bajo cinco garantías técnicas:
 
 1. **Validación Binaria Estricta y Procesamiento `sharp` (`MagicByteValidator` + `ImageProcessingService`)**: Inspección de cabeceras binarias reales (*magic bytes*) en servidor vía `@fastify/multipart` (límite de `100 MB`), bloqueo estricto de `image/svg+xml` y tipos sin allowlist, auto-rotación `.rotate()`, stripping completo de metadatos EXIF/GPS/IPTC y generación automática de 4 variantes responsivas WebP (`thumb_320`, `card_640`, `medium_1024`, `hero_1600`).
-2. **Almacenamiento Agnóstico por Claves POSIX (`IStorageService`, `ADR-0013`)**: Escritura fuera del árbol web público en subdirectorios particionados por `UUIDv4` (`storage/media/` con `STORAGE_DRIVER=local` en Docker/local) o en bucket privado de **Cloudflare R2** (`S3StorageAdapter` con `STORAGE_DRIVER=s3` y `S3_FORCE_PATH_STYLE=true` en staging cloud, sirviendo `MEDIA_DELIVERY_MODE=redirect` mediante URLs prefirmadas `302`).
-3. **Streaming HTTP RFC 9110 y Aislamiento de Borradores**: `GET /api/media/:uuid/stream` sirve únicamente medios `ratificado` (`404` homogéneo ante borradores) con variantes `?v=`/`?h=`, `ETag`, `Last-Modified` y rangos `HTTP 206 Partial Content`; las previsualizaciones administrativas usan exclusivamente `/api/admin/medios/:id/stream` (`Cache-Control: private, no-store`, cookie `HttpOnly` acotada y bloqueado en Workbox).
-4. **Curación Bidireccional Taxonomía ↔ Hero sin Duplicación**: Un mismo `MedioCultural` puede vincularse simultáneamente a nodos taxonómicos (`taxonomia_medios`) y al carrusel Hero (`hero_slides` sin duplicar binarios), ocultándose automáticamente del Hero público si el medio o el slide deja de estar `ratificado`.
-5. **Experiencia Accesible y Offline**: En el cliente, `AudioPlayerContext` garantiza reproducción *single-instance*, `CulturalMediaLightbox` implementa diálogo modal multi-ítem WAI-ARIA con créditos culturales y licencia Misak, y Workbox almacena en caché local únicamente respuestas públicas `200` no privadas ni `no-store`.
+2. **Almacenamiento Agnóstico por Claves POSIX (`IStorageService`, `ADR-0013`)**: Escritura fuera del árbol web público en subdirectorios particionados por `UUIDv4` (`storage/media/` con `STORAGE_DRIVER=local` y fallback de solo lectura hacia `uploads/media` únicamente cuando usa `baseDir` por defecto) o en bucket privado de **Cloudflare R2** (`S3StorageAdapter` con `STORAGE_DRIVER=s3` y `S3_FORCE_PATH_STYLE=true` en entorno cloud, sirviendo `MEDIA_DELIVERY_MODE=redirect` mediante URLs prefirmadas `302`).
+3. **Streaming HTTP RFC 9110 en Mismo Origen y Aislamiento de Borradores**: `GET /api/media/:uuid/stream` sirve únicamente medios `ratificado` (`404` homogéneo ante borradores, consulta liviana `findByUuidForStream()` con `RatifiedMediaMetaCache` de `60 s`) con variantes `?v=`/`?h=`, `ETag`, `Last-Modified` y rangos `HTTP 206 Partial Content`; la Pages Function `functions/api/media/[uuid]/stream.ts` entrega el flujo binario en el mismo origen (`200`/`206`) con validación anti-SSRF hacia R2 y caché Edge/Workbox acotada a imágenes `200` sin `no-store`. Las previsualizaciones administrativas usan exclusivamente `/api/admin/medios/:id/stream` (`Cache-Control: private, no-store`, cookie `HttpOnly` acotada).
+4. **Curación Bidireccional Taxonomía ↔ Hero y Espiral Polar `C¹` (`ADR-0016`)**: Un mismo `MedioCultural` puede vincularse simultáneamente a nodos taxonómicos (`taxonomia_medios`) y al carrusel Hero (`hero_slides` sin duplicar binarios), ocultándose automáticamente si deja de estar `ratificado`; sobre el Hero, `SemanticFieldsLayer` y `misakSpiralLayout.ts` trazan la Espiral de Cosmovisión Misak mediante interpolación polar `C¹` monótona (`Ya → Ya tul → Tra tul → Kau ushamera → Tusrmera → Namui nu pirɵ`, `rx <= 1.55 · ry`) y `HeroSection` opera con 3 controles accesibles sin puntos paginadores.
+5. **Experiencia Accesible y Top-Layer (`v0.7.1`)**: En el cliente, `AudioPlayerContext` garantiza reproducción *single-instance*, `CulturalMediaLightbox` renderiza mediante `<dialog>` nativo portaleado a `document.body` (*top-layer*, `showModal()`) escapando la contención `content-visibility: auto` de `TermList`, y Workbox almacena en caché local únicamente imágenes públicas `200` no privadas ni `no-store`.
 
 ---
 
-## 5. Seguridad, Sesiones y Gobierno Editorial (`ADR-0004`)
+## 5. Seguridad, Sesiones y Gobierno Editorial (`ADR-0004`, `ADR-0013`, `ADR-0015`)
 
-### 5.1 Autenticación Híbrida Endurecida
+### 5.1 Autenticación Híbrida Endurecida y Resiliencia de Sesión
 
-- **Contraseñas**: Hashing primario con **Argon2id** (`@node-rs/argon2`, `64 MiB`, `timeCost: 3`, `parallelism: 4`); verificación heredada `bcryptjs` limitada a migración transparente en el login.
-- **Ciclo de Sesión**: `accessToken` JWT HS256 (`15m`) almacenado únicamente en memoria (`Zustand`) para mitigar exfiltración por XSS, acompañado de un `refreshToken` opaco (`7d`) en cookie `HttpOnly` con rotación atómica en base de datos (`Session`) y coordinación *single-flight* en el cliente ante recargas (`F5`) o ráfagas concurrentes.
-- **Defensa Activa**: Rate limiting estricto por `IP + usuario` en `/auth/login`, bloqueo temporal automático tras intentos fallidos, cambio obligatorio de clave temporal (`mustChangePassword`) y cabeceras `Cache-Control: no-store` en todas las rutas `/auth/*` y `/api/admin/*`.
+- **Contraseñas**: Hashing primario con **Argon2id** (`@node-rs/argon2`, parámetros OWASP adaptados a memoria acotada); verificación heredada `bcryptjs` limitada a migración transparente en el login.
+- **Ciclo de Sesión y Resiliencia**: `accessToken` JWT HS256 (`15m`) almacenado únicamente en memoria (`Zustand`) junto a un `refreshToken` opaco (`7d`) en cookie `HttpOnly` (`SameSite=Lax`, `Secure` en producción) con rotación atómica CAS en base de datos (`SessionRepository.rotateSession()` dentro de `$transaction`), `RefreshGraceStore` (`15 s`) con detección de reuso RFC 9700, micro-caché RBAC de `15 s` invalidada ante cambios de rol/estado/clave, y coordinación multi-pestaña en el cliente (`navigator.locks` + `BroadcastChannel`, refresh proactivo `12 min` y degradación no destructiva ante `502`/`503`/`504`).
+- **Defensa Activa y Control de Acceso Público (`v0.7.1`)**: Rate limiting estricto por `IP + identificador` en `/auth/login`, bloqueo automático de cuenta tras intentos fallidos (`lockedUntil`), guardia de borde `edgeProxyGuard` (`X-Misak-Edge-Secret` en tiempo constante + validación `X-Misak-Client-IP`), bandera `PUBLIC_ACCESS_ENABLED` gobernada por `publicAccessGuard` (`503 PUBLIC_ACCESS_RESTRICTED` al cerrar acceso público con vista previa editorial `X-Misak-Preview: 1` vía sesión autorizada), cambio obligatorio de clave temporal y cabeceras `Cache-Control: no-store` en `/auth/*`, `/api/admin/*` y `/api/public/status`.
 
 ### 5.2 Control de Acceso (RBAC) y Auditoría
 
@@ -109,11 +109,11 @@ Basada en los cuatro colores sagrados de la bandera y el tejido tradicional Misa
 - **Blanco Puro (`#ffffff`)**: Contraste tipográfico principal sobre fondos oscuros.
 - **Negro Puro (`#000000`)**: Lienzo territorial base de la experiencia pública (con superficies `#141820` y `#07090d`).
 
-En el panel administrativo (`.misak-admin-scope`), el sistema provee temas **Claro**, **Oscuro** y **Sistema** calibrados según **WCAG 2.2 AA**.
+En el panel administrativo (`.misak-admin-scope`), el sistema provee temas **Claro**, **Oscuro** y **Sistema** calibrados según **WCAG 2.2 AA** y el Escudo oficial del Resguardo de Guambia regenerado íntegramente (`escudo-misak.{png,webp}`, `favicon.ico`, `apple-touch-icon.png` e íconos PWA `maskable` con `18 %` de zona segura).
 
-### 6.2 Armonización Tipográfica Compuesta (`ADR-0006`)
+### 6.2 Tipografía `Andika` Autoalojada, Cursivas Culturales y Renderizado Científico (`ADR-0016`)
 
-Para evitar discrepancias visuales al renderizar la vocal central Namtrik `ɵ` (`U+0275`) en títulos compuestos con `Spline Sans`, el cliente declara un `@font-face` compuesto para `'Spline Sans'` acotado a `unicode-range: U+019F, U+0259, U+0268, U+0275, U+028A` con `size-adjust: 96%` respaldado por `Noto Sans`, asegurando uniformidad geométrica en cualquier navegador o plataforma.
+Sustituyendo la pila compuesta heredada de `ADR-0006` (`Spline Sans`), el cliente web autoaloja estrictamente los `8` archivos `.woff2` (`latin` y `latin-ext`, pesos `400` y `700` normal e itálica) de **`Andika`** (`@fontsource/andika`) para garantizar cobertura nativa offline de `ɵ` (`U+0275`) y `Ɵ` (`U+019F`) bajo CSP `font-src 'self'`, complementada por `Noto Sans` para prosa castellana y panel administrativo. Sobre prosa pública, `<NamtrikInlineText />` (`namtrikInlineTokenizer.ts`, `0` `dangerouslySetInnerHTML`) distingue `<i lang="gum">` (grafemas `[ɵƟ]`, voces Namtrik puente `C1`–`C6` y marcado `_texto_` cultural) y `<i className="italic">` neutro; `<ScientificName />` envuelve directamente `nombreCientifico` en `<i lang="la" className="italic">`; y `AbbreviationBadge.tsx` presenta abreviaturas gramaticales en cursiva tipográfica real.
 
 ---
 
@@ -126,12 +126,14 @@ Para evitar discrepancias visuales al renderizar la vocal central Namtrik `ɵ` (
 | [ADR-0003](../specs/adr/0003-sentido-formas-y-ubicacion-multinivel.md) | Modelo de dominio canónico `SentidoLexico` + `FormaNamtrik` y ubicación taxonómica multinivel |
 | [ADR-0004](../specs/adr/0004-sesion-admin-y-gobierno-editorial.md) | Sesión administrativa híbrida (JWT en memoria + cookie `HttpOnly`) y flujo de gobierno editorial |
 | [ADR-0005](../specs/adr/0005-medios-culturales-storage-y-streaming.md) | Almacenamiento local seguro de medios culturales, validación magic bytes y streaming HTTP 206 |
-| [ADR-0006](../specs/adr/0006-tipografia-compuesta-armonizacion-grafema-namtrik.md) | Armonización tipográfica mediante `@font-face` compuesto para el grafema Namtrik `ɵ` (`U+0275`) |
+| [ADR-0006](../specs/adr/0006-tipografia-compuesta-armonizacion-grafema-namtrik.md) | *(Sustituido por ADR-0016)* Armonización tipográfica compuesta previa para `ɵ` (`U+0275`) |
 | [ADR-0007](../specs/adr/0007-saneamiento-deuda-tecnica-y-documentacion-canonica.md) | Saneamiento integral de deuda técnica, Estrategia Opción B de esquema y alineación documental/Docker |
 | [ADR-0008](../specs/adr/0008-matriz-equivalencias-y-busqueda-hibrida-pgvector-rrf.md) | Matriz relacional de equivalencias bilingües, búsqueda híbrida multinivel RRF (`pgvector`), deep linking anti-CLS y catálogo dinámico de abreviaturas |
 | [ADR-0009](../specs/adr/0009-endurecimiento-rbac-y-maquina-estados-editorial.md) | Endurecimiento de RBAC, fuente única de rutas administrativas (`ADMIN_ROUTE_POLICIES`) y máquina de estados editorial con control optimista de versión |
 | [ADR-0010](../specs/adr/0010-ecosistema-dam-streaming-rfc9110-y-aislamiento-cuotas.md) | Endurecimiento del ecosistema DAM (CAS, rollback de huérfanos, sanitización SVG), streaming HTTP RFC 9110, aislamiento de cuotas y accesibilidad WCAG 2.2 AA |
 | [ADR-0011](../specs/adr/0011-scroll-documento-raiz-y-restauracion-determinista.md) | Scroll en documento raíz sin scroll-snap, shell público persistente, header GPU con píldora FLIP y restauración determinista (`<ScrollRestoration />`) |
 | [ADR-0012](../specs/adr/0012-pipeline-imagenes-portadas-taxonomia-hero-y-storage-cloud.md) | Pipeline de imágenes `sharp` WebP, almacenamiento agnóstico `IStorageService`, Hero multi-imagen administrable (`/admin/portada`) y portadas/galerías taxonómicas (`taxonomia_medios`) |
-| [ADR-0013](../specs/adr/0013-cloudflare-r2-y-despliegue-staging-cero-costo.md) | Arquitectura de staging a \$0 USD (`Cloudflare Pages + Render Free + Neon Free PG 18 + Cloudflare R2`), proxy Pages Functions, `edgeProxyGuard`, entrega `302` presignada y no-indexación reversible |
+| [ADR-0013](../specs/adr/0013-cloudflare-r2-y-despliegue-staging-cero-costo.md) | Arquitectura cloud a \$0 USD (`Cloudflare Pages + Render Docker + Neon Free PG 18 + Cloudflare R2`), proxy Pages Functions, `edgeProxyGuard`, entrega `302` presignada y no-indexación reversible |
 | [ADR-0014](../specs/adr/0014-ingesta-no-destructiva-codigos-estables-y-home-slots-dinamicos.md) | Extractor OOXML seguro (`.xlsm`), códigos estables con reconciliación *in-place* de `FormaNamtrik`, deduplicación atómica, `HomeSlot` dinámicos extensibles a `N` y guarda `NEON_DIRECT_DATABASE_URL` |
+| [ADR-0015](../specs/adr/0015-resiliencia-sesiones-edge-stream-mismo-origen-cero-costo.md) | Resiliencia de sesiones (`/auth/refresh` CAS + `RefreshGraceStore`), streaming en mismo origen `200`/`206` anti-SSRF vía Pages Function, caché Workbox filtrada y suite E2E Playwright |
+| [ADR-0016](../specs/adr/0016-tipografia-andika-y-espiral-cosmovision-misak.md) | Tipografía `Andika` autoalojada WOFF2-only, tokenizador `<NamtrikInlineText />`, `<ScientificName />` directo y Espiral de Cosmovisión Misak polar `C¹` |

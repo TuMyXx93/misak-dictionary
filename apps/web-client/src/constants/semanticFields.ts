@@ -8,6 +8,7 @@
  */
 
 import type { SemanticFieldSummary } from '@/types/semanticField';
+import { computeMisakSpiralLayout } from '@/utils/misakSpiralLayout';
 
 export const SEMANTIC_FIELDS: SemanticFieldSummary[] = [
   {
@@ -16,8 +17,8 @@ export const SEMANTIC_FIELDS: SemanticFieldSummary[] = [
     nameSpanish: 'La casa',
     shortDescription: 'El hogar y el fogón central de la vida Misak.',
     iconKey: 'house',
-    position: { x: 20, y: 40 },
-    drift: { amplitudeX: 6, amplitudeY: 8, duration: 10, delay: 0 },
+    position: { x: 50, y: 50 },
+    drift: { amplitudeX: 0, amplitudeY: 0, duration: 0, delay: 0 },
   },
   {
     id: 'ya-tul',
@@ -25,8 +26,8 @@ export const SEMANTIC_FIELDS: SemanticFieldSummary[] = [
     nameSpanish: 'La huerta',
     shortDescription: 'El cultivo cercano a la casa, plantas medicinales y tradición agrícola.',
     iconKey: 'garden',
-    position: { x: 28, y: 74 },
-    drift: { amplitudeX: 4, amplitudeY: 6, duration: 10, delay: 1.2 },
+    position: { x: 50, y: 74 },
+    drift: { amplitudeX: 0, amplitudeY: 0, duration: 0, delay: 0 },
   },
   {
     id: 'tra-tul',
@@ -34,8 +35,8 @@ export const SEMANTIC_FIELDS: SemanticFieldSummary[] = [
     nameSpanish: 'La huerta lejana',
     shortDescription: 'La huerta lejana y la labranza en laderas de montaña.',
     iconKey: 'mountain-farm',
-    position: { x: 42, y: 46 },
-    drift: { amplitudeX: 7, amplitudeY: 6, duration: 9, delay: 0.8 },
+    position: { x: 24, y: 50 },
+    drift: { amplitudeX: 0, amplitudeY: 0, duration: 0, delay: 0 },
   },
   {
     id: 'kau-ushamera',
@@ -43,8 +44,8 @@ export const SEMANTIC_FIELDS: SemanticFieldSummary[] = [
     nameSpanish: 'Los animales originarios',
     shortDescription: 'La fauna ancestral y los animales originarios del territorio Misak.',
     iconKey: 'wildlife',
-    position: { x: 58, y: 72 },
-    drift: { amplitudeX: 5, amplitudeY: 7, duration: 11, delay: 1.5 },
+    position: { x: 32, y: 24 },
+    drift: { amplitudeX: 0, amplitudeY: 0, duration: 0, delay: 0 },
   },
   {
     id: 'tusrmera',
@@ -52,8 +53,8 @@ export const SEMANTIC_FIELDS: SemanticFieldSummary[] = [
     nameSpanish: 'Las plantas',
     shortDescription: 'Árboles, frailejones de páramo, helechos y flora silvestre del territorio.',
     iconKey: 'flora',
-    position: { x: 66, y: 36 },
-    drift: { amplitudeX: 6, amplitudeY: 7, duration: 10, delay: 1.8 },
+    position: { x: 68, y: 20 },
+    drift: { amplitudeX: 0, amplitudeY: 0, duration: 0, delay: 0 },
   },
   {
     id: 'namui-nu-piro',
@@ -62,73 +63,12 @@ export const SEMANTIC_FIELDS: SemanticFieldSummary[] = [
     shortDescription:
       'Cordilleras, lagunas sagradas, cuencas de agua y suelos del territorio Misak.',
     iconKey: 'territory',
-    position: { x: 80, y: 60 },
-    drift: { amplitudeX: 7, amplitudeY: 5, duration: 9, delay: 2.0 },
+    position: { x: 82, y: 48 },
+    drift: { amplitudeX: 0, amplitudeY: 0, duration: 0, delay: 0 },
   },
 ];
 
 export type ConstellationProfile = 'standard' | 'portrait-compact' | 'landscape-compact';
-
-const PORTRAIT_COMPACT_POSITIONS: ReadonlyArray<{ x: number; y: number }> = [
-  { x: 24, y: 22 }, // 0: Ya
-  { x: 74, y: 26 }, // 1: Ya tul
-  { x: 26, y: 50 }, // 2: Tra tul
-  { x: 74, y: 54 }, // 3: Kau ushamera
-  { x: 26, y: 78 }, // 4: Tusrmera
-  { x: 70, y: 76 }, // 5: Namui nu pirɵ (despeja el FAB flotante en esquina inferior derecha)
-];
-
-const LANDSCAPE_COMPACT_POSITIONS: ReadonlyArray<{ x: number; y: number }> = [
-  { x: 16, y: 34 }, // 0: Ya
-  { x: 30, y: 70 }, // 1: Ya tul
-  { x: 44, y: 34 }, // 2: Tra tul
-  { x: 58, y: 70 }, // 3: Kau ushamera
-  { x: 72, y: 34 }, // 4: Tusrmera
-  { x: 84, y: 66 }, // 5: Namui nu pirɵ
-];
-
-const STANDARD_STAGE_POSITIONS: ReadonlyArray<{ x: number; y: number }> = [
-  { x: 20, y: 40 }, // 0: Ya
-  { x: 28, y: 74 }, // 1: Ya tul
-  { x: 42, y: 46 }, // 2: Tra tul
-  { x: 58, y: 72 }, // 3: Kau ushamera
-  { x: 66, y: 36 }, // 4: Tusrmera
-  { x: 80, y: 60 }, // 5: Namui nu pirɵ
-];
-
-/**
- * Respaldo paramétrico para constelaciones con N > 6 campos semánticos.
- * Distribuye los nodos de forma equilibrada dentro de [16..84] x [20..76]
- * preservando separación suficiente para tap targets >= 48x48px y despejando
- * el encabezado superior, los controles inferiores del carrusel y el FAB de búsqueda.
- */
-const computeParametricPosition = (
-  index: number,
-  total: number,
-  profile: ConstellationProfile,
-): { x: number; y: number } => {
-  const safeTotal = Math.max(1, total);
-
-  if (profile === 'portrait-compact') {
-    const col = index % 2;
-    const row = Math.floor(index / 2);
-    const rows = Math.ceil(safeTotal / 2);
-    const yStep = rows > 1 ? 54 / (rows - 1) : 0;
-    const baseY = 20 + row * yStep;
-    const isBottomRight = col === 1 && row === rows - 1;
-    return {
-      x: isBottomRight ? 70 : col === 0 ? 24 : 74,
-      y: Math.min(78, Math.round(baseY + (col === 1 && !isBottomRight ? 3 : 0))),
-    };
-  }
-
-  const x = safeTotal === 1 ? 50 : Math.round(16 + (index / (safeTotal - 1)) * 68);
-  const isLowerBand = index % 2 === 1;
-  const upperY = profile === 'landscape-compact' ? 32 : 36;
-  const lowerY = profile === 'landscape-compact' ? 68 : 70;
-  const y = isLowerBand ? (x >= 78 ? Math.min(lowerY, 64) : lowerY) : upperY;
-  return { x, y };
-};
 
 export const resolveStagePosition = (
   index: number,
@@ -136,22 +76,25 @@ export const resolveStagePosition = (
   fallbackPosition: { x: number; y: number },
   profile: ConstellationProfile,
 ): { x: number; y: number } => {
-  const presets =
+  const referenceDimensions =
     profile === 'landscape-compact'
-      ? LANDSCAPE_COMPACT_POSITIONS
+      ? { width: 640, height: 240 }
       : profile === 'portrait-compact'
-        ? PORTRAIT_COMPACT_POSITIONS
-        : STANDARD_STAGE_POSITIONS;
+        ? { width: 366, height: 540 }
+        : { width: 1024, height: 600 };
 
-  if (total <= presets.length && presets[index]) {
-    return presets[index];
+  const layout = computeMisakSpiralLayout({
+    count: total,
+    ...referenceDimensions,
+    profile,
+  });
+
+  const node = layout.nodes[index];
+  if (!node) {
+    return fallbackPosition;
   }
 
-  if (total > presets.length) {
-    return computeParametricPosition(index, total, profile);
-  }
-
-  return fallbackPosition;
+  return { x: node.xPct, y: node.yPct };
 };
 
 /**

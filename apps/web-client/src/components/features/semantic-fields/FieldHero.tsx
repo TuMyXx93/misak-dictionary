@@ -13,6 +13,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SectionMediaShowcase } from '@/components/media/CulturalResourceRegistry';
 import { CulturalMediaLightbox } from '@/components/ui/CulturalMediaLightbox';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
 import { TaxonomyCoverImage } from '@/components/ui/TaxonomyCoverImage';
 import {
   type CulturalMediaSummary,
@@ -148,7 +149,7 @@ export const FieldHero = ({
             )}
             <div className="min-w-0 flex-1">
               <h1
-                className="text-fluid-h1 font-bold font-display tracking-tight text-white break-words focus:outline-none focus-visible:outline-none"
+                className="text-fluid-h1 font-bold font-namtrik tracking-tight text-white break-words focus:outline-none focus-visible:outline-none"
                 tabIndex={-1}
               >
                 {resolvedTitle}
@@ -162,14 +163,17 @@ export const FieldHero = ({
           </div>
 
           {descriptionMisak && (
-            <p className="text-white/95 text-base sm:text-lg leading-relaxed max-w-3xl font-sans font-medium mb-2.5">
+            <p
+              lang="gum"
+              className="text-lg sm:text-xl text-white/95 leading-relaxed max-w-3xl font-namtrik font-normal mb-2.5"
+            >
               {descriptionMisak}
             </p>
           )}
 
           {description && (
             <p className="text-gray-300 text-base sm:text-lg leading-relaxed max-w-3xl mb-4">
-              {description}
+              <NamtrikInlineText text={description} />
             </p>
           )}
 

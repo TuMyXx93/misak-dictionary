@@ -138,6 +138,9 @@ importers:
 
   apps/web-client:
     dependencies:
+      '@fontsource/andika':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@tanstack/react-query':
         specifier: 5.90.21
         version: 5.90.21(react@19.2.4)
@@ -1249,6 +1252,9 @@ packages:
 
   '@fastify/sensible@6.0.4':
     resolution: {integrity: sha512-1vxcCUlPMew6WroK8fq+LVOwbsLtX+lmuRuqpcp6eYqu6vmkLwbKTdBWAZwbeaSgCfW4tzUpTIHLLvTiQQ1BwQ==}
+
+  '@fontsource/andika@5.3.1':
+    resolution: {integrity: sha512-MDzjKgu+MVnlSEFc2XAsn9Ei29LUkMtrr85j8+uQEP3hD5hA7rkkAWgG29v2u6hiaR39QvntT8pdsj5lz5x8Ug==}
 
   '@grpc/grpc-js@1.14.6':
     resolution: {integrity: sha512-SgC/B3/VZ8lTyOZ4Cwk6f1skWhmkNAaVfiX90qd5u1rRXGKk1//8FTUEN9GvOUq7rfWIqAYkA3CoyumYVpOS6g==}
@@ -6526,6 +6532,8 @@ snapshots:
       http-errors: 2.0.1
       type-is: 2.0.1
       vary: 1.1.2
+
+  '@fontsource/andika@5.3.1': {}
 
   '@grpc/grpc-js@1.14.6':
     dependencies:

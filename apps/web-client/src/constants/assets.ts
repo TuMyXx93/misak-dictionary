@@ -48,7 +48,7 @@ export interface GalleryImageText {
 // Textos
 export const TEXTS = {
   HERO: {
-    TITLE: 'Diccionario Misak',
+    TITLE: 'Diccionario',
   },
   INFO: {
     TITLE: 'El Territorio como metáfora',

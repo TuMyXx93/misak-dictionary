@@ -157,5 +157,9 @@ describe('PublicLayout — Gate de Acceso Público y Vista Previa Editorial (v0.
     expect(
       screen.queryByRole('heading', { name: /diccionario en revisión y actualización/i }),
     ).not.toBeInTheDocument();
+    expect(document.title).toBe('Wamtɵrmarɵpik – Diccionario');
+    expect(screen.getByRole('status')).toHaveTextContent('Wamtɵrmarɵpik – Diccionario');
+    expect(screen.getByRole('status').textContent).not.toContain('Wamtɵrmarɵpik — Wamtɵrmarɵpik');
+    expect(screen.getByRole('status').textContent).not.toContain('Misak Dictionary');
   });
 });

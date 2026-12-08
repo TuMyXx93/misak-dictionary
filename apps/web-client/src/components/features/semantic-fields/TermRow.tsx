@@ -23,6 +23,8 @@ import {
   CulturalMediaLightbox,
 } from '@/components/ui/CulturalMediaLightbox';
 import { LazyImage } from '@/components/ui/LazyImage';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
+import { ScientificName } from '@/components/ui/ScientificName';
 import type { CulturalMediaSummary, FormaNamtrik, Term } from '@/types/semanticField';
 import {
   buildPublicMediaStreamUrl,
@@ -47,7 +49,7 @@ const RESPUESTA_DIALOGO_PROPOSITO = 'respuesta_dialogo';
 
 const toAudioTrack = (media: CulturalMediaSummary, fallbackLema: string): AudioTrackItem => ({
   trackId: media.uuid,
-  audioUrl: media.streamUrl ?? `/api/media/${media.uuid}/stream`,
+  audioUrl: resolveApiAssetUrl(media.streamUrl ?? `/api/media/${media.uuid}/stream`),
   lema: media.descripcionEspanol || fallbackLema,
 });
 
@@ -114,17 +116,20 @@ const partitionTermMedia = (
   const lemaTracks: AudioTrackItem[] = remainingAudios.map((m) => toAudioTrack(m, term.misak));
 
   if (term.audioUrl) {
+    const resolvedLegacyAudioUrl = resolveApiAssetUrl(term.audioUrl);
     const allCoveredUrls = new Set([
       ...lemaTracks.map((t) => t.audioUrl),
       ...Array.from(formaTracksMap.values())
         .flat()
         .map((t) => t.audioUrl),
-      ...preguntaAudios.map((m) => m.streamUrl ?? `/api/media/${m.uuid}/stream`),
+      ...preguntaAudios.map((m) =>
+        resolveApiAssetUrl(m.streamUrl ?? `/api/media/${m.uuid}/stream`),
+      ),
     ]);
-    if (!allCoveredUrls.has(term.audioUrl)) {
+    if (!allCoveredUrls.has(resolvedLegacyAudioUrl)) {
       const legacyTrack: AudioTrackItem = {
         trackId: `audio-term-${term.id}`,
-        audioUrl: term.audioUrl,
+        audioUrl: resolvedLegacyAudioUrl,
         lema: term.misak,
       };
       lemaTracks.push(legacyTrack);
@@ -369,14 +374,20 @@ export const TermRow = ({ term }: TermRowProps) => {
               {term.estado === 'borrador' && <InsigniaEnRevision />}
             </div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="text-lg sm:text-xl font-display font-bold text-white break-words">
+              <span
+                lang="gum"
+                className="text-lg sm:text-xl font-namtrik font-bold text-white break-words"
+              >
                 {term.misak}
               </span>
               {renderAudioTracks(preguntaTracks)}
             </div>
             {term.descriptionMisak && (
               <div className="flex items-center gap-2 flex-wrap">
-                <p className="text-xs text-gray-200 font-sans leading-relaxed break-words">
+                <p
+                  lang="gum"
+                  className="text-[15px] sm:text-base text-gray-100 font-namtrik font-normal leading-relaxed break-words"
+                >
                   {term.descriptionMisak.replace(/^ej\.\s*/i, '')}
                 </p>
                 {renderAudioTracks(sentenceTracks)}
@@ -385,10 +396,12 @@ export const TermRow = ({ term }: TermRowProps) => {
           </div>
 
           <div className="min-w-0 text-left space-y-1 @[640px]:border-l @[640px]:border-white/10 @[640px]:pl-5">
-            <p className="text-base text-white/95 font-medium break-words">{term.spanish}</p>
+            <p className="text-base text-white/95 font-medium break-words">
+              <NamtrikInlineText text={term.spanish} />
+            </p>
             {term.descriptionSpanish && (
               <p className="text-sm text-gray-300 leading-relaxed break-words">
-                {term.descriptionSpanish}
+                <NamtrikInlineText text={term.descriptionSpanish} />
               </p>
             )}
           </div>
@@ -399,13 +412,19 @@ export const TermRow = ({ term }: TermRowProps) => {
           <div className="min-w-0 space-y-1">
             <span className="text-xs tracking-wider font-bold text-secondary-light">Respuesta</span>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <p className="text-base sm:text-lg font-display font-bold text-white break-words">
+              <p
+                lang="gum"
+                className="text-base sm:text-lg font-namtrik font-bold text-white break-words"
+              >
                 {term.dialogo.respuestaNamtrik}
               </p>
               {renderAudioTracks(respuestaTracks)}
             </div>
             {term.dialogo.respuestaNamtrikContexto && (
-              <p className="text-xs text-gray-200 font-sans leading-relaxed break-words">
+              <p
+                lang="gum"
+                className="text-[15px] sm:text-base text-gray-100 font-namtrik font-normal leading-relaxed break-words"
+              >
                 {term.dialogo.respuestaNamtrikContexto.replace(/^ej\.\s*/i, '')}
               </p>
             )}
@@ -413,11 +432,13 @@ export const TermRow = ({ term }: TermRowProps) => {
 
           <div className="min-w-0 text-left space-y-1 @[640px]:border-l @[640px]:border-white/10 @[640px]:pl-5">
             <p className="text-base text-white/90 font-medium break-words">
-              {term.dialogo.respuestaEspanolGlosa}
+              {term.dialogo.respuestaEspanolGlosa ? (
+                <NamtrikInlineText text={term.dialogo.respuestaEspanolGlosa} />
+              ) : null}
             </p>
             {term.dialogo.respuestaEspanolExplicacion && (
               <p className="text-sm text-gray-300 leading-relaxed break-words">
-                {term.dialogo.respuestaEspanolExplicacion}
+                <NamtrikInlineText text={term.dialogo.respuestaEspanolExplicacion} />
               </p>
             )}
             {renderMediaControls()}
@@ -455,7 +476,10 @@ export const TermRow = ({ term }: TermRowProps) => {
                   key={forma.id ?? `${forma.lema}-${idx}`}
                   className="inline-flex items-baseline gap-1.5 flex-wrap min-w-0"
                 >
-                  <span className="text-lg sm:text-xl font-display font-bold text-white break-words">
+                  <span
+                    lang="gum"
+                    className="text-xl sm:text-2xl font-namtrik font-bold text-white leading-snug break-words"
+                  >
                     {forma.lema}
                   </span>
                   {forma.acepcionHomonima !== null && forma.acepcionHomonima !== undefined && (
@@ -485,7 +509,10 @@ export const TermRow = ({ term }: TermRowProps) => {
 
           {(term.descriptionMisak || term.exampleMisak) && (
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-xs sm:text-sm text-gray-200 font-sans leading-relaxed break-words">
+              <p
+                lang="gum"
+                className="text-[15px] sm:text-base text-gray-100 font-namtrik font-normal leading-relaxed break-words"
+              >
                 {(term.descriptionMisak ?? term.exampleMisak ?? '').replace(/^ej\.\s*/i, '')}
               </p>
               {renderAudioTracks(sentenceTracks)}
@@ -495,12 +522,15 @@ export const TermRow = ({ term }: TermRowProps) => {
 
         {/* Columna Secundaria: Glosa (con término científico entre paréntesis blancos) y Explicación en Español + Multimedia */}
         <div className="min-w-0 text-left flex flex-col gap-1.5 @[640px]:border-l @[640px]:border-white/10 @[640px]:pl-5">
-          <p className="text-base sm:text-lg font-semibold text-white/95 leading-snug break-words">
-            <span>{spanishText}</span>
+          <p className="text-sm sm:text-base font-medium text-white/90 leading-snug break-words">
+            <NamtrikInlineText text={spanishText} />
             {scientificText && (
               <span className="text-white/95 font-semibold">
                 {' ('}
-                <span className="text-emerald-300 font-sans font-normal">{scientificText}</span>
+                <ScientificName
+                  value={scientificText}
+                  className="text-emerald-300 font-sans font-normal"
+                />
                 {')'}
                 {trailingPunctuation}
               </span>
@@ -509,7 +539,7 @@ export const TermRow = ({ term }: TermRowProps) => {
 
           {(term.descriptionSpanish || term.exampleSpanish) && (
             <p className="text-sm text-gray-300 leading-relaxed break-words">
-              {term.descriptionSpanish ?? term.exampleSpanish}
+              <NamtrikInlineText text={term.descriptionSpanish ?? term.exampleSpanish ?? ''} />
             </p>
           )}
 

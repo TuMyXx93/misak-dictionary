@@ -21,6 +21,8 @@ import {
 } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AbbreviationBadge } from '@/components/ui/AbbreviationBadge';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
+import { ScientificName } from '@/components/ui/ScientificName';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useSearchTerms } from '@/hooks/useDictionary';
 import { getSearchResultKey, type SearchResultWord } from '@/services/dictionaryApi';
@@ -124,7 +126,10 @@ const SearchResultItem = memo(
         {/* Lema Namtrik primario + glosa español + badges (ancho completo sin aplastamiento) */}
         <div className="flex flex-col w-full min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-display font-bold text-white text-base tracking-wide break-words">
+            <span
+              lang="gum"
+              className="font-namtrik font-bold text-white text-base sm:text-lg tracking-wide break-words"
+            >
               {word.namtrikTermino || word.codigo || 'Término'}
             </span>
             {/* Semaforización por nivel jerárquico */}
@@ -203,11 +208,14 @@ const SearchResultItem = memo(
 
           <div className="flex items-center gap-1.5 flex-wrap text-sm text-gray-300 mt-0.5 break-words">
             <span>
-              — {cleanGlosa}
+              — <NamtrikInlineText text={cleanGlosa} />
               {rawSci && (
                 <span className="text-white/95 font-medium">
                   {' ('}
-                  <span className="text-emerald-300 font-sans font-normal">{rawSci}</span>
+                  <ScientificName
+                    value={rawSci}
+                    className="text-emerald-300 font-sans font-normal"
+                  />
                   {')'}
                 </span>
               )}
@@ -216,7 +224,7 @@ const SearchResultItem = memo(
 
           {word.campoCoincidencia === 'explicacion' && word.extractoCoincidencia && (
             <span className="text-xs text-gray-300 font-sans mt-1 line-clamp-2">
-              “{word.extractoCoincidencia}”
+              “<NamtrikInlineText text={word.extractoCoincidencia} />”
             </span>
           )}
         </div>
