@@ -76,13 +76,14 @@ describe('TermRow', () => {
     expect(screen.getByRole('button', { name: /s\.: Sustantivo/i })).toBeInTheDocument();
   });
 
-  it('renders semantic description in Namtrik without the "ej." prefix and with upright sans typography', () => {
+  it('renders semantic description in Namtrik without the "ej." prefix and with upright Namtrik typography', () => {
     const termWithDescription: Term = { ...baseTerm, exampleMisak: 'ej. ashi shɵka' };
     render(<TermRow term={termWithDescription} />);
     const desc = screen.getByText('ashi shɵka');
     expect(desc).toBeInTheDocument();
+    expect(desc).toHaveAttribute('lang', 'gum');
     expect(desc.textContent).not.toMatch(/^ej\./i);
-    expect(desc.className).toContain('font-sans');
+    expect(desc.className).toContain('font-namtrik');
     expect(desc.className).not.toContain('italic');
   });
 
@@ -131,15 +132,17 @@ describe('TermRow', () => {
       exampleMisak: 'Pil map kushi, pɵñinkau, pil uturchiku, sruk pɵlɵpen, kushi misrik.',
       scientificName: 'Helicoverpa zea',
     };
-    render(<TermRow term={termWithSci} />);
+    const { container } = render(<TermRow term={termWithSci} />);
 
-    const sciSpan = screen.getByText('Helicoverpa zea');
-    expect(sciSpan).toBeInTheDocument();
-    expect(sciSpan.className).toContain('text-emerald-300');
-    expect(sciSpan.className).toContain('font-sans');
+    const sciEl = container.querySelector('i[lang="la"].text-emerald-300');
+    expect(sciEl).toBeInTheDocument();
+    expect(sciEl).toHaveTextContent('Helicoverpa zea');
+    expect(sciEl?.className).toContain('text-emerald-300');
+    expect(sciEl?.className).toContain('font-sans');
+    expect(sciEl?.className).toContain('italic');
 
     // El contenedor padre inmediato encierra entre paréntesis blancos junto al término en español
-    const parenWrapper = sciSpan.parentElement;
+    const parenWrapper = sciEl?.parentElement;
     expect(parenWrapper).not.toBeNull();
     expect(parenWrapper?.className).toContain('text-white/95');
     expect(parenWrapper?.textContent).toBe(' (Helicoverpa zea)');
@@ -155,10 +158,11 @@ describe('TermRow', () => {
       spanish: 'Caracol (Gastropoda)',
       scientificName: 'Gastropoda',
     };
-    render(<TermRow term={termDuplicatedSci} />);
+    const { container } = render(<TermRow term={termDuplicatedSci} />);
 
-    const sciSpan = screen.getByText('Gastropoda');
-    expect(sciSpan.parentElement?.parentElement?.textContent).toBe('Caracol (Gastropoda)');
+    const sciEl = container.querySelector('i[lang="la"].text-emerald-300');
+    expect(sciEl).toHaveTextContent('Gastropoda');
+    expect(sciEl?.parentElement?.parentElement?.textContent).toBe('Caracol (Gastropoda)');
   });
 
   it('renders dialogue greeting pairs with question and response blocks (Spec 005)', () => {
@@ -687,5 +691,27 @@ describe('TermRow', () => {
       'data-webp-srcset',
       '/api/media/img-var-1/stream?v=thumb_320&h=aaaa1111 320w, /api/media/img-var-1/stream?v=medium_1024&h=bbbb2222 1024w',
     );
+  });
+
+  it('renderiza nombres científicos ICN/ICZN con <i lang="la">, cursivas culturales <i lang="gum"> y jerarquía Namtrik (Spec 021)', () => {
+    const botanicalTerm: Term = {
+      id: 'term-sci-1',
+      misak: 'Sɵsɵp',
+      spanish: 'Cebolla larga del pueblo Misak',
+      scientificName: 'Allium fistulosum L.',
+      descriptionSpanish: 'Cultivada en el yatul y descrita en namtrik.',
+    };
+
+    const { container } = render(<TermRow term={botanicalTerm} />);
+    const lemaEl = screen.getByText('Sɵsɵp');
+    expect(lemaEl).toHaveAttribute('lang', 'gum');
+    expect(lemaEl).toHaveClass('font-namtrik', 'text-xl', 'sm:text-2xl', 'font-bold');
+
+    const latinItalics = Array.from(container.querySelectorAll('i[lang="la"]'));
+    expect(latinItalics.map((el) => el.textContent)).toEqual(['Allium fistulosum L.']);
+    expect(container.textContent).toContain('(Allium fistulosum L.)');
+
+    const namtrikItalics = Array.from(container.querySelectorAll('i[lang="gum"]'));
+    expect(namtrikItalics.map((el) => el.textContent)).toEqual(['Misak', 'yatul', 'namtrik']);
   });
 });

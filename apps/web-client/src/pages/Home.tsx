@@ -24,7 +24,7 @@ export const Home = () => {
 
   useEffect(() => {
     if (hasPublicShell) {
-      setPageTitle('Inicio');
+      setPageTitle('Wamtɵrmarɵpik');
     }
   }, [hasPublicShell, setPageTitle]);
 

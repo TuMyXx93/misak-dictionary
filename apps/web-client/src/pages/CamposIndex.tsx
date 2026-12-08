@@ -12,6 +12,7 @@ import { DataError, DataLoading } from '@components/ui/QueryBoundary';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { MisakBandStripe } from '@/components/ui/MisakBandStripe';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
 import { TaxonomyCoverImage } from '@/components/ui/TaxonomyCoverImage';
 import { getSemanticFieldConfig } from '@/constants/semanticFields';
 import { useSemanticFieldsSummary } from '@/hooks/useDictionary';
@@ -53,8 +54,7 @@ export const CamposIndex = () => {
                 ease: 'easeOut',
               }}
             >
-              Explora los campos semánticos del diccionario Misak. Cada campo representa un ámbito
-              del conocimiento ancestral de nuestra comunidad.
+              <NamtrikInlineText text="Explora los campos semánticos del diccionario Misak. Cada campo representa un ámbito del conocimiento ancestral de nuestra comunidad." />
             </motion.p>
           </div>
 
@@ -119,7 +119,7 @@ export const CamposIndex = () => {
                             </div>
                           )}
                           <div className="flex-1 min-w-0">
-                            <h2 className="text-xl font-bold font-display text-white group-hover:text-primary-light transition-colors break-words">
+                            <h2 className="text-xl font-bold font-namtrik text-white group-hover:text-primary-light transition-colors break-words">
                               {title}
                             </h2>
                             {subtitle && (
@@ -127,11 +127,19 @@ export const CamposIndex = () => {
                                 {subtitle}
                               </p>
                             )}
-                            {descriptionText && (
-                              <p className="text-sm text-gray-300 leading-relaxed line-clamp-3 mt-2.5">
-                                {descriptionText}
-                              </p>
-                            )}
+                            {descriptionText &&
+                              (field.espanolDescripcion ? (
+                                <p className="text-sm text-gray-300 leading-relaxed line-clamp-3 mt-2.5">
+                                  <NamtrikInlineText text={descriptionText} />
+                                </p>
+                              ) : (
+                                <p
+                                  lang="gum"
+                                  className="text-[15px] sm:text-base text-white/95 font-namtrik font-normal leading-relaxed line-clamp-3 mt-2.5"
+                                >
+                                  {descriptionText}
+                                </p>
+                              ))}
                           </div>
                         </div>
 

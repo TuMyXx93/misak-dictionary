@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IMAGES } from '@/constants/assets';
+import { PublicShellProvider } from '@/contexts/PublicShellContext';
 import { renderWithQueryClient } from '../test/renderWithQueryClient';
 import { Home } from './Home';
 
@@ -72,7 +73,7 @@ describe('Home', () => {
   it('renderiza HeroSection', async () => {
     renderHome();
     await waitFor(() => {
-      const heroTitle = screen.getByText('Diccionario Misak');
+      const heroTitle = screen.getByText('Diccionario');
       expect(heroTitle).toBeInTheDocument();
     });
   });
@@ -134,6 +135,23 @@ describe('Home', () => {
         expect(chapter).toHaveClass('scroll-mt-16');
         expect(chapter).not.toHaveClass('min-h-dvh');
       }
+    });
+  });
+
+  it('registra Wamtɵrmarɵpik como título de la raíz / para evitar prefijos "Inicio —" en <title>', async () => {
+    const setPageTitle = vi.fn();
+    renderWithQueryClient(
+      <PublicShellProvider value={{ hasPublicShell: true, setPageTitle }}>
+        <MemoryRouter initialEntries={['/']}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+          </Routes>
+        </MemoryRouter>
+      </PublicShellProvider>,
+    );
+
+    await waitFor(() => {
+      expect(setPageTitle).toHaveBeenCalledWith('Wamtɵrmarɵpik');
     });
   });
 });

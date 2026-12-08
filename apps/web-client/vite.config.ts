@@ -42,10 +42,10 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+      includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Wamtɵrmarɵpik — Diccionario Misak',
-        short_name: 'Diccionario Misak',
+        name: 'Wamtɵrmarɵpik – Diccionario',
+        short_name: 'Wamtɵrmarɵpik',
         description: 'Diccionario bilingüe Namtrik – Castellano del pueblo Misak',
         lang: 'es',
         theme_color: '#000000',

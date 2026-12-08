@@ -170,4 +170,46 @@ describe('LocalStorageAdapter', () => {
     expect(res.failed[0]?.objectKey).toBe('../bad');
     expect(await storageAdapter.headObject(k1)).toBeNull();
   });
+
+  it('usa legacyReadDirs como fallback de solo lectura para archivos históricos sin salir del alcance permitido', async () => {
+    const legacyDir = await fs.mkdtemp(path.join(os.tmpdir(), 'misak-storage-legacy-'));
+    try {
+      const legacyAdapter = new LocalStorageAdapter(testBaseDir, [legacyDir]);
+      const legacyKey = 'audios/legacy-atuall.mp3';
+      const legacyPayload = Buffer.from('LEGACY_MP3_BYTES_4AC46FF');
+      await new LocalStorageAdapter(legacyDir).putObject({
+        objectKey: legacyKey,
+        buffer: legacyPayload,
+        mimeType: 'audio/mpeg',
+      });
+
+      // headObject y getObjectStream (completo + Range 206) leen desde legacyDir
+      const head = await legacyAdapter.headObject(legacyKey);
+      expect(head?.sizeBytes).toBe(legacyPayload.length);
+
+      const partial = await legacyAdapter.getObjectStream(legacyKey, { start: 0, end: 5 });
+      expect(partial.isPartial).toBe(true);
+      expect(partial.totalBytes).toBe(legacyPayload.length);
+      const pChunks: Buffer[] = [];
+      for await (const chunk of partial.stream) {
+        pChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      expect(Buffer.concat(pChunks).toString()).toBe('LEGACY');
+
+      // baseDir tiene prioridad sobre legacyDir cuando existe el mismo objectKey
+      const overridePayload = Buffer.from('NEW_STORAGE_BYTES');
+      await legacyAdapter.putObject({
+        objectKey: legacyKey,
+        buffer: overridePayload,
+        mimeType: 'audio/mpeg',
+      });
+      const headOverride = await legacyAdapter.headObject(legacyKey);
+      expect(headOverride?.sizeBytes).toBe(overridePayload.length);
+
+      // El fallback de solo lectura nunca escapa de legacyDir
+      await expect(legacyAdapter.headObject('../outside.mp3')).rejects.toThrow(/inválido/i);
+    } finally {
+      await fs.rm(legacyDir, { recursive: true, force: true });
+    }
+  });
 });

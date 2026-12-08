@@ -1,56 +1,101 @@
 @import 'tailwindcss';
 
 /* ============================================================================
- * Armonización Métrica de Grafemas Namtrik (Spec 010 / ADR-0006)
- * Suple los glifos ausentes en Spline Sans (ɵ U+0275, Ɵ U+019F, etc.)
- * utilizando Noto Sans calibrado con size-adjust: 96% a la altura-x de Spline Sans.
+ * Tipografía Canónica Namtrik — SIL Andika Autoalojada WOFF2-Only (Spec 021 / ADR-0016)
+ * - Cobertura nativa de ɵ (U+0275), Ɵ (U+019F), vocales acentuadas y ñ/Ñ.
+ * - Solo subconjuntos latin + latin-ext en pesos 400 y 700 (normal e italic) .woff2
+ *   para evitar el bloat (> 1.5 MB) de .woff legados y subconjuntos no usados en PWA.
  * ============================================================================ */
 @font-face {
-  font-family: 'Spline Sans';
+  font-family: 'Andika';
+  font-style: normal;
   font-weight: 400;
-  font-style: normal;
   font-display: swap;
-  src: local('Noto Sans'), local('NotoSans'), local('Noto Sans Regular');
-  unicode-range: U+019F, U+0259, U+0268, U+0275, U+028A;
-  size-adjust: 96%;
-  ascent-override: 95%;
-  descent-override: 22%;
+  src: url('@fontsource/andika/files/andika-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
 }
 
 @font-face {
-  font-family: 'Spline Sans';
-  font-weight: 500;
+  font-family: 'Andika';
   font-style: normal;
+  font-weight: 400;
   font-display: swap;
-  src: local('Noto Sans Medium'), local('Noto Sans'), local('NotoSans');
-  unicode-range: U+019F, U+0259, U+0268, U+0275, U+028A;
-  size-adjust: 96%;
-  ascent-override: 95%;
-  descent-override: 22%;
+  src: url('@fontsource/andika/files/andika-latin-400-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @font-face {
-  font-family: 'Spline Sans';
-  font-weight: 600;
-  font-style: normal;
+  font-family: 'Andika';
+  font-style: italic;
+  font-weight: 400;
   font-display: swap;
-  src: local('Noto Sans SemiBold'), local('Noto Sans'), local('NotoSans');
-  unicode-range: U+019F, U+0259, U+0268, U+0275, U+028A;
-  size-adjust: 96%;
-  ascent-override: 95%;
-  descent-override: 22%;
+  src: url('@fontsource/andika/files/andika-latin-ext-400-italic.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
 }
 
 @font-face {
-  font-family: 'Spline Sans';
+  font-family: 'Andika';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/andika/files/andika-latin-400-italic.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Andika';
+  font-style: normal;
   font-weight: 700;
-  font-style: normal;
   font-display: swap;
-  src: local('Noto Sans Bold'), local('Noto Sans'), local('NotoSans');
-  unicode-range: U+019F, U+0259, U+0268, U+0275, U+028A;
-  size-adjust: 96%;
-  ascent-override: 95%;
-  descent-override: 22%;
+  src: url('@fontsource/andika/files/andika-latin-ext-700-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Andika';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/andika/files/andika-latin-700-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Andika';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/andika/files/andika-latin-ext-700-italic.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Andika';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/andika/files/andika-latin-700-italic.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 /* Custom variant para sincronizar dark: con el tema administrativo resuelto y el diccionario público */
@@ -87,7 +132,8 @@
   --color-text-disabled: #a8b3c2;
 
   /* Fuentes de alta legibilidad con soporte completo y uniforme para caracteres Namtrik (ɵ U+0275, Ɵ U+019F) */
-  --font-display: 'Noto Sans', 'Spline Sans', sans-serif;
+  --font-namtrik: 'Andika', 'Noto Sans', sans-serif;
+  --font-display: 'Andika', 'Noto Sans', sans-serif;
   --font-body: 'Noto Sans', sans-serif;
   --font-sans: 'Noto Sans', sans-serif;
   --font-serif: 'Noto Sans', sans-serif;
@@ -533,6 +579,11 @@ dialog::backdrop {
     line-height: 1.25;
   }
 
+  .font-namtrik {
+    font-family: var(--font-namtrik);
+    font-synthesis: none;
+  }
+
   .text-fluid-h3 {
     font-size: var(--font-size-fluid-h3);
     line-height: 1.3;
@@ -726,22 +777,6 @@ dialog::backdrop {
   }
 }
 
-@keyframes misakNodeDrift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  25% {
-    transform: translate3d(var(--drift-x, 5px), calc(var(--drift-y, 5px) * -1), 0);
-  }
-  50% {
-    transform: translate3d(0, 0, 0);
-  }
-  75% {
-    transform: translate3d(calc(var(--drift-x, 5px) * -1), var(--drift-y, 5px), 0);
-  }
-}
-
 @keyframes misakScrollCue {
   0%,
   100% {
@@ -753,15 +788,6 @@ dialog::backdrop {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .misak-field-node-drift {
-    animation: misakNodeDrift var(--drift-duration, 10s) ease-in-out var(--drift-delay, 0s) infinite;
-  }
-
-  [data-drift-paused='true'] .misak-field-node-drift,
-  [data-hero-paused='true'] .misak-field-node-drift {
-    animation-play-state: paused;
-  }
-
   .misak-scroll-cue {
     animation: misakScrollCue 2s ease-in-out infinite;
   }
@@ -934,11 +960,9 @@ dialog.misak-search-dialog::backdrop {
   background: rgba(0, 0, 0, 0.84);
 }
 
-/* Pausar animaciones de fondo (constelación, cue, SVGs) mientras el modal de búsqueda o lightbox está abierto */
-body:has(dialog.misak-search-dialog[open]) .misak-field-node-drift,
+/* Pausar animaciones de fondo (cue, SVGs) mientras el modal de búsqueda o lightbox está abierto */
 body:has(dialog.misak-search-dialog[open]) .misak-scroll-cue,
 body:has(dialog.misak-search-dialog[open]) .misak-field-icon *,
-body:has(dialog.misak-lightbox-backdrop[open]) .misak-field-node-drift,
 body:has(dialog.misak-lightbox-backdrop[open]) .misak-scroll-cue,
 body:has(dialog.misak-lightbox-backdrop[open]) .misak-field-icon * {
   animation-play-state: paused;

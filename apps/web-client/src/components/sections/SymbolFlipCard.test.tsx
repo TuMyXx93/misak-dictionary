@@ -63,18 +63,25 @@ describe('SymbolFlipCard — Tarjeta Interactiva con Volteo 3D (Spec 009 Enmiend
     expect(screen.getByText(/Nuestra Bandera Guambiana fue creada en 1\.980/i)).toBeInTheDocument();
   });
 
-  it('el reverso del Escudo contiene los términos en Namtrik con grafema canónico U+0275 (R-019)', () => {
-    render(<SymbolFlipCard item={MOCK_ESCUDO_ITEM} index={1} />);
+  it('el reverso del Escudo contiene los términos en Namtrik con grafema canónico U+0275 y <i lang="gum"> (R-019, Spec 021)', () => {
+    const { container } = render(<SymbolFlipCard item={MOCK_ESCUDO_ITEM} index={1} />);
 
     const card = screen.getByRole('button', { name: /Escudo del pueblo Misak/i });
     fireEvent.click(card);
 
-    // Términos Namtrik canónicos (Kɵtrak, Kausrɵ, Tsurɵpall, pishintɵ waramik)
-    expect(screen.getByText(/El fondo azul claro, es el Kɵtrak/i)).toBeInTheDocument();
-    expect(screen.getByText(/es el Kausrɵ/i)).toBeInTheDocument();
-    expect(screen.getByText(/La Bandera Tsurɵpall le da la vuelta/i)).toBeInTheDocument();
-    expect(screen.getByText(/el blanco es el pishintɵ waramik/i)).toBeInTheDocument();
-    expect(screen.getByText(/El Escudo es el Nuisuik/i)).toBeInTheDocument();
+    // Términos Namtrik canónicos (Kɵtrak, Kausrɵ, Tsurɵpall, pishintɵ waramik, Nuisuik)
+    expect(container.textContent).toMatch(/El fondo azul claro, es el Kɵtrak/i);
+    expect(container.textContent).toMatch(/es el Kausrɵ/i);
+    expect(container.textContent).toMatch(/La Bandera Tsurɵpall le da la vuelta/i);
+    expect(container.textContent).toMatch(/el blanco es el pishintɵ waramik/i);
+    expect(container.textContent).toMatch(/El Escudo es el Nuisuik/i);
+
+    const namtrikItalics = Array.from(container.querySelectorAll('i[lang="gum"]')).map(
+      (el) => el.textContent,
+    );
+    expect(namtrikItalics).toEqual(
+      expect.arrayContaining(['Kɵtrak', 'Kausrɵ', 'Tsurɵpall', 'pishintɵ', 'Nuisuik']),
+    );
   });
 
   it('cierra la tarjeta con Escape o botón de cierre y restaura foco al botón frontal sin anidar interactivos', () => {

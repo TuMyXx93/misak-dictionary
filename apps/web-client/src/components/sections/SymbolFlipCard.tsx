@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LazyImage } from '@/components/ui/LazyImage';
 import { MisakBandStripe } from '@/components/ui/MisakBandStripe';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
 import type { SymbolCardDetails } from '@/constants/assets';
 import { useAutoScroll } from '@/hooks/useAutoScroll';
 import { cn } from '@/utils/cn';
@@ -215,7 +216,7 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
               ref={frontButtonRef}
               type="button"
               style={frontFaceStyle}
-              aria-label={`${item.title}. Presiona Enter para conocer su significado.`}
+              aria-label={`${item.title}. Ver significado cultural. Presiona Enter para expandir.`}
               aria-expanded={isFlipped}
               aria-hidden={isFlipped}
               inert={isFlipped}
@@ -321,7 +322,9 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
                 ref={scrollRef}
                 className="flex-1 overflow-y-auto pr-1 text-gray-200 text-xs sm:text-sm leading-relaxed scrollbar-thin scrollbar-thumb-white/20 scrollbar-track-transparent focus:outline-none"
               >
-                <p className="font-medium text-white mb-2.5 leading-snug">{item.details.intro}</p>
+                <p className="font-medium text-white mb-2.5 leading-snug">
+                  <NamtrikInlineText text={item.details.intro} />
+                </p>
 
                 <ol className="space-y-2 mb-3 list-none pl-0">
                   {item.details.items.map((text, idx) => (
@@ -332,13 +335,15 @@ export function SymbolFlipCard({ item, index }: SymbolFlipCardProps) {
                       <span className="shrink-0 w-4 h-4 rounded-full bg-[#E52D6D]/20 text-[#E52D6D] border border-[#E52D6D]/50 flex items-center justify-center text-[10px] font-bold mt-0.5">
                         {idx + 1}
                       </span>
-                      <span className="flex-1">{text}</span>
+                      <span className="flex-1">
+                        <NamtrikInlineText text={text} />
+                      </span>
                     </li>
                   ))}
                 </ol>
 
                 <p className="text-[11px] sm:text-xs text-gray-300/90 font-sans border-t border-white/10 pt-2.5 mt-2.5 leading-relaxed bg-white/[0.02] p-2 rounded-lg">
-                  {item.details.outro}
+                  <NamtrikInlineText text={item.details.outro} />
                 </p>
               </div>
 

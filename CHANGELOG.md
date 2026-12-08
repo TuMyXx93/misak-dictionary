@@ -5,6 +5,28 @@ Todos los cambios notables del proyecto estan documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 y el proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0](https://github.com/TuMyXx93/misak-dictionary/compare/v0.7.1...v0.8.0) (2026-12-08)
+
+
+### Funcionalidades
+
+* **web-client:** adoptar tipografía **`Andika`** autoalojada WOFF2-only (`@fontsource/andika`: `8` archivos `.woff2` `latin` + `latin-ext`, `0` `.woff`, cobertura nativa de `ɵ` `U+0275` y `Ɵ` `U+019F`, retiro de `Spline Sans` y `MisakNamtrikHarmony`), promover jerarquía móvil Namtrik > Castellano y registrar [`ADR-0016`](specs/adr/0016-tipografia-andika-y-espiral-cosmovision-misak.md) (sustituyendo a `ADR-0006`) ([ead29b8](https://github.com/TuMyXx93/misak-dictionary/commit/ead29b8))
+* **web-client:** implementar `<NamtrikInlineText />` (`namtrikInlineTokenizer.ts`, `0` `dangerouslySetInnerHTML`) para cursivas lexicográficas (`[ɵƟ]`, glosario puente `C1`–`C6`, `_texto_` cultural vs neutro y `Guambía` en redonda), renderizado directo `<ScientificName />` en `<i lang="la" className="italic">` y abreviaturas gramaticales públicas en cursiva real WCAG 2.2 AA ([ead29b8](https://github.com/TuMyXx93/misak-dictionary/commit/ead29b8))
+* **web-client:** alinear `<title>` y regiones `aria-live` a `Wamtɵrmarɵpik – Diccionario`, suprimir `"Misak"` junto a `"Diccionario"` en el rotador del Hero y retirar puntos paginadores conservando `3` controles + anuncio accesible ([ead29b8](https://github.com/TuMyXx93/misak-dictionary/commit/ead29b8))
+* **web-client:** implementar Espiral de Cosmovisión Misak mediante interpolación polar `C¹` monótona (Hermite / Fritsch-Carlson sobre `ρ(θ)` en `misakSpiralLayout.ts`, muestreo `~3.5°`, `0.0 px` de desvío nodal y moderación horizontal `rx <= 1.55 · ry`), manteniendo etiquetas Namtrik visibles en escritorio/móvil vertical e `icon-only` únicamente en *landscape* compacto ([ead29b8](https://github.com/TuMyXx93/misak-dictionary/commit/ead29b8))
+* **web-client:** regenerar íntegramente el Escudo oficial del Resguardo de Guambia sin recorte (`escudo-misak.{png,webp}`, `favicon.ico`, `apple-touch-icon.png` e íconos PWA `any` / `maskable` con `18 %` de zona segura, retirando `icon.svg`) ([ead29b8](https://github.com/TuMyXx93/misak-dictionary/commit/ead29b8))
+
+
+### Correcciones
+
+* **backend:** añadir fallback de solo lectura hacia `uploads/media` en `LocalStorageAdapter` únicamente cuando `baseDir` es por defecto y alinear el montaje del volumen `media_data` hacia `storage/media` en `docker/compose.yml` y `docker/compose.prod.yml` tras `4ac46ff` ([ead29b8](https://github.com/TuMyXx93/misak-dictionary/commit/ead29b8))
+* **web-client:** proteger `safeResetCurrentTime` y cancelación en carga de `AudioPlayerContext.tsx`, envolver `play()` y externalizar `aria-live` en `AudioPlayButton.tsx`, y normalizar rutas de activos/retry en `TermRow.tsx`, `CulturalResourceRegistry.tsx` y `CulturalVideoPlayer.tsx` ([ead29b8](https://github.com/TuMyXx93/misak-dictionary/commit/ead29b8))
+
+
+### Documentacion
+
+* **shared:** cerrar `Spec 021` (`status: done`), validar matriz Playwright multi-viewport (`10/10` espiral + `18/18` E2E completo) y ejecutar saneamiento documental **Zero-Leak (OWASP / arc42 §7)** en `docs/CURRENT-STATE.md`, `docs/project.md`, `runbook-staging.md` y `README.md` ([ead29b8](https://github.com/TuMyXx93/misak-dictionary/commit/ead29b8))
+
 ## [0.7.1](https://github.com/Tumi-dev/misak-dictionary/compare/v0.7.0...v0.7.1) (2026-12-06)
 
 
@@ -616,6 +638,6 @@ No se requiere migración - Esta es la primera versión alpha con estas funciona
 
 **Nota**: Este changelog sigue semantic versioning y documenta todos los cambios significativos. Para historial detallado de commits, consulta el Git log.
 
-**Repositorio**: https://github.com/Tumi-dev/misak-dictionary.git  
-**Licencia**: MIT  
-**Mantenedor**: Tumi-dev
+**Repositorio**: https://github.com/TuMyXx93/misak-dictionary.git  
+**Licencia**: ISC  
+**Mantenedor**: TuMyXx93 / Equipo Diccionario Misak

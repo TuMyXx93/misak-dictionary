@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from 'framer-motion';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { TEXTS } from '@/constants/assets';
 
@@ -38,7 +39,7 @@ export const InfoSection = () => {
         </SectionHeading>
 
         <p className="text-lg md:text-xl text-gray-200 leading-relaxed max-w-3xl mx-auto">
-          {TEXTS.INFO.CONTENT}
+          <NamtrikInlineText text={TEXTS.INFO.CONTENT} />
         </p>
       </motion.div>
     </section>

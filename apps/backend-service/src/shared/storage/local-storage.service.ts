@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, type Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -25,21 +25,59 @@ const __dirname = path.dirname(__filename);
  */
 export class LocalStorageAdapter implements IStorageService {
   private readonly baseDir: string;
+  private readonly legacyReadDirs: readonly string[];
 
-  constructor(baseDir?: string) {
+  constructor(baseDir?: string, legacyReadDirs?: readonly string[]) {
+    const isDefaultBaseDir = baseDir === undefined;
     this.baseDir = path.resolve(baseDir ?? path.resolve(__dirname, '../../../storage/media'));
+    this.legacyReadDirs = legacyReadDirs
+      ? legacyReadDirs.map((dir) => path.resolve(dir))
+      : isDefaultBaseDir
+        ? [path.resolve(__dirname, '../../../uploads/media')]
+        : [];
   }
 
-  private resolveSafePath(rawKey: string): { objectKey: string; fullPath: string } {
+  private resolveSafePathInDir(
+    rootDir: string,
+    rawKey: string,
+  ): { objectKey: string; fullPath: string } {
     const objectKey = normalizeObjectKey(rawKey);
-    const fullPath = path.resolve(this.baseDir, ...objectKey.split('/'));
-    const expectedPrefix = this.baseDir.endsWith(path.sep)
-      ? this.baseDir
-      : `${this.baseDir}${path.sep}`;
+    const fullPath = path.resolve(rootDir, ...objectKey.split('/'));
+    const expectedPrefix = rootDir.endsWith(path.sep) ? rootDir : `${rootDir}${path.sep}`;
     if (!fullPath.startsWith(expectedPrefix)) {
       throw new Error(`Acceso fuera del directorio raíz de almacenamiento: ${objectKey}`);
     }
     return { objectKey, fullPath };
+  }
+
+  private resolveSafePath(rawKey: string): { objectKey: string; fullPath: string } {
+    return this.resolveSafePathInDir(this.baseDir, rawKey);
+  }
+
+  /**
+   * Busca un archivo existente en `baseDir` y, si no existe, en `legacyReadDirs` en modo solo lectura.
+   */
+  private async resolveReadableFile(rawKey: string): Promise<{
+    objectKey: string;
+    fullPath: string;
+    stats: Stats;
+  } | null> {
+    const candidateRoots = [this.baseDir, ...this.legacyReadDirs];
+    for (const rootDir of candidateRoots) {
+      const { objectKey, fullPath } = this.resolveSafePathInDir(rootDir, rawKey);
+      try {
+        const stats = await fs.stat(fullPath);
+        if (stats.isFile()) {
+          return { objectKey, fullPath, stats };
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          continue;
+        }
+        throw error;
+      }
+    }
+    return null;
   }
 
   async putObject(input: PutObjectInput): Promise<PutObjectResult> {
@@ -58,41 +96,26 @@ export class LocalStorageAdapter implements IStorageService {
   }
 
   async headObject(rawKey: string): Promise<HeadObjectResult | null> {
-    const { objectKey, fullPath } = this.resolveSafePath(rawKey);
-    try {
-      const stats = await fs.stat(fullPath);
-      if (!stats.isFile()) {
-        return null;
-      }
-      return {
-        objectKey,
-        sizeBytes: stats.size,
-        etag: `"${stats.size.toString(16)}-${Math.trunc(stats.mtimeMs).toString(16)}"`,
-        lastModified: stats.mtime,
-      };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return null;
-      }
-      throw error;
+    const resolved = await this.resolveReadableFile(rawKey);
+    if (!resolved) {
+      return null;
     }
+    const { objectKey, stats } = resolved;
+    return {
+      objectKey,
+      sizeBytes: stats.size,
+      etag: `"${stats.size.toString(16)}-${Math.trunc(stats.mtimeMs).toString(16)}"`,
+      lastModified: stats.mtime,
+    };
   }
 
   async getObjectStream(rawKey: string, options?: StreamFileOptions): Promise<StreamFileResult> {
-    const { fullPath } = this.resolveSafePath(rawKey);
-    let stats: Awaited<ReturnType<typeof fs.stat>>;
-    try {
-      stats = await fs.stat(fullPath);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        throw new AppError('Archivo físico no encontrado en el almacenamiento', 404);
-      }
-      throw error;
-    }
-
-    if (!stats.isFile()) {
+    const resolved = await this.resolveReadableFile(rawKey);
+    if (!resolved) {
       throw new AppError('Archivo físico no encontrado en el almacenamiento', 404);
     }
+
+    const { fullPath, stats } = resolved;
 
     const totalBytes = stats.size;
     if (options?.invalidRange) {

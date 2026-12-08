@@ -242,3 +242,118 @@ test.describe('CulturalMediaLightbox Portal Top-Layer en TermList (v0.7.1)', () 
     await assertLightboxNotClippedByContentVisibility(page, { width: 375, height: 667 });
   });
 });
+
+function buildSilentWavBuffer(durationSec = 1): Buffer {
+  const sampleRate = 8000;
+  const numSamples = sampleRate * durationSec;
+  const buf = Buffer.alloc(44 + numSamples);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + numSamples, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate, 28);
+  buf.writeUInt16LE(1, 32);
+  buf.writeUInt16LE(8, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(numSamples, 40);
+  buf.fill(128, 44);
+  return buf;
+}
+
+test.describe('Reproducción de Audio en Móvil dentro de TermRow (P1)', () => {
+  test('reproduce audio HTTP 206 Partial Content al tocar AudioPlayButton en viewport 375x667', async ({
+    page,
+  }) => {
+    const wavBuffer = buildSilentWavBuffer(1);
+    const audioUuid = 'e2e-audio-mobile';
+    const streamStatuses: number[] = [];
+
+    await page.setViewportSize({ width: 375, height: 667 });
+
+    await page.route('**/api/dictionary/semantic-fields/slug/tusrmera*', async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as {
+        sentidos?: Array<{ id: string; medios?: unknown[] }>;
+      };
+      if (Array.isArray(json.sentidos) && json.sentidos[0]) {
+        json.sentidos[0].medios = [
+          {
+            uuid: audioUuid,
+            tipo: 'audio',
+            proposito: 'pronunciacion_lema',
+            mimetype: 'audio/wav',
+            streamUrl: `/api/media/${audioUuid}/stream`,
+            duracionSegundos: 1,
+            hablanteAutor: 'Hablante E2E',
+            varianteDialectal: 'Guambía',
+            descripcionEspanol: 'Audio E2E móvil',
+            licenciaComunitaria: 'Propiedad Intelectual Colectiva del Pueblo Misak',
+          },
+        ];
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(json),
+      });
+    });
+
+    await page.route(`**/api/media/${audioUuid}/stream*`, async (route) => {
+      const request = route.request();
+      const rangeHeader = await request.headerValue('range');
+      if (rangeHeader) {
+        const match = /^bytes=(\d+)-(\d*)$/.exec(rangeHeader.trim());
+        const start = match ? Number(match[1]) : 0;
+        const end = match?.[2]
+          ? Math.min(Number(match[2]), wavBuffer.length - 1)
+          : wavBuffer.length - 1;
+        const slice = wavBuffer.subarray(start, end + 1);
+        await route.fulfill({
+          status: 206,
+          contentType: 'audio/wav',
+          headers: {
+            'accept-ranges': 'bytes',
+            'content-range': `bytes ${start}-${end}/${wavBuffer.length}`,
+            'content-length': String(slice.length),
+            'cache-control': 'public, max-age=3600',
+          },
+          body: slice,
+        });
+        return;
+      }
+
+      await route.fulfill({
+        status: 206,
+        contentType: 'audio/wav',
+        headers: {
+          'accept-ranges': 'bytes',
+          'content-range': `bytes 0-${wavBuffer.length - 1}/${wavBuffer.length}`,
+          'content-length': String(wavBuffer.length),
+          'cache-control': 'public, max-age=3600',
+        },
+        body: wavBuffer,
+      });
+    });
+
+    page.on('response', (response) => {
+      if (response.url().includes(`/api/media/${audioUuid}/stream`)) {
+        streamStatuses.push(response.status());
+      }
+    });
+
+    await page.goto('/campos/tusrmera');
+    const firstRowItem = page.locator('.misak-term-row-item').first();
+    await firstRowItem.waitFor({ state: 'visible' });
+
+    const audioBtn = firstRowItem.locator('button[aria-label*="pronunciación"]').first();
+    await audioBtn.waitFor({ state: 'visible' });
+    await audioBtn.click();
+
+    await expect(audioBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(streamStatuses.some((status) => status === 206)).toBe(true);
+  });
+});

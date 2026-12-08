@@ -39,7 +39,7 @@ const StandaloneFieldLayout = ({ pageTitle, children }: FieldLayoutProps) => {
       </a>
 
       <output aria-live="polite" aria-atomic="true" className="sr-only">
-        {pageTitle} — Misak Dictionary
+        {pageTitle} — Wamtɵrmarɵpik – Diccionario
       </output>
 
       <PublicHeader mainTargetId="main-content" variant="sticky" />

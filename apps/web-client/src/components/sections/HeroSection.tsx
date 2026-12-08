@@ -13,7 +13,7 @@ import { MISAK_BRAND_NAME } from '@/utils/namtrikText';
 const HERO_TEXTS = [
   'Bienvenidos a',
   MISAK_BRAND_NAME,
-  'Diccionario Misak',
+  'Diccionario',
   'Namtrik – Castellano',
 ] as const;
 
@@ -51,14 +51,14 @@ const HeroRotatingHeading = ({
   return (
     <h1
       tabIndex={-1}
-      className="text-fluid-hero font-bold text-white font-display tracking-tight leading-none focus:outline-none"
+      className="text-fluid-hero font-bold text-white font-namtrik tracking-tight leading-none focus:outline-none"
       style={{
         textShadow: '0 2px 10px rgba(0, 0, 0, 0.9), 0 4px 22px rgba(0, 0, 0, 0.78)',
         fontKerning: 'normal',
         fontSynthesis: 'none',
       }}
     >
-      <span className="sr-only">Wamtɵrmarɵpik — Diccionario Misak Namtrik – Castellano</span>
+      <span className="sr-only">Wamtɵrmarɵpik — Diccionario Namtrik – Castellano</span>
       <motion.span
         aria-hidden="true"
         className="inline-block"
@@ -146,6 +146,7 @@ export const HeroSection = () => {
   );
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [slideStatusAnnouncement, setSlideStatusAnnouncement] = useState('');
   const safeIndex = validSlides.length > 0 ? activeIndex % validSlides.length : 0;
   const activeSlide = validSlides[safeIndex] ?? null;
 
@@ -177,13 +178,17 @@ export const HeroSection = () => {
 
   const goToNext = useCallback(() => {
     if (validSlides.length <= 1) return;
-    setActiveIndex((prev) => (prev + 1) % validSlides.length);
-  }, [validSlides.length]);
+    const nextIdx = (safeIndex + 1) % validSlides.length;
+    setActiveIndex(nextIdx);
+    setSlideStatusAnnouncement(`Imagen ${nextIdx + 1} de ${validSlides.length}`);
+  }, [validSlides.length, safeIndex]);
 
   const goToPrevious = useCallback(() => {
     if (validSlides.length <= 1) return;
-    setActiveIndex((prev) => (prev - 1 + validSlides.length) % validSlides.length);
-  }, [validSlides.length]);
+    const nextIdx = (safeIndex - 1 + validSlides.length) % validSlides.length;
+    setActiveIndex(nextIdx);
+    setSlideStatusAnnouncement(`Imagen ${nextIdx + 1} de ${validSlides.length}`);
+  }, [validSlides.length, safeIndex]);
 
   // Auto-rotación determinista del carrusel exclusivamente cuando !isImageRotationPaused y >= 2 slides
   useEffect(() => {
@@ -444,32 +449,9 @@ export const HeroSection = () => {
                 )}
               </button>
 
-              {config.showIndicators && (
-                <div className="flex items-center">
-                  {validSlides.map((slide, idx) => {
-                    const isCurrent = idx === safeIndex;
-                    return (
-                      <button
-                        key={slide.slideId}
-                        type="button"
-                        onClick={() => setActiveIndex(idx)}
-                        aria-current={isCurrent ? 'true' : undefined}
-                        aria-label={`Mostrar imagen ${idx + 1} de ${validSlides.length}`}
-                        className="group inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full bg-transparent border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/85 cursor-pointer [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.88))]"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`block rounded-full transition-all ${
-                            isCurrent
-                              ? 'w-4 h-1.5 bg-[#FF5E99]'
-                              : 'w-1.5 h-1.5 bg-white/70 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-white group-focus-visible:bg-white'
-                          }`}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <output aria-live="polite" aria-atomic="true" className="sr-only">
+                {slideStatusAnnouncement}
+              </output>
 
               <button
                 type="button"
