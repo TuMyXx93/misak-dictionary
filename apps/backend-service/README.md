@@ -1,7 +1,7 @@
 # Backend Service — Diccionario Misak
 
 **Última Actualización**: 2026-12-08  
-**Versión**: `0.7.1`  
+**Versión**: `0.8.0`  
 **Paquete**: `@misak/backend-service`
 
 Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18** bajo principios estrictos de **Clean Architecture** y **ESM** en TypeScript 5.9.
@@ -87,7 +87,7 @@ apps/backend-service/
 
 | Método | Ruta | Acceso | Descripción |
 | --- | --- | --- | --- |
-| `GET` | `/` | Público | Metadatos del servicio, versión (`0.7.1`) e índice de prefijos |
+| `GET` | `/` | Público | Metadatos del servicio, versión (`0.8.0`) e índice de prefijos |
 | `GET` | `/health` | Público (exento de `edgeProxyGuard`) | Liveness puro de proceso y `uptime` (sin consultar PostgreSQL) |
 | `GET` | `/health/ready` | Protegido por `edgeProxyGuard` | Readiness real contra PostgreSQL (`200` / `503`) |
 | `GET` | `/api/public/status` | Público (`no-store`) | Estado efectivo de `PUBLIC_ACCESS_ENABLED` e indicación editorial |

@@ -4,6 +4,7 @@
 [![Code Quality](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/lint.yml/badge.svg)](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/lint.yml)
 [![Build](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/build.yml/badge.svg)](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/build.yml)
 [![codecov](https://codecov.io/gh/TuMyXx93/misak-dictionary/branch/main/graph/badge.svg)](https://codecov.io/gh/TuMyXx93/misak-dictionary)
+[![Version](https://img.shields.io/badge/Version-0.8.0-e52d6d.svg)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/Node.js-24.15.0_LTS-339933.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6.svg)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19.2-61DAFB.svg)](https://react.dev/)
