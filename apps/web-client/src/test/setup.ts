@@ -86,7 +86,7 @@ afterEach(() => {
 // Mock useRotatingText to synchronously return a stable title for tests
 vi.mock('@/hooks/useRotatingText', () => ({
   useRotatingText: () => ({
-    displayText: 'Diccionario Misak',
+    displayText: 'Diccionario',
     isVisible: true,
   }),
 }));

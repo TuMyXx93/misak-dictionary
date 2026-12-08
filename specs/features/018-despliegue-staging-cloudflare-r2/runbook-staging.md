@@ -1,6 +1,6 @@
 # Runbook Operativo — Despliegue Staging \$0 USD (`Wamtɵrmarɵpik`)
 
-> **Arquitectura A (`ADR-0013` / `Spec 018`):** Cloudflare Pages (SPA + PWA + Pages Functions BFF) → Render Free (`misak-dictionary-api-staging` Docker) → Neon Free (PostgreSQL 18.x) + Cloudflare R2 (bucket privado, 0 USD egress).
+> **Arquitectura A (`ADR-0013` / `Spec 018`):** Cloudflare Pages (SPA + PWA + Pages Functions BFF en `https://<PUBLIC_DOMAIN>`) → Render Docker (`<BACKEND_SERVICE>` en `https://<BACKEND_ORIGIN>`) → Neon PostgreSQL 18.x + Cloudflare R2 (`<R2_MEDIA_BUCKET>`, bucket privado, 0 USD egress).
 >
 > **Regla de oro:** Usar `VITE_ROBOTS_POLICY=noindex` durante evaluación/staging y **nunca** almacenar secretos reales en Git.
 
@@ -49,17 +49,17 @@ export NEON_DIRECT_DATABASE_URL="postgresql://<USER>:<PASSWORD>@<EP_HOST>.<REGIO
 ## 2. Almacenamiento: Cloudflare R2 (Bucket privado)
 
 1. En **Cloudflare Dashboard → R2 Object Storage → Create bucket**:
-   - **Name:** `misak-staging-media` (o nombre elegido).
+   - **Name:** `<R2_MEDIA_BUCKET>` (nombre privado de entorno).
    - **Location:** Automatic (o ENAM cercano a Render/Neon).
-   - **Public Access / r2.dev subdomain:** **Deshabilitado** (todo acceso pasa por URLs prefirmadas `302` emitidas por Render).
+   - **Public Access / r2.dev subdomain:** **Deshabilitado** (todo acceso pasa por URLs prefirmadas `302` emitidas por el backend).
 
-2. En **Bucket → Settings → CORS Policy → Edit CORS policy**, pega este JSON exacto (reemplaza `<TU_PROYECTO>` cuando conozcas el subdominio `*.pages.dev`):
+2. En **Bucket → Settings → CORS Policy → Edit CORS policy**, pega este JSON exacto (reemplaza `<PUBLIC_DOMAIN>` con tu dominio asignado):
 
 ```json
 [
   {
     "AllowedOrigins": [
-      "https://<TU_PROYECTO>.pages.dev"
+      "https://<PUBLIC_DOMAIN>"
     ],
     "AllowedMethods": [
       "GET",
@@ -92,8 +92,8 @@ export NEON_DIRECT_DATABASE_URL="postgresql://<USER>:<PASSWORD>@<EP_HOST>.<REGIO
      - Action: **Delete uploaded objects** after **`30` days**.
 
 4. En **R2 → Manage R2 API Tokens → Create API Token**, crea **dos tokens acotados**:
-   - **Token A (Runtime Render):** Permission `Object Read & Write`, Apply to specific bucket `misak-staging-media`. Anota `Access Key ID` (`S3_ACCESS_KEY_ID`) y `Secret Access Key` (`S3_SECRET_ACCESS_KEY`).
-   - **Token B (GitHub Actions Backup):** Permission `Object Read & Write`, Apply to specific bucket `misak-staging-media`. Anota `R2_BACKUP_ACCESS_KEY_ID` y `R2_BACKUP_SECRET_ACCESS_KEY`.
+   - **Token A (Runtime Backend):** Permission `Object Read & Write`, Apply to specific bucket `<R2_MEDIA_BUCKET>`. Anota `Access Key ID` (`S3_ACCESS_KEY_ID`) y `Secret Access Key` (`S3_SECRET_ACCESS_KEY`).
+   - **Token B (GitHub Actions Backup):** Permission `Object Read & Write`, Apply to specific bucket `<R2_MEDIA_BUCKET>`. Anota `R2_BACKUP_ACCESS_KEY_ID` y `R2_BACKUP_SECRET_ACCESS_KEY`.
    - Endpoint S3 de R2: `https://<CF_ACCOUNT_ID>.r2.cloudflarestorage.com`.
 
 ---
@@ -105,7 +105,7 @@ Con `NEON_DIRECT_DATABASE_URL` (directa, **sin `-pooler`**) exportada en tu shel
 ```bash
 export DATABASE_URL="$NEON_DIRECT_DATABASE_URL"
 
-# 1. Aplicar las 18 migraciones idempotentes (0001..0018)
+# 1. Aplicar las 19 migraciones idempotentes (0001..0019)
 pnpm --filter @misak/backend-service exec prisma migrate deploy
 
 # 2. Seed de estructura base (roles, permisos, settings, campos iniciales)
@@ -129,23 +129,23 @@ pnpm --filter @misak/backend-service equivalencias:sync
 
 ---
 
-## 4. Backend: Render Free (Blueprint [`render.yaml`](file:///home/tumidev/developments/misak-dictionary/render.yaml))
+## 4. Backend: Render Docker (Blueprint [`render.yaml`](../../../render.yaml))
 
 1. En **Render Dashboard → Blueprints → New Blueprint Instance**:
    - Selecciona el repositorio y rama `dev` (o la rama de despliegue configurada).
-   - Render detectará [`render.yaml`](file:///home/tumidev/developments/misak-dictionary/render.yaml) (`runtime: docker`, `plan: free`, `dockerContext: .`, `dockerfilePath: ./apps/backend-service/Dockerfile`, `healthCheckPath: /health`).
+   - Render detectará [`render.yaml`](../../../render.yaml) (`runtime: docker`, `plan: free`, `dockerContext: .`, `dockerfilePath: ./apps/backend-service/Dockerfile`, `healthCheckPath: /health`).
 2. Carga manualmente los valores `sync: false`:
    - `DATABASE_URL`: cadena **pooled (`-pooler`)** de Neon.
-   - `CORS_ORIGIN`: temporalmente `https://localhost` (se actualizará en el Paso 5 al conocer `https://<TU_PROYECTO>.pages.dev`).
+   - `CORS_ORIGIN`: temporalmente `https://localhost` (se actualizará en el Paso 5 al conocer `https://<PUBLIC_DOMAIN>`).
    - `JWT_SECRET`, `JWT_REFRESH_SECRET`, `EDGE_PROXY_SECRET`: generados en el Paso 0.
-   - `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`: Token A de R2.
+   - `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`: Token A de R2 (`<R2_MEDIA_BUCKET>`).
    - `ROOT_BOOTSTRAP_EMAIL`, `ROOT_BOOTSTRAP_PASSWORD`: del Paso 0 (temporales).
-3. Espera a que el primer build Docker (`node:24.15.0-slim`) pase el health check y anota la URL del servicio: `https://<TU_SERVICIO_RENDER>.onrender.com`.
+3. Espera a que el primer build Docker (`node:24.15.0-slim`) pase el health check y anota el origen privado del servicio (`https://<BACKEND_ORIGIN>`). En despliegues locales Docker (`docker/compose.yml` y `docker/compose.prod.yml`), el volumen persistente `media_data` se monta en `storage/media` (con fallback de solo lectura en `LocalStorageAdapter` hacia `uploads/media` para compatibilidad con activos locales heredados).
 
-Verificación rápida de seguridad en Render:
+Verificación rápida de seguridad en el origen backend:
 
 ```bash
-export BACKEND_ORIGIN="https://<TU_SERVICIO_RENDER>.onrender.com"
+export BACKEND_ORIGIN="https://<BACKEND_ORIGIN>"
 
 # 1. /health debe responder 200 sin secreto (liveness puro, sin BD)
 curl -i "$BACKEND_ORIGIN/health"
@@ -172,12 +172,12 @@ curl -i -H "X-Misak-Edge-Secret: $EDGE_PROXY_SECRET" "$BACKEND_ORIGIN/health/rea
      - `VITE_API_URL` = `` *(vacío explícito o usar workflow fallback si la UI no admite vacío; sin `localhost`)*
      - `VITE_ROBOTS_POLICY` = `noindex`
    - **Runtime Bindings / Variables de Pages Functions:**
-     - `BACKEND_ORIGIN` = `https://<TU_SERVICIO_RENDER>.onrender.com`
-     - `EDGE_PROXY_SECRET` = `<mismo secreto de Render>` *(marcar como Secret / Encrypt)*
-3. Al completar el primer deploy, anota la URL asignada: `https://<TU_PROYECTO>.pages.dev`.
+     - `BACKEND_ORIGIN` = `https://<BACKEND_ORIGIN>`
+     - `EDGE_PROXY_SECRET` = `<mismo secreto del backend>` *(marcar como Secret / Encrypt)*
+3. Al completar el primer deploy, anota la URL asignada: `https://<PUBLIC_DOMAIN>`.
 4. **Cierra el triángulo CORS (paso obligatorio):**
-   - En **Render** → actualiza `CORS_ORIGIN=https://<TU_PROYECTO>.pages.dev` (trigger deploy).
-   - En **R2 CORS Policy** → confirma `AllowedOrigins: ["https://<TU_PROYECTO>.pages.dev"]`.
+   - En **Render** → actualiza `CORS_ORIGIN=https://<PUBLIC_DOMAIN>` (trigger deploy).
+   - En **R2 CORS Policy** → confirma `AllowedOrigins: ["https://<PUBLIC_DOMAIN>"]`.
 
 ### Flujo alternativo si el builder nativo de Pages falla por Node `24.15.0`
 Configura en **GitHub → Settings → Secrets and variables → Actions** los 3 secretos:
@@ -194,11 +194,11 @@ Y ejecuta manualmente **Actions → Deploy Web Staging to Cloudflare Pages (Fall
 1. Verifica que `C4.S6.E021` (`Gastropoda`) responde desde el borde público:
 
 ```bash
-export PAGES_URL="https://<TU_PROYECTO>.pages.dev"
+export PAGES_URL="https://<PUBLIC_DOMAIN>"
 curl -sS "$PAGES_URL/api/dictionary/words/search?q=Gastropoda" | grep -E "C4\.S6\.E021|Gastropoda"
 ```
 
-2. Inicia sesión en `https://<TU_PROYECTO>.pages.dev/admin/login` con `ROOT_BOOTSTRAP_EMAIL` y `ROOT_BOOTSTRAP_PASSWORD`:
+2. Inicia sesión en `https://<PUBLIC_DOMAIN>/admin/login` con `ROOT_BOOTSTRAP_EMAIL` y `ROOT_BOOTSTRAP_PASSWORD`:
    - El sistema exigirá rotación obligatoria de contraseña en el primer ingreso (`mustChangePassword: true`).
 3. **Retira de inmediato las variables de bootstrap de Render:**
    - Elimina `ROOT_BOOTSTRAP_EMAIL` y `ROOT_BOOTSTRAP_PASSWORD` en Render Environment Variables y guarda (dispara redeploy limpio).
@@ -211,18 +211,18 @@ curl -sS "$PAGES_URL/api/dictionary/words/search?q=Gastropoda" | grep -E "C4\.S6
 ### Monitor keep-warm operativo (`cron-job.org`, activo 24/7)
 Configuración activa en `cron-job.org` (plan gratuito):
 - **Título:** `Keep-warm Diccionario Misak API`
-- **Endpoint:** `GET https://misak-dictionary-api-staging.onrender.com/health` *(exento de `edgeProxyGuard`; liveness puro que **no** consulta PostgreSQL ni despierta Neon Free)*
+- **Endpoint:** `GET https://<BACKEND_ORIGIN>/health` *(exento de `edgeProxyGuard`; liveness puro que **no** consulta PostgreSQL ni despierta Neon Free)*
 - **Frecuencia:** cada `10 minutos` (`*/10 * * * *`, zona horaria `America/Bogota`, 24/7 — único servicio en Render Free, consumo máximo `744 h/mes <= 750 h/mes`)
 - **Timeout:** `30 segundos`
 - **Notificaciones:** correo electrónico tras `3` fallos consecutivos, al recuperarse tras fallo y al deshabilitarse por fallos continuos
 - **Expectativa:** HTTP `200` (`{ "status": "ok" }`)
 
-### Respaldo diario cifrado en R2 ([`.github/workflows/backup-db.yml`](file:///home/tumidev/developments/misak-dictionary/.github/workflows/backup-db.yml))
+### Respaldo diario cifrado en R2 ([`.github/workflows/backup-db.yml`](../../../.github/workflows/backup-db.yml))
 1. Carga en **GitHub → Settings → Secrets and variables → Actions**:
    - `NEON_DIRECT_DATABASE_URL` (directa **sin `-pooler`**)
    - `BACKUP_ENCRYPTION_PASSPHRASE` (del Paso 0)
    - `R2_ENDPOINT` (`https://<CF_ACCOUNT_ID>.r2.cloudflarestorage.com`)
-   - `R2_BUCKET` (`misak-staging-media`)
+   - `R2_BUCKET` (`<R2_MEDIA_BUCKET>`)
    - `R2_BACKUP_ACCESS_KEY_ID` (Token B)
    - `R2_BACKUP_SECRET_ACCESS_KEY` (Token B)
 2. Ejecuta **Actions → Backup PostgreSQL Staging to R2 → Run workflow** y confirma ejecución verde (`postgres:18-alpine` → `.dump.enc` + `.sha256` en `backups/db/`).
@@ -247,7 +247,7 @@ rm -f "<ARCHIVO>.dump"
 
 ```bash
 # Configurar remoto "r2-misak" una vez (type=s3, provider=Cloudflare, endpoint=https://<CF_ACCOUNT_ID>.r2.cloudflarestorage.com)
-rclone sync r2-misak:misak-staging-media ./backups-locales/r2-misak-staging --fast-list --transfers 8
+rclone sync r2-misak:<R2_MEDIA_BUCKET> ./backups-locales/r2-misak-staging --fast-list --transfers 8
 ```
 
 ---

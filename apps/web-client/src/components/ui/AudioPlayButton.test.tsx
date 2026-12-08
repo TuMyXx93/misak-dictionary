@@ -141,4 +141,23 @@ describe('AudioPlayButton', () => {
 
     expect(screen.getByText('Pronunciar')).toBeDefined();
   });
+
+  it('coloca aria-live="polite" fuera del <button> en un span sr-only hermano y tolera rechazo de play()', () => {
+    mockCurrentTrackId = 'audio-123';
+    mockPlaybackState = 'loading';
+    mockIsLoading = vi.fn((id: string) => id === 'audio-123');
+    mockPlay.mockRejectedValueOnce(new Error('Playback interrupted'));
+
+    const { container } = render(
+      <AudioPlayButton trackId="audio-123" audioUrl="/api/media/audio-123/stream" lema="m+y" />,
+    );
+
+    const button = screen.getByRole('button');
+    expect(button.getAttribute('aria-live')).toBeNull();
+    const liveSpan = container.querySelector('span[aria-live="polite"].sr-only');
+    expect(liveSpan).not.toBeNull();
+    expect(liveSpan?.textContent).toBe('Cargando pronunciación en Namtrik de m+y');
+
+    expect(() => fireEvent.click(button)).not.toThrow();
+  });
 });

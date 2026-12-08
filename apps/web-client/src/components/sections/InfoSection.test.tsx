@@ -19,19 +19,21 @@ describe('InfoSection', () => {
     expect(title.tagName).toBe('H2');
   });
 
-  it('muestra el contenido descriptivo completo', () => {
-    render(<InfoSection />);
+  it('muestra el contenido descriptivo completo con palabras Misak en cursiva', () => {
+    const { container } = render(<InfoSection />);
 
-    const content = screen.getByText(/El Diccionario Misak no es solo una colección de palabras/i);
-    expect(content).toBeInTheDocument();
+    const paragraph = container.querySelector('#territorio-metafora p');
+    expect(paragraph).toBeInTheDocument();
+    expect(paragraph).toHaveTextContent(TEXTS.INFO.CONTENT);
+    const italics = Array.from(container.querySelectorAll('i[lang="gum"]'));
+    expect(italics.map((el) => el.textContent)).toEqual(['Misak', 'Misak', 'Misak']);
   });
 
   it('usa las constantes de texto correctamente', () => {
-    render(<InfoSection />);
+    const { container } = render(<InfoSection />);
 
-    // Verifica que ambos textos de las constantes estén presentes
     expect(screen.getByText(TEXTS.INFO.TITLE)).toBeInTheDocument();
-    expect(screen.getByText(TEXTS.INFO.CONTENT)).toBeInTheDocument();
+    expect(container.querySelector('#territorio-metafora p')).toHaveTextContent(TEXTS.INFO.CONTENT);
   });
 
   it('aplica las clases de estilo correctas a la sección y región accesible', () => {
@@ -45,13 +47,13 @@ describe('InfoSection', () => {
   });
 
   it('aplica estilos de tipografía adecuados con escala fluida y contraste AAA (R-010, R-011)', () => {
-    render(<InfoSection />);
+    const { container } = render(<InfoSection />);
 
     const title = screen.getByText(TEXTS.INFO.TITLE);
     expect(title).toHaveClass('text-fluid-h2', 'font-display', 'font-bold', 'text-white');
     expect(title).not.toHaveClass('text-primary');
 
-    const content = screen.getByText(TEXTS.INFO.CONTENT);
+    const content = container.querySelector('#territorio-metafora p');
     expect(content).toHaveClass('text-lg', 'md:text-xl', 'text-gray-200');
   });
 

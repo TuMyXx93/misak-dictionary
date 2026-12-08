@@ -84,8 +84,9 @@ interface AbbreviationPillProps {
 const StaticAbbreviationPill = ({ item, sizeClasses }: AbbreviationPillProps) => (
   <abbr
     title={`${item.codigo}: ${item.etiquetaCompleta}`}
+    style={{ fontSynthesis: 'none' }}
     className={cn(
-      'no-underline inline-flex items-center gap-1 font-mono font-medium rounded-md border cursor-default',
+      'no-underline inline-flex items-center gap-1 font-sans italic font-medium rounded-md border cursor-default',
       sizeClasses,
       STATIC_BADGE_TONE_CLASSES,
     )}
@@ -291,7 +292,7 @@ const AbbreviationPill = ({ item, sizeClasses }: AbbreviationPillProps) => {
         <div className="flex items-center gap-2 mb-1">
           <span
             className={cn(
-              'text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded shrink-0',
+              'text-[11px] font-sans italic font-semibold px-1.5 py-0.5 rounded shrink-0',
               pillToneClasses,
             )}
           >
@@ -346,8 +347,9 @@ const AbbreviationPill = ({ item, sizeClasses }: AbbreviationPillProps) => {
           setIsOpen(true);
         }}
         onBlur={scheduleClose}
+        style={{ fontSynthesis: 'none' }}
         className={cn(
-          'inline-flex items-center gap-1 font-mono font-medium rounded-md border transition-all duration-150 cursor-pointer',
+          'inline-flex items-center gap-1 font-sans italic font-medium rounded-md border transition-all duration-150 cursor-pointer',
           'hover:ring-2 hover:ring-current/25 focus:outline-none focus:ring-2 focus:ring-offset-1',
           sizeClasses,
           badgeToneClasses,

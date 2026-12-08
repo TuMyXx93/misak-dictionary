@@ -103,8 +103,9 @@ describe('HeroSection', () => {
 
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1).toHaveAttribute('tabindex', '-1');
-    expect(h1.textContent).toContain('Wamtɵrmarɵpik — Diccionario Misak Namtrik – Castellano');
-    expect(screen.getByText('Diccionario Misak')).toBeInTheDocument();
+    expect(h1).toHaveClass('font-namtrik');
+    expect(h1.textContent).toContain('Wamtɵrmarɵpik — Diccionario Namtrik – Castellano');
+    expect(screen.getByText('Diccionario')).toBeInTheDocument();
 
     const scrollIcon = container.querySelector('svg path[d*="M19 14l-7 7"]');
     expect(scrollIcon).toBeInTheDocument();
@@ -154,8 +155,9 @@ describe('HeroSection', () => {
       screen.getByRole('button', { name: 'Reanudar presentación de imágenes del hero' }),
     ).toBeInTheDocument();
 
-    // Avanza a diapositiva secundaria (fetchPriority="low")
+    // Avanza a diapositiva secundaria (fetchPriority="low") y actualiza región aria-live
     fireEvent.click(nextBtn);
+    expect(controls.querySelector('output')).toHaveTextContent('Imagen 2 de 3');
     await waitFor(() => {
       const secondImg = container.querySelector('img[alt="Paisaje Misak 2"]');
       expect(secondImg).toBeInTheDocument();
@@ -172,7 +174,7 @@ describe('HeroSection', () => {
     });
   });
 
-  it('renderiza controles minimalistas sin cápsula ni backdrop-blur y mantiene indicadores visibles en móvil (R-022)', () => {
+  it('renderiza únicamente 3 controles minimalistas sin puntos paginadores ni backdrop-blur (R-008, R-022)', () => {
     mockHeroResponse = {
       config: BASE_CONFIG,
       slides: [makeSlide(1), makeSlide(2)],
@@ -185,12 +187,17 @@ describe('HeroSection', () => {
     expect(controls.className).not.toContain('bg-black/55');
     expect(controls.className).not.toContain('border-white/15');
 
-    const dot1 = screen.getByRole('button', { name: 'Mostrar imagen 1 de 2' });
-    const dot2 = screen.getByRole('button', { name: 'Mostrar imagen 2 de 2' });
-    expect(dot1.parentElement).toBeInTheDocument();
-    expect(dot1.parentElement?.className).not.toContain('hidden');
-    expect(dot1).toHaveClass('min-w-[44px]', 'min-h-[44px]');
-    expect(dot2).toHaveClass('min-w-[44px]', 'min-h-[44px]');
+    expect(controls.querySelectorAll('button')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /Mostrar imagen/i })).toBeNull();
+
+    // Anuncio SR accesible solo tras navegación manual
+    const liveStatus = controls.querySelector('output[aria-live="polite"]');
+    expect(liveStatus).toBeInTheDocument();
+    expect(liveStatus).toHaveTextContent('');
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente imagen del hero' }));
+    expect(liveStatus).toHaveTextContent('Imagen 2 de 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Imagen anterior del hero' }));
+    expect(liveStatus).toHaveTextContent('Imagen 1 de 2');
 
     // Chip de créditos sin backdrop-blur-xs
     const credits = screen.getByText(/Foto: Fotógrafo 1/i);

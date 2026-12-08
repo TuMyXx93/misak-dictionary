@@ -84,7 +84,7 @@ services:
     volumes:
       - ../apps/backend-service/src:/app/apps/backend-service/src
       - ../apps/backend-service/prisma:/app/apps/backend-service/prisma
-      - media_data:/app/apps/backend-service/uploads/media
+      - media_data:/app/apps/backend-service/storage/media
     ports:
       - '${API_PORT:-3001}:3000'
     networks: [backend]

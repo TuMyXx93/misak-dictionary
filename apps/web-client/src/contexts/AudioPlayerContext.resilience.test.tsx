@@ -7,6 +7,7 @@ interface MockAudioInstance {
   src: string;
   preload: string;
   currentTime: number;
+  readyState: number;
   paused: boolean;
   ended: boolean;
   error: MediaError | null;
@@ -30,6 +31,7 @@ describe('AudioPlayerContext mobile resilience & race guards', () => {
       src: '',
       preload: 'auto',
       currentTime: 0,
+      readyState: 4,
       paused: true,
       ended: false,
       error: null,
@@ -73,15 +75,12 @@ describe('AudioPlayerContext mobile resilience & race guards', () => {
     <AudioPlayerProvider>{children}</AudioPlayerProvider>
   );
 
-  it('ignora doble toque mientras el mismo track está en estado loading (evita AbortError)', async () => {
-    let resolveFirstPlay: (() => void) | undefined;
+  it('permite cancelar limpiamente al tocar de nuevo el mismo botón mientras está en estado loading', async () => {
+    let rejectFirstPlay: ((err: unknown) => void) | undefined;
     audioInstance.play.mockImplementationOnce(
       () =>
-        new Promise<void>((resolve) => {
-          resolveFirstPlay = () => {
-            audioInstance.paused = false;
-            resolve();
-          };
+        new Promise<void>((_resolve, reject) => {
+          rejectFirstPlay = reject;
         }),
     );
 
@@ -95,20 +94,52 @@ describe('AudioPlayerContext mobile resilience & race guards', () => {
     expect(result.current.playbackState).toBe('loading');
     expect(result.current.currentTrackId).toBe('track-1');
 
-    // Segundo toque rápido sobre el mismo botón mientras carga
+    // Segundo toque sobre el mismo botón mientras carga -> cancela limpiamente
     await act(async () => {
       await result.current.play('track-1', '/api/media/uuid-1/stream');
     });
 
-    expect(audioInstance.play).toHaveBeenCalledTimes(1);
-    expect(audioInstance.load).not.toHaveBeenCalled();
+    expect(result.current.playbackState).toBe('idle');
+    expect(result.current.currentTrackId).toBeNull();
+    expect(audioInstance.pause).toHaveBeenCalled();
 
+    // Un AbortError rezagado de la reproducción cancelada no debe pasar a estado error
     await act(async () => {
-      resolveFirstPlay?.();
+      const abortErr = new Error('Playback canceled');
+      abortErr.name = 'AbortError';
+      rejectFirstPlay?.(abortErr);
       await firstAttempt;
     });
 
+    expect(result.current.playbackState).toBe('idle');
+    expect(result.current.errorMessage).toBeNull();
+  });
+
+  it('no aborta play() si asignar currentTime = 0 lanza InvalidStateError en iOS/WebKit', async () => {
+    let currentTimeValue = 0;
+    Object.defineProperty(audioInstance, 'currentTime', {
+      configurable: true,
+      get: () => currentTimeValue,
+      set: (val: number) => {
+        if (val === 0) {
+          const err = new Error('Invalid state');
+          err.name = 'InvalidStateError';
+          throw err;
+        }
+        currentTimeValue = val;
+      },
+    });
+
+    const { result } = renderHook(() => useAudioPlayer(), { wrapper });
+
+    await act(async () => {
+      await result.current.play('track-webkit', '/api/media/uuid-webkit/stream');
+    });
+
+    expect(audioInstance.src).toBe('/api/media/uuid-webkit/stream');
+    expect(audioInstance.play).toHaveBeenCalledTimes(1);
     expect(result.current.playbackState).toBe('playing');
+    expect(result.current.currentTrackId).toBe('track-webkit');
   });
 
   it('ignora AbortError obsoleto cuando se cambia de pista mientras la anterior sigue cargando', async () => {

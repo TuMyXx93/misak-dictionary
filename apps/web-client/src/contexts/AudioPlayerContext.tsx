@@ -21,6 +21,17 @@ import {
 
 export type AudioPlaybackState = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
+function safeResetCurrentTime(audio: HTMLAudioElement): void {
+  if (typeof audio.readyState === 'number' && audio.readyState === 0) {
+    return;
+  }
+  try {
+    audio.currentTime = 0;
+  } catch {
+    // WebKit/iOS Safari puede lanzar InvalidStateError si el medio aún no es seekable
+  }
+}
+
 export interface AudioPlayerContextValue {
   /** ID o UUID del audio actualmente cargado o reproduciéndose */
   currentTrackId: string | null;
@@ -131,7 +142,7 @@ export const AudioPlayerProvider = ({ children }: AudioPlayerProviderProps) => {
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
-      audio.currentTime = 0;
+      safeResetCurrentTime(audio);
     }
     setCurrentTrackId(null);
     setErrorMessage(null);
@@ -178,7 +189,8 @@ export const AudioPlayerProvider = ({ children }: AudioPlayerProviderProps) => {
       // Si se pulsa sobre el mismo track activo
       if (currentTrackId === trackId) {
         if (playbackStateRef.current === 'loading') {
-          // Evita que un doble toque rápido en móvil aborte una carga en curso y dispare AbortError
+          // Permite cancelar limpiamente una carga colgada sin dejar el spinner bloqueado
+          stop();
           return;
         }
 
@@ -199,8 +211,8 @@ export const AudioPlayerProvider = ({ children }: AudioPlayerProviderProps) => {
           const seq = ++playSeqRef.current;
           updatePlaybackState('loading');
           setErrorMessage(null);
+          safeResetCurrentTime(audio);
           audio.src = srcUrl;
-          audio.load();
           await runPlaybackAttempt(audio, seq, 'Error al reproducir el archivo de audio');
           return;
         }
@@ -210,7 +222,7 @@ export const AudioPlayerProvider = ({ children }: AudioPlayerProviderProps) => {
       const seq = ++playSeqRef.current;
       updatePlaybackState('loading');
       audio.pause();
-      audio.currentTime = 0;
+      safeResetCurrentTime(audio);
 
       // Notificar a reproductores de video culturales para exclusión mutua audiovisual
       if (typeof window !== 'undefined') {
@@ -228,7 +240,7 @@ export const AudioPlayerProvider = ({ children }: AudioPlayerProviderProps) => {
         'Error al iniciar la reproducción del audio comunitario',
       );
     },
-    [currentTrackId, pause, runPlaybackAttempt, updatePlaybackState],
+    [currentTrackId, pause, runPlaybackAttempt, stop, updatePlaybackState],
   );
 
   const isPlaying = useCallback(

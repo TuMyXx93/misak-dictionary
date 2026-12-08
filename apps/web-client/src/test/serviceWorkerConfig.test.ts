@@ -27,6 +27,9 @@ describe('Service Worker & Robots Isolation (R-023, R-024)', () => {
     expect(content).toContain('cleanupOutdatedCaches: true');
     expect(content).toContain('webp');
     expect(content).not.toContain('misak-cultural-media-v2');
+    expect(content).not.toContain('icon.svg');
+    expect(content).toContain("name: 'Wamtɵrmarɵpik – Diccionario'");
+    expect(content).toContain("src: '/icon-maskable-512x512.png'");
 
     // Reglas Workbox image-only para stream mismo origen (Spec 020 T-012 / R-005)
     expect(content).toContain("request.destination !== 'image'");
@@ -132,5 +135,28 @@ describe('Service Worker & Robots Isolation (R-023, R-024)', () => {
       const blockedRes = new Response('blocked', { status: 200, headers });
       expect(await cacheWillUpdate({ response: blockedRes })).toBeNull();
     }
+  });
+
+  it('index.html y index.css configuran Andika WOFF2-only sin Spline Sans e íconos oficiales del escudo (Spec 021 R-001, R-006, R-009)', () => {
+    const htmlPath = resolve(import.meta.dirname, '../../index.html');
+    const html = readFileSync(htmlPath, 'utf-8');
+    expect(html).toContain('<title>Wamtɵrmarɵpik – Diccionario</title>');
+    expect(html).toContain('<link rel="icon" href="/favicon.ico"');
+    expect(html).toContain('<link rel="apple-touch-icon"');
+    expect(html).toContain('Noto+Sans');
+    expect(html).not.toContain('Spline+Sans');
+
+    const cssPath = resolve(import.meta.dirname, '../index.css');
+    const css = readFileSync(cssPath, 'utf-8');
+    expect(css).not.toContain("local('Noto Sans')");
+    expect(css).not.toContain('cyrillic');
+    expect(css).not.toContain('vietnamese');
+    expect(css).not.toContain('.woff)');
+    expect(
+      css.match(
+        /@fontsource\/andika\/files\/andika-latin(?:-ext)?-\d{3}-(?:normal|italic)\.woff2/g,
+      ),
+    ).toHaveLength(8);
+    expect(css).toContain("--font-namtrik: 'Andika', 'Noto Sans', sans-serif;");
   });
 });

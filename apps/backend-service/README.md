@@ -1,7 +1,7 @@
 # Backend Service — Diccionario Misak
 
-**Última Actualización**: 2026-12-04  
-**Versión**: `0.6.0`  
+**Última Actualización**: 2026-12-08  
+**Versión**: `0.7.1`  
 **Paquete**: `@misak/backend-service`
 
 Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18** bajo principios estrictos de **Clean Architecture** y **ESM** en TypeScript 5.9.
@@ -18,7 +18,7 @@ Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado so
 | **Seguridad & Auth** | `@node-rs/argon2` · `jsonwebtoken` · `bcryptjs` | Hashing primario **Argon2id** (parámetros OWASP); `bcryptjs` reservado exclusivamente para verificación y rehash transparente de hashes heredados en login; access token JWT HS256 (15 min) + refresh token opaco en cookie `HttpOnly` (7 días) con rotación *single-flight* |
 | **Validación & Config** | Zod `4.3` · `yaml` `2.9` | Validación tipada de variables de entorno al arranque (`src/shared/config/env.ts`), DTOs HTTP y manifiestos de taxonomía/léxico |
 | **Medios & Imágenes** | `sharp` | Auto-rotación `.rotate()`, stripping EXIF/GPS/IPTC, bloqueo SVG y generación de 4 perfiles WebP (`thumb_320`, `card_640`, `medium_1024`, `hero_1600`) |
-| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `650` pruebas unitarias/API aisladas en `86` suites con cobertura V8 y `5` suites de integración (`32` tests) contra contenedores PostgreSQL 18 reales |
+| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `701` pruebas unitarias/API aisladas en `93` suites con cobertura V8 (`> 87 %` stmts / `> 88 %` lines) y `5` suites de integración (`32` tests) contra contenedores PostgreSQL 18 reales |
 
 ---
 
@@ -42,12 +42,12 @@ apps/backend-service/
 └── src/
     ├── domain/                 # Entidades de negocio e interfaces de puerto (I*Repository, I*Service)
     ├── application/            # Casos de uso puros y DTOs/esquemas Zod de aplicación
-    ├── infrastructure/         # Adaptadores Prisma, Argon2id/JWT, almacenamiento local de medios y MagicByteValidator
-    ├── presentation/           # Controladores base, middlewares de autenticación/RBAC y rutas /auth y /api/media
-    ├── api/                    # Grupos de rutas modulares (/api/dictionary y /api/admin/*)
-    ├── shared/                 # Configuración env (Zod), errores operacionales (AppError), RBAC, auditoría
+    ├── infrastructure/         # Adaptadores Prisma, Argon2id/JWT, almacenamiento S3/R2, caching (`RefreshGraceStore`, `rbacMicroCache`, `RatifiedMediaMetaCache`) y MagicByteValidator
+    ├── presentation/           # Controladores base, `edgeProxyGuard`, `publicAccessGuard`, middlewares auth/RBAC y rutas `/auth` y `/api/media`
+    ├── api/                    # Grupos de rutas modulares (`/api/dictionary`, `/api/public` y `/api/admin/*`)
+    ├── shared/                 # Configuración env (Zod), `LocalStorageAdapter` (`storage/media/` + fallback `uploads/media`), `S3StorageAdapter`, `AppError`, RBAC y auditoría
     ├── generated/prisma/       # Cliente Prisma generado (excluido de Git y Biome)
-    ├── app.ts                  # Factoría Fastify (plugins, CSP, rate-limit, hooks Cache-Control, error handler)
+    ├── app.ts                  # Factoría Fastify (plugins, CSP, `edgeProxyGuard`, `publicAccessGuard`, rate-limit, hooks Cache-Control, error handler)
     └── server.ts               # Arranque HTTP, bootstrap root opcional y apagado graceful
 ```
 
@@ -60,16 +60,16 @@ apps/backend-service/
 - **Identidad, Sesiones y Gobernanza**: `User` (con bloqueo temporal tras intentos fallidos y cambio obligatorio de clave temporal), `Role`, `Permission`, `UserRole`, `RolePermission`, `Session` (refresh tokens rotativos con revocación en cascada), `AuditLog` (bitácora inmutable de acciones editoriales y administrativas), `SystemSetting` (con soporte `version` OCC para `PUBLIC_ONLY_RATIFIED` y `HOME_HERO_CONFIG`).
 - **Taxonomía Semántica (`v1`)**: `CampoSemantico` (6 campos raíz: *Ya*, *Ya tul*, *Tra tul*, *Kau ushamera*, *Tusrmera*, *Namui nu pirɵ*), `SubcampoSemantico` (27 subcampos), `Microcampo` (43 microcampos con jerarquía recursiva `padreId` y `profundidad`), `HomeSlot` (6 slots de portada canónicos vinculados 1:1 a `C1..C6`, extensibles dinámicamente a `N`).
 - **Léxico Canónico (`Sentido + Formas` + Equivalencias + Abreviaturas)**: `SentidoLexico` (acepción semántica con glosa castellana, categoría gramatical, `nombreCientifico`, diálogo/ejemplo contextual, vector `embedding`, estado editorial `borrador` | `ratificado` y borrado lógico `deletedAt`), `FormaNamtrik` (variantes ortográficas/fonéticas reconciliadas *in-place* preservando `forma_id` en medios), `SentidoUbicacion` (asignación multinivel a campo, subcampo o microcampo), `EquivalenciaBilingue` (`1.960` relaciones indexadas en Neon / `2.055` en dev local, migración `0014`) y `AbreviaturaGramatical` (`46` abreviaturas lingüísticas oficiales en migraciones `0015` y `0019`).
-- **Medios Culturales, WebP, Hero y Taxonomía Visual (`Spec 017`)**: `MedioCultural` (audios, videos e imágenes culturales saneadas con `sharp` sin EXIF/GPS ni SVG; almacenadas mediante `IStorageService` por claves POSIX en `storage/media/` o `MEDIA_STORAGE_DIR`), `MedioVariante` (perfiles WebP `thumb_320`, `card_640`, `medium_1024`, `hero_1600`), `HeroSlide` (diapositivas administrables del Hero con índice único parcial `uq_hero_slides_medio_active` en migración `0017` y OCC `version`) y `TaxonomiaMedio` (portada única y galería ordenada por nodo taxonómico en migración `0016`, con proyección cruzada hacia el Hero).
+- **Medios Culturales, WebP, Hero y Taxonomía Visual (`Spec 017`, `Spec 018`, `Spec 021`)**: `MedioCultural` (audios, videos e imágenes culturales saneadas con `sharp` sin EXIF/GPS ni SVG; almacenadas mediante `IStorageService` por claves POSIX en `storage/media/` con fallback de solo lectura a `uploads/media/` cuando `baseDir` es por defecto en `LocalStorageAdapter`, o en bucket privado S3/R2 vía `S3StorageAdapter` con entrega `302` en `MEDIA_DELIVERY_MODE=redirect`), `MedioVariante` (perfiles WebP `thumb_320`, `card_640`, `medium_1024`, `hero_1600`), `HeroSlide` (diapositivas administrables del Hero con índice único parcial `uq_hero_slides_medio_active` en migración `0017` y OCC `version`) y `TaxonomiaMedio` (portada única y galería ordenada por nodo taxonómico en migración `0016`, con proyección cruzada hacia el Hero).
 
 > **Nota sobre tablas heredadas (Estrategia Opción B — ADR-0007):** El archivo `prisma/schema.prisma` conserva temporalmente las definiciones inactivas `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` (`0` filas activas) para preservar la reproducibilidad íntegra de las migraciones históricas `0001`–`0019` antes del retiro físico programado mediante migración dedicada. Toda operación de lectura/escritura nueva debe operar sobre `SentidoLexico` + `FormaNamtrik`.
 
 ---
 
-## Autenticación y Autorización (RBAC)
+## Autenticación, Seguridad de Borde y Autorización (RBAC)
 
-- **Tokens**: `POST /auth/login` emite un `accessToken` JWT de corta duración (`15m`, mantenido únicamente en memoria en el cliente) y establece una cookie `HttpOnly`, `SameSite=Lax` (`Secure` en producción) con el `refreshToken` opaco (`7d`).
-- **Protección de Fuerza Bruta**: Límite estricto por clave compuesta `IP + identificador` en `/auth/login` (`5` intentos / `15m` en producción) más bloqueo automático de cuenta (`lockedUntil`).
+- **Tokens y Resiliencia (`/auth/refresh`)**: `POST /auth/login` emite un `accessToken` JWT de corta duración (`15m`, mantenido únicamente en memoria en el cliente) y establece cookies `HttpOnly`, `SameSite=Lax` (`Secure` en producción) (`misak_rt` en `/auth` y `misak_at` en `/api`) con rotación atómica CAS (`SessionRepository.rotateSession()`) y ventana idempotente `RefreshGraceStore` (`15 s`) manteniendo detección de reuso RFC 9700.
+- **Protección de Fuerza Bruta, Borde y Acceso Público (`edgeProxyGuard` + `publicAccessGuard`)**: Límite estricto por clave compuesta `IP + identificador` en `/auth/login` (`5` intentos / `15m` en producción), bloqueo automático de cuenta (`lockedUntil`), `edgeProxyGuard` (verifica `X-Misak-Edge-Secret` cuando `EDGE_PROXY_SECRET` está activo y extrae `X-Misak-Client-IP`), `publicAccessGuard` (controla `PUBLIC_ACCESS_ENABLED`, retornando `503 PUBLIC_ACCESS_RESTRICTED` al cerrar el diccionario público y permitiendo vista previa editorial `X-Misak-Preview: 1` con sesión autorizada) y micro-caché RBAC de `15 s` (`rbacMicroCache`).
 - **Cabeceras de Seguridad**: Todas las respuestas bajo `/auth/*` y `/api/admin/*` fuerzan `Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate`.
 - **6 Roles del Sistema** (`src/shared/auth/permissions.ts`):
   - `super_admin`: Control total de la plataforma, configuración técnica, gestión de `super_admin` y purga definitiva de papelera.
@@ -87,8 +87,10 @@ apps/backend-service/
 
 | Método | Ruta | Acceso | Descripción |
 | --- | --- | --- | --- |
-| `GET` | `/` | Público | Metadatos del servicio, versión (`0.6.0`) e índice de prefijos |
-| `GET` | `/health` | Público | Estado de salud, `uptime` y entorno activo |
+| `GET` | `/` | Público | Metadatos del servicio, versión (`0.7.1`) e índice de prefijos |
+| `GET` | `/health` | Público (exento de `edgeProxyGuard`) | Liveness puro de proceso y `uptime` (sin consultar PostgreSQL) |
+| `GET` | `/health/ready` | Protegido por `edgeProxyGuard` | Readiness real contra PostgreSQL (`200` / `503`) |
+| `GET` | `/api/public/status` | Público (`no-store`) | Estado efectivo de `PUBLIC_ACCESS_ENABLED` e indicación editorial |
 
 ### Autenticación (`/auth`)
 
@@ -149,8 +151,8 @@ Variables principales validadas en `src/shared/config/env.ts`:
 - `DATABASE_URL` (cadena de conexión PostgreSQL 18), `NEON_DIRECT_DATABASE_URL` (opcional/requerida para CLIs y migraciones sobre Neon sin `-pooler.`), `LEXICON_IMPORT_TX_TIMEOUT_MS` (opcional; timeout de transacción WAN en `lexicon:import`, por defecto `600000` ms)
 - `JWT_SECRET`, `JWT_REFRESH_SECRET` (mínimo 32 caracteres), `JWT_EXPIRES_IN` (`15m`), `JWT_REFRESH_EXPIRES_IN` (`7d`)
 - `ARGON2_MEMORY_KIB` (`65536`), `ARGON2_TIME_COST` (`3`), `ARGON2_PARALLELISM` (`4`)
-- `CORS_ORIGIN`, `RATE_LIMIT_MAX`, `RATE_LIMIT_TIMEWINDOW`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW`
-- `STORAGE_DRIVER` (`local` por defecto), `MEDIA_STORAGE_DIR` (opcional; por defecto `storage/media/`), `MEDIA_PUBLIC_BASE_URL` (opcional)
+- `CORS_ORIGIN`, `RATE_LIMIT_MAX`, `RATE_LIMIT_TIMEWINDOW`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW`, `EDGE_PROXY_SECRET` (opcional en dev, obligatorio detrás del proxy Edge)
+- `STORAGE_DRIVER` (`local` | `s3`), `MEDIA_STORAGE_DIR` (por defecto `storage/media/`), `MEDIA_DELIVERY_MODE` (`stream` | `redirect`), `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`, `MEDIA_PUBLIC_BASE_URL` (opcional)
 - `ROOT_BOOTSTRAP_EMAIL`, `ROOT_BOOTSTRAP_PASSWORD` (opcionales; crean el `super_admin` inicial al arranque si la tabla `users` está vacía)
 - `SEED_ADMIN_PASSWORD` (opcional para `prisma/seed.ts`, mínimo `15` caracteres)
 

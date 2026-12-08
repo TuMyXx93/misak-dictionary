@@ -41,8 +41,16 @@ export const CulturalVideoPlayer = ({
 }: CulturalVideoPlayerProps) => {
   const playerId = useId();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const pendingRetryLoadRef = useRef(false);
   const audioPlayer = useOptionalAudioPlayer();
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    if (!hasError && pendingRetryLoadRef.current) {
+      pendingRetryLoadRef.current = false;
+      videoRef.current?.load();
+    }
+  }, [hasError]);
 
   const hasIntrinsicDimensions = Boolean(width && width > 0 && height && height > 0);
   const intrinsicWidth = width && width > 0 ? width : 1280;
@@ -98,7 +106,10 @@ export const CulturalVideoPlayer = ({
         </p>
         <button
           type="button"
-          onClick={() => setHasError(false)}
+          onClick={() => {
+            pendingRetryLoadRef.current = true;
+            setHasError(false);
+          }}
           className="px-3.5 py-2 min-h-[40px] rounded-xl text-xs font-semibold bg-[#0055AA] text-white hover:bg-[#004488] transition-colors cursor-pointer"
         >
           Reintentar reproducción

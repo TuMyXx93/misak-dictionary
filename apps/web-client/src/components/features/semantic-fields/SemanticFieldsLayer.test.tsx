@@ -117,7 +117,7 @@ describe('SemanticFieldsLayer', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/campos/namui-nu-piro');
   });
 
-  it('preserva botones circulares con tap targets >= 48px dentro del escenario flex-1 acotado', async () => {
+  it('preserva trazo SVG continuo sin filtros GPU, muestra solo Namtrik visible y retira deriva infinita (Spec 021 R-007)', async () => {
     const { container } = renderWithQueryClient(
       <MemoryRouter>
         <SemanticFieldsLayer />
@@ -126,17 +126,32 @@ describe('SemanticFieldsLayer', () => {
     const buttons = await screen.findAllByRole('button');
     expect(buttons).toHaveLength(6);
     for (const btn of buttons) {
-      expect(btn.className).toContain('rounded-full');
       expect(btn.className).toContain('absolute');
       expect(btn.className).toContain('min-h-[48px]');
       expect(btn.className).toContain('min-w-[48px]');
+      expect(btn.className).not.toContain('misak-field-node-drift');
     }
+
+    // Solo texto Namtrik visible (sin subtítulo en castellano), manteniendo aria-label bilingüe
+    expect(screen.getByText('Ya')).toHaveAttribute('lang', 'gum');
+    expect(screen.getByText('Namui nu pirɵ')).toHaveAttribute('lang', 'gum');
+    expect(screen.queryByText('La casa')).toBeNull();
+    expect(screen.queryByText('Nuestro territorio')).toBeNull();
+
+    const spiralSvg = screen.getByTestId('misak-spiral-svg');
+    expect(spiralSvg).toHaveAttribute('aria-hidden', 'true');
+    const pathEl = spiralSvg.querySelector('path');
+    expect(pathEl).toHaveAttribute('fill', 'none');
+    expect(pathEl).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+    expect(spiralSvg.style.filter).toBe('');
+
     const stage = container.querySelector('[data-constellation-profile]');
     expect(stage).toBeInTheDocument();
+    expect(stage).toHaveAttribute('data-spiral-mode');
     expect(stage?.className).toContain('flex-1');
   });
 
-  it('escala dinámicamente la constelación a N > 6 campos sin salir de márgenes seguros en los 3 perfiles', () => {
+  it('escala dinámicamente la espiral a N > 6 campos sin colisiones en los 3 perfiles', () => {
     const profiles = ['standard', 'portrait-compact', 'landscape-compact'] as const;
     for (const profile of profiles) {
       const positions = Array.from({ length: 8 }, (_, idx) =>
@@ -144,12 +159,11 @@ describe('SemanticFieldsLayer', () => {
       );
       expect(positions).toHaveLength(8);
       for (const pos of positions) {
-        expect(pos.x).toBeGreaterThanOrEqual(14);
-        expect(pos.x).toBeLessThanOrEqual(86);
-        expect(pos.y).toBeGreaterThanOrEqual(14);
-        expect(pos.y).toBeLessThanOrEqual(80);
+        expect(pos.x).toBeGreaterThanOrEqual(5);
+        expect(pos.x).toBeLessThanOrEqual(95);
+        expect(pos.y).toBeGreaterThanOrEqual(5);
+        expect(pos.y).toBeLessThanOrEqual(95);
       }
-      // Ningún par de nodos debe compartir las mismas coordenadas
       const uniqueCoords = new Set(positions.map((p) => `${p.x},${p.y}`));
       expect(uniqueCoords.size).toBe(8);
     }

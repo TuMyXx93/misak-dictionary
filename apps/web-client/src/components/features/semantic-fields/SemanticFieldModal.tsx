@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useRef } from 'react';
 import { MisakBandStripe } from '@/components/ui/MisakBandStripe';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
 import type { SemanticFieldSummary } from '@/types/semanticField';
 import { cn } from '@/utils/cn';
 import { SemanticFieldIcon } from './SemanticFieldIcon';
@@ -121,7 +122,9 @@ export const SemanticFieldModal = ({ field, onClose, triggerRef }: SemanticField
                 {field.nameSpanish}
               </p>
 
-              <p className="mb-6 text-gray-300 leading-relaxed">{field.shortDescription}</p>
+              <p className="mb-6 text-gray-300 leading-relaxed">
+                <NamtrikInlineText text={field.shortDescription} />
+              </p>
 
               <button
                 type="button"

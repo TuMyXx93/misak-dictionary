@@ -65,12 +65,12 @@ describe('CamposIndex', () => {
     });
   });
 
-  it('renderiza la descripción', async () => {
-    renderCamposIndex();
+  it('renderiza la descripción con Misak en cursiva', async () => {
+    const { container } = renderCamposIndex();
     await waitFor(() => {
-      expect(
-        screen.getByText(/Explora los campos semánticos del diccionario Misak/i),
-      ).toBeInTheDocument();
+      const descP = container.querySelector('p');
+      expect(descP).toHaveTextContent(/Explora los campos semánticos del diccionario Misak/i);
+      expect(descP?.querySelector('i[lang="gum"]')?.textContent).toBe('Misak');
     });
   });
 
