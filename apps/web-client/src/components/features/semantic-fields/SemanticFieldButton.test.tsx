@@ -31,43 +31,37 @@ describe('SemanticFieldButton', () => {
     expect(screen.getByRole('button')).toHaveAttribute('aria-label', 'Explorar campo Ya: La Casa');
   });
 
-  it('muestra el icono pero no el label en reposo (icon-only)', () => {
+  it('muestra únicamente ícono y texto Namtrik con lang="gum" en modo espiral sin castellano visible', () => {
     render(<SemanticFieldButton field={mockFieldLeft} index={0} onClick={vi.fn()} />);
     const button = screen.getByRole('button');
     expect(button.querySelector('svg')).toBeInTheDocument();
-    expect(button.textContent).not.toContain('Ya');
+    const label = screen.getByText('Ya');
+    expect(label).toHaveAttribute('lang', 'gum');
+    expect(label).toHaveClass('font-namtrik');
+    expect(button.textContent).not.toContain('La Casa');
   });
 
-  it('expande y muestra label al recibir focus', async () => {
-    const user = userEvent.setup();
-    render(<SemanticFieldButton field={mockFieldLeft} index={0} onClick={vi.fn()} />);
-    const button = screen.getByRole('button');
-    await user.tab();
-    expect(button.textContent).toContain('Ya');
+  it('degrada limpiamente a solo ícono (icon-only) >= 48x48px conservando aria-label completo', () => {
+    render(
+      <SemanticFieldButton
+        field={mockFieldLeft}
+        index={0}
+        onClick={vi.fn()}
+        displayMode="icon-only"
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Explorar campo Ya: La Casa' });
+    expect(button.querySelector('svg')).toBeInTheDocument();
+    expect(button.textContent).toBe('');
+    expect(button).toHaveClass('w-12', 'h-12', 'min-w-[48px]', 'min-h-[48px]', 'rounded-full');
   });
 
-  it('dispara callback al hacer click en desktop', async () => {
+  it('dispara callback al hacer click en desktop y en táctil en un único toque', async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
     render(<SemanticFieldButton field={mockFieldLeft} index={0} onClick={onClick} />);
     await user.click(screen.getByRole('button'));
     expect(onClick).toHaveBeenCalledTimes(1);
-  });
-
-  it('auto-flip: botón izquierdo usa flex-row', () => {
-    render(<SemanticFieldButton field={mockFieldLeft} index={0} onClick={vi.fn()} />);
-    const button = screen.getByRole('button');
-    const classes = button.className.split(/\s+/);
-    expect(classes).toContain('flex-row');
-    expect(classes).not.toContain('flex-row-reverse');
-  });
-
-  it('auto-flip: botón derecho usa flex-row-reverse', () => {
-    render(<SemanticFieldButton field={mockFieldRight} index={0} onClick={vi.fn()} />);
-    const button = screen.getByRole('button');
-    const classes = button.className.split(/\s+/);
-    expect(classes).toContain('flex-row-reverse');
-    expect(classes).not.toContain('flex-row');
   });
 
   describe('variant="global-catalog" (8.º botón hacia /campos)', () => {
@@ -220,53 +214,23 @@ describe('SemanticFieldButton', () => {
     });
   });
 
-  describe('safe-area clamping y anclaje interior', () => {
-    it('aplica safe-area clamping a coordenadas extremas y anclaje interior sin sobrescribir transform', () => {
-      const extremeField: SemanticFieldSummary = {
-        ...mockFieldLeft,
-        position: { x: 99, y: 1 },
+  describe('preservación de coordenadas exactas de la espiral', () => {
+    it('preserva las coordenadas [0, 100] calculadas por misakSpiralLayout sin re-clamp que despegue el ícono del SVG', () => {
+      const exactField: SemanticFieldSummary = {
+        ...mockFieldRight,
+        position: { x: 97.5, y: 4.5 },
       };
 
       const { container } = render(
-        <SemanticFieldButton field={extremeField} index={0} onClick={vi.fn()} />,
+        <SemanticFieldButton field={exactField} index={0} onClick={vi.fn()} />,
       );
 
       const element = container.firstChild as HTMLElement;
       expect(element).toBeInTheDocument();
-      // left debe estar clamped a un máximo de 86% y top a un mínimo de 14%
-      expect(element.style.left).toBe('86%');
-      expect(element.style.top).toBe('14%');
-      // Nodo en mitad derecha (safeX >= 50) ancla su borde derecho para expandir hacia el centro
-      expect(element.className).toContain('translate-x-[calc(-100%+24px)]');
-      expect(element.className).toContain('-translate-y-1/2');
-    });
-
-    it('colapsa automáticamente cuando recibe forceCollapsed=true tras expandirse', async () => {
-      const user = userEvent.setup();
-      const { rerender } = render(
-        <SemanticFieldButton
-          field={mockFieldLeft}
-          index={0}
-          onClick={vi.fn()}
-          forceCollapsed={false}
-        />,
-      );
-
-      const button = screen.getByRole('button');
-      await user.tab();
-      expect(button.className).toContain('px-3.5');
-      expect(button.textContent).toContain('Ya');
-
-      rerender(
-        <SemanticFieldButton
-          field={mockFieldLeft}
-          index={0}
-          onClick={vi.fn()}
-          forceCollapsed={true}
-        />,
-      );
-      expect(button.className).toContain('w-12');
-      expect(button.className).not.toContain('px-3.5');
+      expect(element.style.left).toBe('97.5%');
+      expect(element.style.top).toBe('4.5%');
+      expect(element.className).toContain('-translate-x-1/2');
+      expect(element.className).toContain('-translate-y-[24px]');
     });
   });
 });

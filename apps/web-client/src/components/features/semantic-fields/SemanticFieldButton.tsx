@@ -3,6 +3,7 @@ import { type CSSProperties, useCallback, useEffect, useRef, useState } from 're
 import { Link } from 'react-router-dom';
 import type { SemanticFieldSummary } from '@/types/semanticField';
 import { cn } from '@/utils/cn';
+import type { SpiralDisplayMode } from '@/utils/misakSpiralLayout';
 import { SemanticFieldIcon } from './SemanticFieldIcon';
 
 export type SemanticFieldButtonVariant = 'field-node' | 'global-catalog';
@@ -23,22 +24,18 @@ export interface SemanticFieldButtonProps {
   onClick?: () => void;
   /** Modo de disposición responsivo */
   layoutMode?: SemanticFieldLayoutMode;
+  /** Modo visual en espiral espacial (solo ícono o ícono + Namtrik visible) */
+  displayMode?: SpiralDisplayMode;
   /** Compatibilidad hacia atrás para prop isMobile */
   isMobile?: boolean;
   /** Ruta destino (usado en variant='global-catalog') */
   to?: string;
-  /** Notifica al contenedor cuando el nodo se expande (coordinación de nodo único activo) */
-  onExpand?: () => void;
-  /** Fuerza el colapso cuando otro nodo de la constelación se expande */
-  forceCollapsed?: boolean;
-  /** Referencia opcional al elemento <button> subyacente (no aplica cuando variant='global-catalog' usa `to`) */
+  /** Referencia opcional al elemento <button> subyacente */
   buttonRef?: React.Ref<HTMLButtonElement>;
   className?: string;
 }
 
-const AUTO_COLLAPSE_NODE_MS = 2800;
 const AUTO_COLLAPSE_GLOBAL_MS = 3500;
-
 const MotionLink = motion.create(Link);
 
 const isTouchPointer = (): boolean => {
@@ -54,30 +51,24 @@ export const SemanticFieldButton = ({
   index = 0,
   onClick,
   layoutMode,
+  displayMode = 'full-label',
   isMobile = false,
   to,
-  onExpand,
-  forceCollapsed = false,
   buttonRef,
   className,
 }: SemanticFieldButtonProps) => {
   const prefersReducedMotion = useReducedMotion() ?? false;
-  // Si no se especifica layoutMode, se deriva de isMobile (por defecto spatial)
   const resolvedMode: SemanticFieldLayoutMode =
     layoutMode ?? (isMobile ? 'grid-mobile' : 'spatial');
   const isSpatial = resolvedMode === 'spatial';
 
-  // En modo spatial: el botón global inicia expandido (para auto-contraerse a los 3.5s) y los nodos inician contraídos.
-  // En modos de grilla explícitos (tests legados) inician expandidos.
-  const [isExpanded, setIsExpanded] = useState(!isSpatial || variant === 'global-catalog');
+  const [isGlobalExpanded, setIsGlobalExpanded] = useState(
+    !isSpatial || variant === 'global-catalog',
+  );
   const collapseTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
-  // Safe-area clamping: acotamos las coordenadas porcentuales para evitar cualquier desbordamiento
-  const safeX = Math.min(Math.max(field.position?.x ?? 50, 14), 86);
-  const safeY = Math.min(Math.max(field.position?.y ?? 50, 14), 86);
-  const expandDirection: 'right' | 'left' = safeX < 50 ? 'right' : 'left';
-
-  // Alternancia armónica entre los colores vivos oficiales de la bandera Misak (#E52D6D y #0055AA)
+  const safeX = Math.min(Math.max(field.position?.x ?? 50, 0), 100);
+  const safeY = Math.min(Math.max(field.position?.y ?? 50, 0), 100);
   const isBlueAccent = index % 2 === 1;
 
   const cancelCollapse = useCallback(() => {
@@ -89,84 +80,49 @@ export const SemanticFieldButton = ({
 
   const scheduleCollapse = useCallback(() => {
     cancelCollapse();
-    const ms = variant === 'global-catalog' ? AUTO_COLLAPSE_GLOBAL_MS : AUTO_COLLAPSE_NODE_MS;
-    collapseTimer.current = setTimeout(() => setIsExpanded(false), ms);
-  }, [variant, cancelCollapse]);
-
-  useEffect(() => {
-    if (forceCollapsed && isSpatial) {
-      cancelCollapse();
-      setIsExpanded(false);
-    }
-  }, [forceCollapsed, isSpatial, cancelCollapse]);
+    collapseTimer.current = setTimeout(() => setIsGlobalExpanded(false), AUTO_COLLAPSE_GLOBAL_MS);
+  }, [cancelCollapse]);
 
   useEffect(() => {
     if (!isSpatial) {
-      setIsExpanded(true);
+      setIsGlobalExpanded(true);
       return;
     }
 
     if (variant === 'global-catalog') {
-      setIsExpanded(true);
+      setIsGlobalExpanded(true);
       scheduleCollapse();
-    } else {
-      setIsExpanded(false);
     }
 
     return () => cancelCollapse();
   }, [isSpatial, variant, scheduleCollapse, cancelCollapse]);
 
-  const handleMouseEnter = () => {
+  const handleGlobalMouseEnter = () => {
     if (!isSpatial || isTouchPointer()) return;
     cancelCollapse();
-    setIsExpanded(true);
-    onExpand?.();
+    setIsGlobalExpanded(true);
   };
 
-  const handleMouseLeave = () => {
+  const handleGlobalMouseLeave = () => {
     if (!isSpatial || isTouchPointer()) return;
     cancelCollapse();
-    setIsExpanded(false);
+    setIsGlobalExpanded(false);
   };
 
-  const handleFocus = () => {
+  const handleGlobalFocus = () => {
     if (!isSpatial) return;
     cancelCollapse();
-    setIsExpanded(true);
-    onExpand?.();
+    setIsGlobalExpanded(true);
   };
 
-  const handleBlur = () => {
+  const handleGlobalBlur = () => {
     if (!isSpatial) return;
     cancelCollapse();
-    setIsExpanded(false);
-  };
-
-  const handleClick = (e: React.MouseEvent<HTMLElement>) => {
-    if (!isSpatial) {
-      onClick?.();
-      return;
-    }
-    if (isTouchPointer()) {
-      if (!isExpanded) {
-        e.preventDefault();
-        setIsExpanded(true);
-        onExpand?.();
-        scheduleCollapse();
-      } else {
-        onClick?.();
-        setIsExpanded(false);
-        cancelCollapse();
-      }
-    } else {
-      onClick?.();
-    }
+    setIsGlobalExpanded(false);
   };
 
   // --------------------------------------------------------------------------
-  // VARIANTE: 'global-catalog' (acceso global hacia /campos con texto "Campos Semánticos")
-  // Sin punto magenta, sin flecha de dirección, con icono SVG "cosmos-grid",
-  // paleta institucional de alto contraste y comportamiento contraíble homologado.
+  // VARIANTE: 'global-catalog' (acceso hacia /campos)
   // --------------------------------------------------------------------------
   if (variant === 'global-catalog') {
     const globalContent = (
@@ -178,7 +134,7 @@ export const SemanticFieldButton = ({
           <SemanticFieldIcon iconKey={field.iconKey ?? 'cosmos-grid'} className="w-[64%] h-[64%]" />
         </span>
         <AnimatePresence initial={false}>
-          {(isExpanded || !isSpatial) && (
+          {(isGlobalExpanded || !isSpatial) && (
             <motion.span
               key="global-label"
               initial={isSpatial ? { opacity: 0, width: 0 } : { opacity: 1, width: 'auto' }}
@@ -201,7 +157,7 @@ export const SemanticFieldButton = ({
       'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] focus-visible:ring-offset-2 focus-visible:ring-offset-black',
       'transition-[border-color,background-color,box-shadow] duration-200 select-none cursor-pointer',
       isSpatial
-        ? isExpanded
+        ? isGlobalExpanded
           ? 'px-5 py-2.5 gap-3'
           : 'w-12 h-12 md:w-13 md:h-13 min-h-[48px] min-w-[48px] justify-center p-0'
         : 'w-full max-w-sm px-5 py-3 rounded-2xl gap-3 justify-center text-center',
@@ -212,11 +168,11 @@ export const SemanticFieldButton = ({
       return (
         <MotionLink
           to={to}
-          onClick={handleClick}
-          onMouseEnter={handleMouseEnter}
-          onMouseLeave={handleMouseLeave}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
+          onClick={() => onClick?.()}
+          onMouseEnter={handleGlobalMouseEnter}
+          onMouseLeave={handleGlobalMouseLeave}
+          onFocus={handleGlobalFocus}
+          onBlur={handleGlobalBlur}
           aria-label={`Acceder a ${field.name || 'Campos semánticos'}: Catálogo general del diccionario`}
           className={globalClasses}
           whileHover={!isSpatial || isTouchPointer() || prefersReducedMotion ? {} : { scale: 1.05 }}
@@ -231,11 +187,11 @@ export const SemanticFieldButton = ({
       <motion.button
         ref={buttonRef}
         type="button"
-        onClick={handleClick}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        onFocus={handleFocus}
-        onBlur={handleBlur}
+        onClick={() => onClick?.()}
+        onMouseEnter={handleGlobalMouseEnter}
+        onMouseLeave={handleGlobalMouseLeave}
+        onFocus={handleGlobalFocus}
+        onBlur={handleGlobalBlur}
         aria-label={`Acceder a ${field.name || 'Campos semánticos'}: Catálogo general del diccionario`}
         className={globalClasses}
         whileHover={!isSpatial || isTouchPointer() || prefersReducedMotion ? {} : { scale: 1.05 }}
@@ -247,95 +203,93 @@ export const SemanticFieldButton = ({
   }
 
   // --------------------------------------------------------------------------
-  // VARIANTE: 'field-node' (Nodos dinámicos de campos semánticos)
+  // VARIANTE: 'field-node' — Espiral Cosmovisión Misak (Spec 021 R-007)
   // --------------------------------------------------------------------------
-  const staggerDelay = 0.15 + index * 0.08;
-  const hasCssDrift = isSpatial && !prefersReducedMotion && (field.drift?.duration ?? 0) > 0;
+  const isIconOnly = isSpatial && displayMode === 'icon-only';
+  const showCompactLabel = isSpatial && displayMode === 'compact-label';
 
   const nodeStyle: CSSProperties | undefined = isSpatial
-    ? ({
+    ? {
         left: `${safeX}%`,
         top: `${safeY}%`,
-        '--drift-x': `${field.drift?.amplitudeX ?? 5}px`,
-        '--drift-y': `${field.drift?.amplitudeY ?? 5}px`,
-        '--drift-duration': `${field.drift?.duration ?? 10}s`,
-        '--drift-delay': `${staggerDelay + (field.drift?.delay ?? 0)}s`,
-      } as CSSProperties)
+      }
     : undefined;
 
   return (
-    <motion.button
+    <button
       ref={buttonRef}
       type="button"
-      initial={prefersReducedMotion ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.4, delay: staggerDelay }}
-      onClick={handleClick}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
+      onClick={() => onClick?.()}
       aria-label={`Explorar campo ${field.name}: ${field.nameSpanish}`}
       className={cn(
-        isSpatial ? 'absolute rounded-full' : 'relative rounded-2xl w-full min-h-[48px]',
-        isSpatial && (isExpanded ? 'z-30 max-w-[min(16rem,calc(100vw-1.5rem))]' : 'z-10'),
-        hasCssDrift && 'misak-field-node-drift',
-        'group bg-black/90 text-white shadow-lg pointer-events-auto cursor-pointer',
-        isBlueAccent
-          ? 'border border-[#0055AA]/75 hover:border-[#0055AA] hover:bg-[#0055AA]/35 hover:shadow-[0_0_20px_rgba(0,85,170,0.35)] focus-visible:ring-[#0055AA]'
-          : 'border border-[#E52D6D]/65 hover:border-[#E52D6D] hover:bg-[#E52D6D]/25 hover:shadow-[0_0_20px_rgba(229,45,109,0.30)] focus-visible:ring-[#E52D6D]',
-        'flex items-center gap-2.5 font-display select-none',
-        'focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black',
-        'focus:outline-none',
-        'transition-[border-color,background-color,box-shadow,scale] duration-200',
+        isSpatial
+          ? cn(
+              'absolute z-20 pointer-events-auto cursor-pointer select-none',
+              isIconOnly
+                ? '-translate-x-1/2 -translate-y-1/2 w-12 h-12 min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center p-0 bg-black/90 text-white shadow-lg'
+                : '-translate-x-1/2 -translate-y-[24px] min-w-[48px] min-h-[48px] inline-flex flex-col items-center gap-1 rounded-2xl bg-transparent p-0 text-white',
+            )
+          : 'relative rounded-2xl w-full min-h-[48px] bg-black/90 text-white shadow-lg pointer-events-auto cursor-pointer flex items-center gap-2.5 px-4 py-3 justify-start text-left flex-row select-none',
+        isSpatial &&
+          isIconOnly &&
+          (isBlueAccent
+            ? 'border border-[#0055AA]/75 hover:border-[#0055AA] hover:bg-[#0055AA]/35 focus-visible:ring-[#0055AA]'
+            : 'border border-[#E52D6D]/65 hover:border-[#E52D6D] hover:bg-[#E52D6D]/25 focus-visible:ring-[#E52D6D]'),
+        !isSpatial &&
+          (isBlueAccent
+            ? 'border border-[#0055AA]/75 hover:border-[#0055AA] hover:bg-[#0055AA]/35 focus-visible:ring-[#0055AA]'
+            : 'border border-[#E52D6D]/65 hover:border-[#E52D6D] hover:bg-[#E52D6D]/25 focus-visible:ring-[#E52D6D]'),
+        'group transition-transform duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-black',
         isSpatial
           ? 'motion-safe:hover:scale-105 motion-safe:focus-visible:scale-105'
           : 'motion-safe:focus-visible:scale-[1.01]',
-        !isSpatial && 'px-4 py-3 justify-start text-left flex-row',
-        isSpatial &&
-          (expandDirection === 'right'
-            ? 'flex-row -translate-x-6 -translate-y-1/2'
-            : 'flex-row-reverse translate-x-[calc(-100%+24px)] -translate-y-1/2'),
-        isSpatial &&
-          (isExpanded
-            ? 'px-3.5 py-1.5 min-h-[48px] text-xs md:text-sm'
-            : 'w-12 h-12 md:w-13 md:h-13 min-h-[48px] min-w-[48px] justify-center p-0'),
         className,
       )}
       style={nodeStyle}
     >
       <div
         className={cn(
-          'w-9 h-9 aspect-square rounded-full flex items-center justify-center shrink-0 border transition-all duration-200',
-          isBlueAccent
-            ? 'bg-gradient-to-br from-[#0055AA]/45 via-[#0055AA]/20 to-black/60 border-[#3b9eff]/75 text-[#8eccff] group-hover:text-white group-hover:border-white/70 shadow-inner'
-            : 'bg-gradient-to-br from-[#E52D6D]/40 via-[#E52D6D]/20 to-black/60 border-[#E52D6D]/80 text-[#ff9ec0] group-hover:text-white group-hover:border-white/70 shadow-inner',
+          'rounded-full flex items-center justify-center shrink-0 border transition-colors duration-200 shadow-lg',
+          isIconOnly ? 'w-9 h-9 border-0 shadow-none bg-transparent' : 'w-12 h-12 bg-black/90',
+          !isIconOnly &&
+            (isBlueAccent
+              ? 'border-[#3b9eff]/80 text-[#8eccff] group-hover:text-white group-hover:border-[#0055AA] group-hover:bg-[#0055AA]/35'
+              : 'border-[#E52D6D]/80 text-[#ff9ec0] group-hover:text-white group-hover:border-[#E52D6D] group-hover:bg-[#E52D6D]/25'),
         )}
       >
-        <SemanticFieldIcon iconKey={field.iconKey} className="w-[64%] h-[64%]" />
+        <SemanticFieldIcon iconKey={field.iconKey} className="w-[62%] h-[62%]" />
       </div>
 
-      <AnimatePresence initial={false}>
-        {(isExpanded || !isSpatial) && (
-          <motion.div
-            key="label-container"
-            initial={isSpatial ? { opacity: 0, width: 0 } : { opacity: 1, width: 'auto' }}
-            animate={{ opacity: 1, width: 'auto' }}
-            exit={isSpatial ? { opacity: 0, width: 0 } : undefined}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
-            className="flex flex-col min-w-0 pr-1 text-left"
+      {!isIconOnly && isSpatial && (
+        <span
+          lang="gum"
+          className={cn(
+            'font-namtrik font-bold text-white tracking-wide leading-tight text-center rounded-full bg-black/82 border px-2 py-0.5 shadow-md',
+            isBlueAccent ? 'border-[#0055AA]/60' : 'border-[#E52D6D]/55',
+            showCompactLabel
+              ? 'text-[10.5px] leading-tight px-1.5 py-0.5 max-w-[84px]'
+              : 'text-xs sm:text-sm whitespace-nowrap',
+          )}
+        >
+          {field.name}
+        </span>
+      )}
+
+      {!isSpatial && (
+        <div className="flex flex-col min-w-0 pr-1 text-left">
+          <span
+            lang="gum"
+            className="truncate font-namtrik font-bold text-xs sm:text-sm text-white"
           >
-            <span className="truncate font-bold text-xs sm:text-sm text-white tracking-wide">
-              {field.name}
+            {field.name}
+          </span>
+          {field.nameSpanish && (
+            <span className="truncate text-[10px] sm:text-[11px] text-text-muted font-normal">
+              {field.nameSpanish}
             </span>
-            {field.nameSpanish && (
-              <span className="truncate text-[10px] sm:text-[11px] text-text-muted font-normal">
-                {field.nameSpanish}
-              </span>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.button>
+          )}
+        </div>
+      )}
+    </button>
   );
 };

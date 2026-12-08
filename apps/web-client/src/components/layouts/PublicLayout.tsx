@@ -107,6 +107,11 @@ export const PublicLayout = () => {
     return <PublicRestrictedScreen message={statusQuery.data?.message} />;
   }
 
+  const liveAnnouncement =
+    pageTitle === 'Wamtɵrmarɵpik'
+      ? 'Wamtɵrmarɵpik – Diccionario'
+      : `${pageTitle} — Wamtɵrmarɵpik – Diccionario`;
+
   return (
     <PublicShellProvider value={contextValue}>
       <div className="misak-public-scope min-h-dvh bg-background text-white flex flex-col">
@@ -124,7 +129,7 @@ export const PublicLayout = () => {
 
         {/* Live region fuera de <main> para no quedar bloqueada por inert del cajón móvil */}
         <output aria-live="polite" aria-atomic="true" className="sr-only">
-          {pageTitle} — Misak Dictionary
+          {liveAnnouncement}
         </output>
 
         {isPreviewActive && (

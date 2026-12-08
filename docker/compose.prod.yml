@@ -32,7 +32,7 @@ services:
     ports: !reset [] # Prod: solo accesible desde web (Nginx) por red interna backend
     read_only: true # Filesystem raíz inmutable
     volumes: !override
-      - media_data:/app/uploads/media
+      - media_data:/app/storage/media
     tmpfs:
       - /tmp
     cap_drop:

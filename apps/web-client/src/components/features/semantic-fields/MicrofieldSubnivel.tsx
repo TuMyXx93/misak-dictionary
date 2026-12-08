@@ -7,6 +7,7 @@
 
 import { TermList } from '@components/features/semantic-fields/TermList';
 import { SectionMediaShowcase } from '@/components/media/CulturalResourceRegistry';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
 import { TaxonomyCoverImage } from '@/components/ui/TaxonomyCoverImage';
 import { type Microfield, resolveBilingualTitle } from '@/types/semanticField';
 
@@ -35,7 +36,7 @@ export const MicrofieldSubnivel = ({ microfield, nivel }: MicrofieldSubnivelProp
     >
       <Encabezado
         id={idTitulo}
-        className="text-xl font-bold font-display mb-1 text-primary-light break-words"
+        className="text-xl font-bold font-namtrik mb-1 text-primary-light break-words"
       >
         {title}
       </Encabezado>
@@ -44,9 +45,17 @@ export const MicrofieldSubnivel = ({ microfield, nivel }: MicrofieldSubnivelProp
           {subtitle}
         </p>
       ) : null}
+      {microfield.descriptionMisak ? (
+        <p
+          lang="gum"
+          className="text-[15px] sm:text-base text-white/95 font-namtrik font-normal mb-2 leading-relaxed break-words"
+        >
+          {microfield.descriptionMisak}
+        </p>
+      ) : null}
       {microfield.description ? (
         <p className="text-gray-300 text-sm mb-4 leading-relaxed break-words">
-          {microfield.description}
+          <NamtrikInlineText text={microfield.description} />
         </p>
       ) : null}
 

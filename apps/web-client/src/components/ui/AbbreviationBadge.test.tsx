@@ -149,6 +149,20 @@ describe('AbbreviationBadge', () => {
     expect(screen.getByText('s.')).toBeInTheDocument();
   });
 
+  it('renderiza abreviaturas públicas en cursiva lexicográfica sin font-mono tanto interactivo como estático (Spec 021 R-005)', () => {
+    const { rerender } = render(<AbbreviationBadge value="s." />);
+    const btn = screen.getByRole('button', { name: /s\.: Sustantivo/i });
+    expect(btn).toHaveClass('italic', 'font-sans');
+    expect(btn).not.toHaveClass('font-mono');
+    expect(btn.style.fontSynthesis).toBe('none');
+
+    rerender(<AbbreviationBadge value="s." disabled />);
+    const abbr = screen.getByTitle(/s\.: Sustantivo/i);
+    expect(abbr).toHaveClass('italic', 'font-sans');
+    expect(abbr).not.toHaveClass('font-mono');
+    expect(abbr.style.fontSynthesis).toBe('none');
+  });
+
   it('crea 0 MutationObserver cuando disabled=true y comparte a lo sumo 1 observer singleton en modo interactivo (Spec 016 R-002)', () => {
     const OriginalMO = globalThis.MutationObserver;
     const stats = { constructed: 0, disconnected: 0 };

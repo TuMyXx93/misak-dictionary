@@ -38,6 +38,14 @@ export const useRouteFocus = (pageTitle?: string): void => {
   const lastPathnameRef = useRef<string | null>(null);
   const focusedPathnameRef = useRef<string | null>(null);
 
+  useEffect(() => {
+    const normalizedTitle = pageTitle?.trim();
+    document.title =
+      normalizedTitle && normalizedTitle !== 'Wamtɵrmarɵpik'
+        ? `${normalizedTitle} — Wamtɵrmarɵpik – Diccionario`
+        : 'Wamtɵrmarɵpik – Diccionario';
+  }, [pageTitle]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: pageTitle re-evalúa el foco tras hidratación asíncrona de consultas
   useEffect(() => {
     if (lastPathnameRef.current !== location.pathname) {

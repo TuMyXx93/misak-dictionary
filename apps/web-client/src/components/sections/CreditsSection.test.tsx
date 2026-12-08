@@ -27,13 +27,24 @@ describe('CreditsSection', () => {
   });
 
   it('muestra las autoridades correctamente', () => {
-    render(<CreditsSection />);
+    const { container } = render(<CreditsSection />);
 
-    const gobernadora = screen.getByText(TEXTS.CREDITS.AUTHORITIES.GOBERNADORA);
-    const vicegobernador = screen.getByText(TEXTS.CREDITS.AUTHORITIES.VICEGOBERNADOR);
+    const gobernadora = screen.getByText(
+      (_content, element) =>
+        element?.tagName === 'P' && element.textContent === TEXTS.CREDITS.AUTHORITIES.GOBERNADORA,
+    );
+    const vicegobernador = screen.getByText(
+      (_content, element) =>
+        element?.tagName === 'P' &&
+        element.textContent === TEXTS.CREDITS.AUTHORITIES.VICEGOBERNADOR,
+    );
 
     expect(gobernadora).toBeInTheDocument();
     expect(vicegobernador).toBeInTheDocument();
+    const mamaItalic = Array.from(container.querySelectorAll('i[lang="gum"]')).find(
+      (el) => el.textContent === 'Máma',
+    );
+    expect(mamaItalic).toBeTruthy();
   });
 
   it('muestra el título de contacto con escala fluida h3 y color blanco (R-008, R-010)', () => {

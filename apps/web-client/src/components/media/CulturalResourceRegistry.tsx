@@ -229,15 +229,19 @@ export const SectionMediaShowcase = ({
   const visualOrOtherMedios = medios.filter((m) => m.tipo !== 'audio');
   const galeriaLightboxItems = galeria.map((img) => publicVisualMediaToLightboxItem(img, title));
 
-  const primaryNamtrikAudio =
+  const primaryNamtrikAudioRaw =
     namtrikAudio ??
     (audioMedios[0]
       ? (audioMedios[0].streamUrl ?? `/api/media/${audioMedios[0].uuid}/stream`)
       : null);
+  const primaryNamtrikAudio = primaryNamtrikAudioRaw
+    ? resolveApiAssetUrl(primaryNamtrikAudioRaw)
+    : null;
+  const resolvedEspanolAudio = espanolAudio ? resolveApiAssetUrl(espanolAudio) : null;
 
   const hasAnyMedia =
     Boolean(primaryNamtrikAudio) ||
-    Boolean(espanolAudio) ||
+    Boolean(resolvedEspanolAudio) ||
     Boolean(imagen) ||
     galeria.length > 0 ||
     visualOrOtherMedios.length > 0;
@@ -246,7 +250,10 @@ export const SectionMediaShowcase = ({
 
   return (
     <div className={cn('mt-6 flex flex-col gap-3', className)}>
-      {(primaryNamtrikAudio || espanolAudio || imagen || visualOrOtherMedios.length > 0) && (
+      {(primaryNamtrikAudio ||
+        resolvedEspanolAudio ||
+        imagen ||
+        visualOrOtherMedios.length > 0) && (
         <div className="flex flex-wrap items-center gap-3">
           {primaryNamtrikAudio && (
             <AudioPlayButton
@@ -257,10 +264,10 @@ export const SectionMediaShowcase = ({
             />
           )}
 
-          {espanolAudio && (
+          {resolvedEspanolAudio && (
             <AudioPlayButton
               trackId={`section-es-${title}`}
-              audioUrl={espanolAudio}
+              audioUrl={resolvedEspanolAudio}
               lema={`${title} (español)`}
               showLabel
               className="border-[#0055AA]/40 text-secondary-light hover:bg-[#0055AA]/15"

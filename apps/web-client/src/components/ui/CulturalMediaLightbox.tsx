@@ -18,6 +18,7 @@ import { MisakBandStripe } from '@/components/ui/MisakBandStripe';
 import type { CulturalMediaType } from '@/types/semanticField';
 import { AudioPlayButton } from './AudioPlayButton';
 import { LazyImage } from './LazyImage';
+import { NamtrikInlineText } from './NamtrikInlineText';
 
 export interface CulturalMediaItem {
   uuid?: string;
@@ -416,10 +417,14 @@ export const CulturalMediaLightbox = ({
         {/* Ficha fija de metadatos culturales y créditos comunitarios (R-011) */}
         <div className="misak-lightbox-footer shrink-0 bg-black/90 border-t border-white/10 text-xs sm:text-sm text-text-muted">
           {activeMedia.descripcionNamtrik && (
-            <p className="font-sans font-medium text-white">«{activeMedia.descripcionNamtrik}»</p>
+            <p lang="gum" className="font-namtrik font-normal text-white">
+              «{activeMedia.descripcionNamtrik}»
+            </p>
           )}
           {activeMedia.descripcionEspanol && (
-            <p className="text-text-muted/95">{activeMedia.descripcionEspanol}</p>
+            <p className="text-text-muted/95">
+              <NamtrikInlineText text={activeMedia.descripcionEspanol} />
+            </p>
           )}
 
           <div

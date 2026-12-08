@@ -84,7 +84,7 @@ describe('SearchBox', () => {
 
     expect(input).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Ú')).toBeInTheDocument();
-    expect(screen.getByText('— Flor')).toBeInTheDocument();
+    expect(screen.getByRole('option')).toHaveTextContent('— Flor');
     expect(screen.getByText('Exacta')).toBeInTheDocument();
   });
 
@@ -115,9 +115,9 @@ describe('SearchBox', () => {
 
     expect(screen.getByText('Kɵnchapik')).toBeInTheDocument();
     expect(screen.getByText('En descripción')).toBeInTheDocument();
-    expect(
-      screen.getByText(/representa los cuatro puntos cardinales del mundo/i),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('option')).toHaveTextContent(
+      /representa los cuatro puntos cardinales del mundo y el cosmos Misak/i,
+    );
   });
 
   it('muestra insignia "Equivalencia" cuando campoCoincidencia es "equivalencia" (Spec 012)', () => {
@@ -709,6 +709,42 @@ describe('SearchBox', () => {
       expect(thetaBtn.className).toContain('min-h-11');
       expect(submitBtn.className).toContain('w-12');
       expect(clearBtn.className).toContain('w-11');
+    });
+
+    it('aplica jerarquía font-namtrik, cursivas <i lang="gum"> y formateo ICN/ICZN <i lang="la"> en SearchResultItem (Spec 021)', () => {
+      vi.mocked(dictionaryHooks.useSearchTerms).mockReturnValue({
+        data: {
+          data: [
+            {
+              id: '777',
+              resultKey: 'termino:777',
+              codigo: 'C5.S1.E001',
+              tipoResultado: 'termino',
+              namtrikTermino: 'Pɵll',
+              espanolTermino: 'Maíz reventón del pueblo Misak',
+              nombreCientifico: 'Zea mays var. everta',
+              coincidencia: 'exacta',
+            },
+          ],
+        } as unknown as ReturnType<typeof dictionaryHooks.useSearchTerms>['data'],
+        isLoading: false,
+        isError: false,
+        isFetching: false,
+      } as unknown as ReturnType<typeof dictionaryHooks.useSearchTerms>);
+
+      const { container } = renderComponent();
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'pɵll' } });
+
+      const lema = screen.getByText('Pɵll');
+      expect(lema).toHaveAttribute('lang', 'gum');
+      expect(lema).toHaveClass('font-namtrik', 'font-bold');
+
+      const gumItalics = Array.from(container.querySelectorAll('i[lang="gum"]'));
+      expect(gumItalics.map((el) => el.textContent)).toEqual(['Misak']);
+
+      const latinItalics = Array.from(container.querySelectorAll('i[lang="la"]'));
+      expect(latinItalics.map((el) => el.textContent)).toEqual(['Zea mays var. everta']);
+      expect(screen.getByRole('option')).toHaveTextContent('(Zea mays var. everta)');
     });
   });
 });
