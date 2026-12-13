@@ -63,11 +63,26 @@ const EXTENSION_MAP: Record<string, string> = {
   'image/webp': 'webp',
   'image/jpeg': 'jpg',
   'image/png': 'png',
-  'image/svg+xml': 'svg',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
   'video/ogg': 'ogv',
 };
+
+const CONTROL_CHAR_PATTERN = /[\p{Cc}\p{Cf}]/u;
+
+function assertSafeOriginalFilename(filename: string): string {
+  const trimmed = (filename ?? '').trim();
+  if (
+    !trimmed ||
+    CONTROL_CHAR_PATTERN.test(trimmed) ||
+    trimmed.includes('/') ||
+    trimmed.includes('\\') ||
+    trimmed.includes('..')
+  ) {
+    throw new AppError('Nombre de archivo inválido o inseguro', 400);
+  }
+  return trimmed;
+}
 
 export class UploadMediaUseCase {
   constructor(
@@ -79,6 +94,8 @@ export class UploadMediaUseCase {
   ) {}
 
   async execute(input: UploadMediaInput): Promise<MedioCultural> {
+    const safeOriginalFilename = assertSafeOriginalFilename(input.originalFilename);
+
     // 1. Validar tipo y propósito
     if (!isTipoMedioValido(input.tipo)) {
       throw new AppError(`Tipo de medio inválido: ${input.tipo}`, 400);
@@ -150,7 +167,10 @@ export class UploadMediaUseCase {
       processedVariants = processed.variants;
     }
 
-    const extension = EXTENSION_MAP[detectedMimetype] || 'bin';
+    const extension = EXTENSION_MAP[detectedMimetype];
+    if (!extension) {
+      throw new AppError(`Tipo MIME no permitido para almacenamiento: ${detectedMimetype}`, 400);
+    }
     const uuid = randomUUID();
     const now = new Date();
     const year = String(now.getUTCFullYear());
@@ -223,7 +243,7 @@ export class UploadMediaUseCase {
       tipo: input.tipo,
       proposito: input.proposito,
       filename: savedOriginal.objectKey,
-      originalName: input.originalFilename,
+      originalName: safeOriginalFilename,
       mimetype: detectedMimetype,
       sizeBytes: BigInt(savedOriginal.sizeBytes),
       hashSha256: savedOriginal.hashSha256,

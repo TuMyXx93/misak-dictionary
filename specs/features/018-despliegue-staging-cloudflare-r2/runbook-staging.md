@@ -250,6 +250,17 @@ rm -f "<ARCHIVO>.dump"
 rclone sync r2-misak:<R2_MEDIA_BUCKET> ./backups-locales/r2-misak-staging --fast-list --transfers 8
 ```
 
+### Escaneo antimalware diario de medios en R2 ([`.github/workflows/scan-media-r2.yml`](../../../.github/workflows/scan-media-r2.yml))
+
+1. Carga en **GitHub → Settings → Secrets and variables → Actions**:
+   - `R2_ENDPOINT` (`https://<CF_ACCOUNT_ID>.r2.cloudflarestorage.com`) — compartido con `backup-db.yml`.
+   - `R2_BUCKET` (`<R2_MEDIA_BUCKET>`) — compartido con `backup-db.yml`.
+   - `R2_ACCESS_KEY_ID` (Token C S3 con permiso `Object Read & Write` sobre `<R2_MEDIA_BUCKET>` si se usa cuarentena, o `Object Read only` en solo-escaneo).
+   - `R2_SECRET_ACCESS_KEY` (secreto del Token C en GitHub Actions).
+2. Verificación controlada (`0` llamadas a R2/Neon): ejecuta **Actions → Antimalware Scan Cloudflare R2 Media → Run workflow** con `mode=eicar-dry-run` y confirma la detección positiva en `GITHUB_STEP_SUMMARY`.
+3. Ejecución manual sobre R2: usa `mode=scan` (y `quarantine_infected=true` para aislar amenazas en `quarantine/<TIMESTAMP>/<object_key>` + `.forensic.json` previa verificación `head-object`, excluyendo siempre `backups/db/` y `quarantine/`).
+4. **Regla recomendada de ciclo de vida en R2 (`quarantine/`):** configura en Cloudflare R2 → `<R2_MEDIA_BUCKET>` → *Settings* → *Object lifecycle rules* la expiración automática de objetos con prefijo `quarantine/` a `90 días` (con retención forense suficiente tras revisión en `/admin`, sin costos acumulados indefinidos).
+
 ---
 
 ## 8. Matriz de *Smoke Test* E2E para `T-024`

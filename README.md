@@ -21,6 +21,7 @@ Plataforma digital bilingüe (**Namtrik – Castellano**) del **Diccionario Misa
 - **[Estado Actual del Proyecto](docs/CURRENT-STATE.md)** — Capacidades consolidadas, métricas verificadas y hoja de ruta vigente.
 - **[Web Client (`apps/web-client`)](apps/web-client/README.md)** — PWA en React 19, Vite 8 (`Rolldown` + `Oxc`), TailwindCSS 4 (`Lightning CSS`), tipografía autoalojada `Andika` WOFF2-only, espiral polar `C¹` Misak y Escudo oficial.
 - **[Backend Service (`apps/backend-service`)](apps/backend-service/README.md)** — API HTTP en Fastify 5, Prisma 7, PostgreSQL 18, Clean Architecture y RBAC de 6 roles.
+- **[Política de Seguridad (`SECURITY.md`)](SECURITY.md)** — Defensa en profundidad (`7` capas), alcance ClamAV en CI sobre R2, cuarentena forense y reporte responsable.
 - **[Constitución SDD](specs/constitution.md)** · **[Registro de ADRs](specs/adr/)** · **[Changelog](CHANGELOG.md)**.
 
 ---
@@ -84,7 +85,7 @@ misak-dictionary/
 | **Backend (`@misak/backend-service`)** | Fastify 5.8 · Prisma 7.4 (`@prisma/adapter-pg`) · PostgreSQL 18.1 · Argon2id (`@node-rs/argon2`) · JWT + Cookie `HttpOnly` · Zod 4 |
 | **Identidad Visual Misak** | Paleta oficial de 4 colores (`#e52d6d` magenta, `#0055aa` azul, `#ffffff` blanco, `#000000` negro), tipografía `Andika` autoalojada WOFF2-only para `ɵ`/`Ɵ` (`ADR-0016`), `<NamtrikInlineText />` (`**negrita**`, `_cursiva_`, `**_combinado_**` + micro-barra `/admin` `Spec 022`), `<ScientificName />`, Espiral de Cosmovisión Misak polar `C¹` y Escudo oficial del Resguardo de Guambia |
 | **Corpus Persistido (`v1`)** | `76` nodos taxonómicos recursivos (`6` campos, `27` subcampos, `43` microcampos), `6` Home Slots activos 1:1 (extensible a `N`), `1.671` sentidos léxicos activos, `1.789` formas en Namtrik, `1.960` equivalencias en Neon (`2.055` en dev local) y `46` abreviaturas gramaticales |
-| **Calidad Automatizada** | `1.521` pruebas unitarias/API (`813` frontend en `111` suites + `708` backend en `93` suites) + integración PG 18 (`searchRankingMisak` `14/14` PASS) + `18` pruebas E2E Playwright (`Slow 3G` + Espiral + Lightbox + Acceso Público + Audio `206` + WCAG 2.2 AA, `100% PASS`) |
+| **Calidad Automatizada** | `1.539` pruebas unitarias/API (`815` frontend en `111` suites + `724` backend en `94` suites) + integración PG 18 (`searchRankingMisak` `14/14` PASS) + `18` pruebas E2E Playwright (`Slow 3G` + Espiral + Lightbox + Acceso Público + Audio `206` + WCAG 2.2 AA, `100% PASS`) |
 
 ---
 
@@ -145,7 +146,7 @@ Al combinar `docker/compose.prod.yml` y `apps/web-client/nginx.conf`:
 - **Superficie de red mínima**: `postgres` y `api` anulan la exposición de puertos al host (`ports: !reset []`); todo el tráfico externo ingresa únicamente por `web` (`Nginx`), que encamina `/api/*` y `/auth/*` hacia `http://api:3000` preservando prefijos y cookies `HttpOnly` de mismo origen.
 - **Soporte multimedia de alto rendimiento**: `nginx.conf` establece `client_max_body_size 105m` (alineado al límite de `100 MB` de `@fastify/multipart`) y desactiva `proxy_buffering` en `/api/media/` reenviando cabeceras `Range` / `If-Range` para streaming fluido `HTTP 206 Partial Content`.
 - **Inmutabilidad y privilegios mínimos**: `api` y `web` corren con `read_only: true`, volúmenes efímeros `tmpfs` para rutas temporales, `cap_drop: ALL`, `security_opt: no-new-privileges:true`, cuotas explícitas de CPU/memoria y `init: true` en `api` para propagación limpia de `SIGTERM`.
-- **Despliegue Staging Cloud (`Spec 018`, `ADR-0013`)**: El repositorio incluye además [`render.yaml`](render.yaml), proxy BFF en `apps/web-client/functions/`, adaptador Cloudflare R2 (`STORAGE_DRIVER=s3`), respaldo cifrado diario a R2 (`.github/workflows/backup-db.yml`) y guía operativa en [`specs/features/018-despliegue-staging-cloudflare-r2/runbook-staging.md`](specs/features/018-despliegue-staging-cloudflare-r2/runbook-staging.md).
+- **Despliegue Staging Cloud (`Spec 018`, `Spec 023`, `ADR-0013`)**: El repositorio incluye además [`render.yaml`](render.yaml), proxy BFF en `apps/web-client/functions/`, adaptador Cloudflare R2 (`STORAGE_DRIVER=s3`), respaldo cifrado diario a R2 (`.github/workflows/backup-db.yml`), escaneo antimalware diario ClamAV en CI sobre R2 (`.github/workflows/scan-media-r2.yml`), [`SECURITY.md`](SECURITY.md) y guía operativa en [`specs/features/018-despliegue-staging-cloudflare-r2/runbook-staging.md`](specs/features/018-despliegue-staging-cloudflare-r2/runbook-staging.md).
 
 ---
 

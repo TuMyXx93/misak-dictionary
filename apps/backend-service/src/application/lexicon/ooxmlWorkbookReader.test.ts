@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   consolidarFusionesVerticales,
   extraerComentariosDeHoja,
+  LIMITES_ZIP_DEFECTO,
   leerEntradasZip,
   limpiarTextoCelda,
   parsearHojasDesdeZip,
@@ -265,5 +266,115 @@ describe('ooxmlWorkbookReader (Spec 019 R-001, R-002)', () => {
     expect(hojas[0]?.filas[1]?.columnasFormateadas?.['C']).toBe(
       'Planta (_Espeletia_)\n**Uso ritual**.',
     );
+  });
+});
+
+describe('ooxmlWorkbookReader — guardas anti-ZIP bomb y parser ZIP endurecido (Spec 023 R-004)', () => {
+  it('mantiene minBytesForRatioCheck por defecto en 1 MiB para evitar falsos positivos en XML pequeños repetitivos', () => {
+    expect(LIMITES_ZIP_DEFECTO.minBytesForRatioCheck).toBe(1024 * 1024);
+    expect(LIMITES_ZIP_DEFECTO.maxCompressionRatio).toBe(100);
+    expect(LIMITES_ZIP_DEFECTO.maxEntryUncompressedBytes).toBe(25 * 1024 * 1024);
+    expect(LIMITES_ZIP_DEFECTO.maxTotalUncompressedBytes).toBe(64 * 1024 * 1024);
+
+    // 40 KiB muy compresibles (< 1 MiB) pasan sin disparar falso positivo de ratio
+    const payloadPequeno = `<xml>${'A'.repeat(40_000)}</xml>`;
+    const zip = construirZipPrueba({ 'xl/sharedStrings.xml': payloadPequeno });
+    const entradas = leerEntradasZip(zip);
+    expect(entradas.get('xl/sharedStrings.xml')).toBe(payloadPequeno);
+  });
+
+  it('rechaza entradas que superan maxEntryUncompressedBytes (declarado o inflado real spoofed)', () => {
+    const payload = `<sst>${'X'.repeat(2048)}</sst>`;
+    const zip = construirZipPrueba({ 'xl/sharedStrings.xml': payload });
+
+    // Caso 1: tamaño declarado excede el límite configurado
+    expect(() => leerEntradasZip(zip, { maxEntryUncompressedBytes: 512 })).toThrow(
+      /excede tamaño máximo por entrada/i,
+    );
+
+    // Caso 2: atacante altera tamDescomprimidoDeclarado en directorio central (spoof a 10 bytes)
+    const zipSpoof = Buffer.from(zip);
+    const cdOffset = zipSpoof.readUInt32LE(zipSpoof.length - 6);
+    zipSpoof.writeUInt32LE(10, cdOffset + 24);
+    expect(() => leerEntradasZip(zipSpoof, { maxEntryUncompressedBytes: 512 })).toThrow(
+      /ZIP bomb o flujo Deflate inválido/i,
+    );
+  });
+
+  it('rechaza paquetes cuya suma descomprimida excede maxTotalUncompressedBytes', () => {
+    const zip = construirZipPrueba({
+      'xl/a.xml': `<a/>${'B'.repeat(400)}`,
+      'xl/b.xml': `<b/>${'C'.repeat(400)}`,
+    });
+    expect(() => leerEntradasZip(zip, { maxTotalUncompressedBytes: 600 })).toThrow(
+      /tamaño total descomprimido excedido/i,
+    );
+  });
+
+  it('rechaza entradas >= minBytesForRatioCheck cuyo ratio de compresión supera maxCompressionRatio', () => {
+    const zip = construirZipPrueba({
+      'xl/bomb.xml': 'Z'.repeat(8192),
+    });
+    expect(() =>
+      leerEntradasZip(zip, {
+        minBytesForRatioCheck: 1024,
+        maxCompressionRatio: 20,
+      }),
+    ).toThrow(/ratio de compresión/i);
+  });
+
+  it('rechaza exceso de maxTotalEntries y maxXmlEntries', () => {
+    const zip = construirZipPrueba({
+      'xl/1.xml': '<a/>',
+      'xl/2.xml': '<b/>',
+      'xl/3.xml': '<c/>',
+    });
+    expect(() => leerEntradasZip(zip, { maxTotalEntries: 2 })).toThrow(
+      /límite máximo de entradas/i,
+    );
+    expect(() => leerEntradasZip(zip, { maxXmlEntries: 2 })).toThrow(
+      /límite de entradas XML\/RELS/i,
+    );
+  });
+
+  it('bloquea path traversal en rutas XML/RELS mientras ignora binarios no XML como vbaProject.bin', () => {
+    const zipTraversal = construirZipPrueba({
+      '../evil.xml': '<evil/>',
+    });
+    expect(() => leerEntradasZip(zipTraversal)).toThrow(/Entrada ZIP insegura/i);
+
+    const zipBackslash = construirZipPrueba({
+      'xl\\evil.xml': '<evil/>',
+    });
+    expect(() => leerEntradasZip(zipBackslash)).toThrow(/Entrada ZIP insegura/i);
+
+    const zipConVba = construirZipPrueba({
+      'xl/vbaProject.bin': 'A'.repeat(10_000),
+      'xl/ok.xml': '<ok/>',
+    });
+    const entradas = leerEntradasZip(zipConVba, { maxEntryUncompressedBytes: 1024 });
+    expect(entradas.has('xl/vbaProject.bin')).toBe(false);
+    expect(entradas.get('xl/ok.xml')).toBe('<ok/>');
+  });
+
+  it('rechaza método de compresión no soportado y cabecera local corrupta', () => {
+    const zipBase = construirZipPrueba({ 'xl/ok.xml': '<ok/>' });
+    const cdOffset = zipBase.readUInt32LE(zipBase.length - 6);
+
+    const zipMetodoInvalido = Buffer.from(zipBase);
+    zipMetodoInvalido.writeUInt16LE(99, cdOffset + 10);
+    expect(() => leerEntradasZip(zipMetodoInvalido)).toThrow(
+      /Método de compresión ZIP no soportado/i,
+    );
+
+    const zipFirmaLocalInvalida = Buffer.from(zipBase);
+    zipFirmaLocalInvalida.writeUInt32LE(0xdeadbeef, 0);
+    expect(() => leerEntradasZip(zipFirmaLocalInvalida)).toThrow(
+      /Firma de cabecera local ZIP inválida/i,
+    );
+
+    const zipOffsetFuera = Buffer.from(zipBase);
+    zipOffsetFuera.writeUInt32LE(zipOffsetFuera.length + 50, cdOffset + 42);
+    expect(() => leerEntradasZip(zipOffsetFuera)).toThrow(/Cabecera local ZIP fuera de límites/i);
   });
 });

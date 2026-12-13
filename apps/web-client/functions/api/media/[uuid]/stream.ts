@@ -21,6 +21,36 @@ const R2_PASSTHROUGH_RESPONSE_HEADERS = [
   'content-disposition',
 ] as const;
 const NULL_BODY_STATUS_CODES = new Set([204, 205, 304]);
+const ALLOWED_MEDIA_CONTENT_TYPES = new Set([
+  'audio/mpeg',
+  'audio/ogg',
+  'audio/wav',
+  'audio/webm',
+  'image/webp',
+  'image/jpeg',
+  'image/png',
+  'video/mp4',
+  'video/webm',
+  'video/ogg',
+]);
+
+function normalizeContentType(rawContentType: string | null): string {
+  return (rawContentType ?? '').trim().toLowerCase().split(';')[0]?.trim() ?? '';
+}
+
+function ensureNosniffHeader(response: Response, method: string): Response {
+  if (response.headers.get('x-content-type-options')?.toLowerCase() === 'nosniff') {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.set('x-content-type-options', 'nosniff');
+  const shouldHaveNullBody = method === 'HEAD' || NULL_BODY_STATUS_CODES.has(response.status);
+  return new Response(shouldHaveNullBody ? null : response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 type EdgeCache = {
   match: (request: Request) => Promise<Response | undefined>;
@@ -185,6 +215,7 @@ export async function handleMediaStream(
       if (!headers.get('cache-control')?.toLowerCase().includes('no-store')) {
         headers.set('cache-control', 'no-store');
       }
+      headers.set('x-content-type-options', 'nosniff');
       return new Response(method === 'HEAD' ? null : backendResponse.body, {
         status: backendResponse.status,
         statusText: backendResponse.statusText,
@@ -192,19 +223,20 @@ export async function handleMediaStream(
       });
     }
 
+    const safeResponse = ensureNosniffHeader(backendResponse, method);
     if (
       edgeCache &&
       isCacheableImageResponse(
         method,
-        backendResponse.status,
+        safeResponse.status,
         hasRangeHeader,
         isDownload,
-        backendResponse.headers,
+        safeResponse.headers,
       )
     ) {
-      await storeInEdgeCache(context, edgeCache, cacheKey, backendResponse.clone());
+      await storeInEdgeCache(context, edgeCache, cacheKey, safeResponse.clone());
     }
-    return backendResponse;
+    return safeResponse;
   }
 
   const backendCacheControl = (backendResponse.headers.get('cache-control') ?? '').toLowerCase();
@@ -288,9 +320,17 @@ export async function handleMediaStream(
   }
 
   outHeaders.set('x-content-type-options', 'nosniff');
-  const resolvedContentType = outHeaders.get('content-type')?.toLowerCase() ?? '';
-  if (resolvedContentType.includes('svg')) {
-    outHeaders.set('content-security-policy', "default-src 'none'; sandbox");
+  if (r2Response.status === 200 || r2Response.status === 206) {
+    const normalizedType = normalizeContentType(outHeaders.get('content-type'));
+    if (!ALLOWED_MEDIA_CONTENT_TYPES.has(normalizedType)) {
+      await r2Response.body?.cancel?.().catch(() => {});
+      return jsonErrorResponse(
+        415,
+        'Unsupported Media Type',
+        'INVALID_MEDIA_CONTENT_TYPE',
+        'Tipo de contenido multimedia no permitido.',
+      );
+    }
   }
   outHeaders.set('cross-origin-resource-policy', 'cross-origin');
   outHeaders.set('vary', 'Accept');

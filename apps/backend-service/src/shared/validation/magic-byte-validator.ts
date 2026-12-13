@@ -25,11 +25,106 @@ const MP4_FTYP_BRANDS = new Set([
   'qt  ',
 ]);
 
+const DANGEROUS_DECLARED_MIMETYPES = new Set([
+  'text/html',
+  'application/xhtml+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/ecmascript',
+  'application/x-msdownload',
+  'application/x-executable',
+  'application/x-sh',
+  'application/pdf',
+  'application/zip',
+]);
+
+function isSafeSvgMarkup(prefix: string): boolean {
+  return prefix.includes('<svg') || (prefix.startsWith('<?xml') && prefix.includes('<svg'));
+}
+
+/**
+ * Detecta firmas binarias o prefijos activos/peligrosos antes de clasificar formatos multimedia.
+ * Cierra explícitamente la colisión entre frame sync MP3 y BOM UTF-16LE (`0xFF 0xFE`).
+ */
+export function detectDangerousSignature(buffer: Buffer): string | null {
+  if (!buffer || buffer.length < 2) {
+    return null;
+  }
+
+  const b0 = buffer[0];
+  const b1 = buffer[1];
+  if (b0 === 0xff && b1 === 0xfe) {
+    return 'BOM UTF-16LE';
+  }
+  if (b0 === 0xfe && b1 === 0xff) {
+    return 'BOM UTF-16BE';
+  }
+  if (b0 === 0x4d && b1 === 0x5a) {
+    return 'Ejecutable PE/DOS (MZ)';
+  }
+  if (b0 === 0x23 && b1 === 0x21) {
+    return 'Script con shebang (#!)';
+  }
+
+  if (buffer.length >= 4) {
+    const b2 = buffer[2];
+    const b3 = buffer[3];
+    if (b0 === 0x7f && b1 === 0x45 && b2 === 0x4c && b3 === 0x46) {
+      return 'Ejecutable ELF';
+    }
+    if (
+      (b0 === 0xfe && b1 === 0xed && b2 === 0xfa && (b3 === 0xce || b3 === 0xcf)) ||
+      ((b0 === 0xce || b0 === 0xcf) && b1 === 0xfa && b2 === 0xed && b3 === 0xfe) ||
+      (b0 === 0xca && b1 === 0xfe && b2 === 0xba && b3 === 0xbe)
+    ) {
+      return 'Ejecutable Mach-O';
+    }
+    if (
+      b0 === 0x50 &&
+      b1 === 0x4b &&
+      ((b2 === 0x03 && b3 === 0x04) || (b2 === 0x05 && b3 === 0x06) || (b2 === 0x07 && b3 === 0x08))
+    ) {
+      return 'Contenedor ZIP/JAR/APK';
+    }
+  }
+
+  if (buffer.length >= 5 && buffer.toString('ascii', 0, 5) === '%PDF-') {
+    return 'Documento PDF';
+  }
+
+  const scanLimit = Math.min(buffer.length, 1024);
+  const chunk = buffer.subarray(0, scanLimit);
+  if (!chunk.includes(0x00)) {
+    const textPrefix = chunk
+      .toString('utf8')
+      .replace(/^\uFEFF/, '')
+      .trimStart()
+      .toLowerCase();
+    if (!isSafeSvgMarkup(textPrefix)) {
+      if (
+        textPrefix.startsWith('<!doctype') ||
+        textPrefix.startsWith('<html') ||
+        textPrefix.startsWith('<script') ||
+        textPrefix.startsWith('<?php') ||
+        textPrefix.startsWith('<?xml')
+      ) {
+        return 'Contenido textual HTML/XML/script';
+      }
+    }
+  }
+
+  return null;
+}
+
 /**
  * Detecta el mimetype real de un buffer mediante la inspección de magic bytes (cabeceras binarias).
  */
 export function detectMimetype(buffer: Buffer): string | null {
   if (!buffer || buffer.length < 4) {
+    return null;
+  }
+
+  if (detectDangerousSignature(buffer)) {
     return null;
   }
 
@@ -116,10 +211,20 @@ export function detectMimetype(buffer: Buffer): string | null {
   if (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33) {
     return 'audio/mpeg';
   }
-  // b) MP3 sync frame: 11 bits en 1 (0xFF seguido de 0xE0 en los 3 bits superiores)
+  // b) MP3 sync frame Layer III (4 bytes): 11 bits sync + version != reserved + Layer III (01) + bitrate/rate válidos
   const b0 = buffer[0];
   const b1 = buffer[1];
-  if (b0 === 0xff && b1 !== undefined && (b1 & 0xe0) === 0xe0 && (b1 & 0x18) !== 0x08) {
+  const b2 = buffer[2];
+  if (
+    b0 === 0xff &&
+    b1 !== undefined &&
+    b2 !== undefined &&
+    (b1 & 0xe0) === 0xe0 &&
+    (b1 & 0x18) !== 0x08 &&
+    (b1 & 0x06) === 0x02 &&
+    (b2 & 0xf0) !== 0xf0 &&
+    (b2 & 0x0c) !== 0x0c
+  ) {
     return 'audio/mpeg';
   }
 
@@ -177,6 +282,26 @@ export function validateMediaFile(
     };
   }
 
+  const normalizedDeclaredRaw =
+    (declaredMimetype ?? '').trim().toLowerCase().split(';')[0]?.trim() ?? '';
+
+  if (DANGEROUS_DECLARED_MIMETYPES.has(normalizedDeclaredRaw)) {
+    return {
+      isValid: false,
+      detectedMimetype: null,
+      error: `Tipo MIME declarado no permitido por seguridad: '${normalizedDeclaredRaw}'`,
+    };
+  }
+
+  const dangerousSignature = detectDangerousSignature(buffer);
+  if (dangerousSignature) {
+    return {
+      isValid: false,
+      detectedMimetype: null,
+      error: `Cabecera binaria no reconocida o tipo de archivo no permitido (${dangerousSignature})`,
+    };
+  }
+
   let detected = detectMimetype(buffer);
 
   if (!detected) {
@@ -202,12 +327,12 @@ export function validateMediaFile(
   // está más adelante de los primeros 4096 bytes; normalizamos cuando el contexto es video.
   if (
     detected === 'audio/webm' &&
-    (expectedTipo === 'video' || declaredMimetype === 'video/webm')
+    (expectedTipo === 'video' || normalizedDeclaredRaw === 'video/webm')
   ) {
     detected = 'video/webm';
   } else if (
     detected === 'audio/ogg' &&
-    (expectedTipo === 'video' || declaredMimetype === 'video/ogg')
+    (expectedTipo === 'video' || normalizedDeclaredRaw === 'video/ogg')
   ) {
     detected = 'video/ogg';
   }
@@ -245,8 +370,9 @@ export function validateMediaFile(
     };
   }
 
-  // Validar coincidencia con el mimetype declarado (tolerando audio/mp3 vs audio/mpeg)
-  const normalizedDeclared = declaredMimetype === 'audio/mp3' ? 'audio/mpeg' : declaredMimetype;
+  // Validar coincidencia con el mimetype declarado (tolerando audio/mp3 vs audio/mpeg y parámetros ;charset)
+  const normalizedDeclared =
+    normalizedDeclaredRaw === 'audio/mp3' ? 'audio/mpeg' : normalizedDeclaredRaw;
   if (normalizedDeclared && normalizedDeclared !== detected) {
     return {
       isValid: false,
