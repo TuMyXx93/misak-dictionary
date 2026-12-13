@@ -52,12 +52,51 @@ export function decodificarEntidadesXml(texto: string): string {
     .replace(/&amp;/g, '&');
 }
 
+export interface OpcionesLecturaZip {
+  maxTotalEntries: number;
+  maxXmlEntries: number;
+  maxEntryUncompressedBytes: number;
+  maxTotalUncompressedBytes: number;
+  maxCompressionRatio: number;
+  minBytesForRatioCheck: number;
+}
+
+export const LIMITES_ZIP_DEFECTO: OpcionesLecturaZip = {
+  maxTotalEntries: 5000,
+  maxXmlEntries: 2000,
+  maxEntryUncompressedBytes: 25 * 1024 * 1024,
+  maxTotalUncompressedBytes: 64 * 1024 * 1024,
+  maxCompressionRatio: 100,
+  minBytesForRatioCheck: 1024 * 1024,
+};
+
+function validarNombreEntradaZip(nombre: string): void {
+  if (
+    !nombre ||
+    nombre.includes('\0') ||
+    nombre.includes('\\') ||
+    nombre.startsWith('/') ||
+    nombre.split('/').some((seg) => seg === '..')
+  ) {
+    throw new Error(`Entrada ZIP insegura (path traversal o carácter nulo): ${nombre}`);
+  }
+}
+
 /**
  * Extrae únicamente archivos `.xml` y `.rels` de un contenedor ZIP (.xlsm / .xlsx).
  * Nunca lee ni evalúa `xl/vbaProject.bin` ni ningún binario.
+ * Aplica cotas anti-ZIP bomb y verificación estricta de offsets y rutas (Spec 023 R-004).
  */
-export function leerEntradasZip(buffer: Buffer): Map<string, string> {
+export function leerEntradasZip(
+  buffer: Buffer,
+  opciones: Partial<OpcionesLecturaZip> = {},
+): Map<string, string> {
+  const limites: OpcionesLecturaZip = { ...LIMITES_ZIP_DEFECTO, ...opciones };
   const entradas = new Map<string, string>();
+
+  if (buffer.length < 22) {
+    throw new Error('Archivo ZIP/XLSM inválido: tamaño insuficiente');
+  }
 
   // Localizar End of Central Directory (EOCD: 0x06054b50)
   let eocdOffset = -1;
@@ -72,33 +111,114 @@ export function leerEntradasZip(buffer: Buffer): Map<string, string> {
   }
 
   const totalEntradas = buffer.readUInt16LE(eocdOffset + 10);
+  if (totalEntradas > limites.maxTotalEntries) {
+    throw new Error(
+      `Archivo ZIP/XLSM excede el límite máximo de entradas (${totalEntradas} > ${limites.maxTotalEntries})`,
+    );
+  }
+
   const cdOffset = buffer.readUInt32LE(eocdOffset + 16);
+  if (cdOffset >= buffer.length) {
+    throw new Error('Archivo ZIP/XLSM inválido: offset de directorio central fuera de límites');
+  }
 
   let ptr = cdOffset;
+  let xmlEntries = 0;
+  let totalDescomprimido = 0;
+
   for (let i = 0; i < totalEntradas; i++) {
+    if (ptr + 46 > buffer.length) {
+      throw new Error('Archivo ZIP/XLSM corrupto: entrada central truncada');
+    }
     if (buffer.readUInt32LE(ptr) !== 0x02014b50) {
       break;
     }
+
     const metodo = buffer.readUInt16LE(ptr + 10);
     const tamComprimido = buffer.readUInt32LE(ptr + 20);
+    const tamDescomprimidoDeclarado = buffer.readUInt32LE(ptr + 24);
     const lenNombre = buffer.readUInt16LE(ptr + 28);
     const lenExtra = buffer.readUInt16LE(ptr + 30);
     const lenComentario = buffer.readUInt16LE(ptr + 32);
     const localHeaderOffset = buffer.readUInt32LE(ptr + 42);
 
+    const nextPtr = ptr + 46 + lenNombre + lenExtra + lenComentario;
+    if (nextPtr > buffer.length) {
+      throw new Error('Archivo ZIP/XLSM corrupto: metadatos de entrada fuera de límites');
+    }
+
     const nombre = buffer.subarray(ptr + 46, ptr + 46 + lenNombre).toString('utf8');
-    ptr += 46 + lenNombre + lenExtra + lenComentario;
+    ptr = nextPtr;
 
     if (!nombre.endsWith('.xml') && !nombre.endsWith('.rels')) {
       continue;
     }
 
+    validarNombreEntradaZip(nombre);
+    xmlEntries += 1;
+    if (xmlEntries > limites.maxXmlEntries) {
+      throw new Error(
+        `Archivo ZIP/XLSM excede el límite de entradas XML/RELS (${limites.maxXmlEntries})`,
+      );
+    }
+
+    if (metodo !== 0 && metodo !== 8) {
+      throw new Error(`Método de compresión ZIP no soportado (${metodo}) en ${nombre}`);
+    }
+
+    if (localHeaderOffset + 30 > buffer.length) {
+      throw new Error(`Cabecera local ZIP fuera de límites en ${nombre}`);
+    }
+    if (buffer.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+      throw new Error(`Firma de cabecera local ZIP inválida en ${nombre}`);
+    }
+
     const localLenNombre = buffer.readUInt16LE(localHeaderOffset + 26);
     const localLenExtra = buffer.readUInt16LE(localHeaderOffset + 28);
     const dataStart = localHeaderOffset + 30 + localLenNombre + localLenExtra;
-    const rawSlice = buffer.subarray(dataStart, dataStart + tamComprimido);
+    const dataEnd = dataStart + tamComprimido;
+    if (dataStart > buffer.length || dataEnd > buffer.length) {
+      throw new Error(`Datos comprimidos fuera de límites en ${nombre}`);
+    }
 
-    const descomprimido = metodo === 0 ? rawSlice : inflateRawSync(rawSlice);
+    if (tamDescomprimidoDeclarado > limites.maxEntryUncompressedBytes) {
+      throw new Error(`ZIP bomb detectada: ${nombre} excede tamaño máximo por entrada`);
+    }
+    if (totalDescomprimido + tamDescomprimidoDeclarado > limites.maxTotalUncompressedBytes) {
+      throw new Error('ZIP bomb detectada: tamaño total descomprimido excedido');
+    }
+
+    const rawSlice = buffer.subarray(dataStart, dataEnd);
+    let descomprimido: Buffer;
+    if (metodo === 0) {
+      descomprimido = rawSlice;
+    } else {
+      try {
+        descomprimido = inflateRawSync(rawSlice, {
+          maxOutputLength: limites.maxEntryUncompressedBytes,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`ZIP bomb o flujo Deflate inválido en ${nombre}: ${msg}`);
+      }
+    }
+
+    if (descomprimido.length > limites.maxEntryUncompressedBytes) {
+      throw new Error(`ZIP bomb detectada: ${nombre} supera límite tras descomprimir`);
+    }
+    if (totalDescomprimido + descomprimido.length > limites.maxTotalUncompressedBytes) {
+      throw new Error('ZIP bomb detectada: límite acumulado superado tras descomprimir');
+    }
+    if (descomprimido.length >= limites.minBytesForRatioCheck) {
+      const ratio = descomprimido.length / Math.max(1, tamComprimido);
+      if (ratio > limites.maxCompressionRatio) {
+        throw new Error(
+          `ZIP bomb detectada en ${nombre}: ratio de compresión (${ratio.toFixed(1)}x > ${limites.maxCompressionRatio}x)`,
+        );
+      }
+    }
+
+    totalDescomprimido += descomprimido.length;
     entradas.set(nombre, descomprimido.toString('utf8'));
   }
 
@@ -129,18 +249,138 @@ export function parsearRelacionesXml(relsXml: string | undefined): Map<string, R
   return mapa;
 }
 
-export function parsearSharedStrings(xml: string): string[] {
-  const resultado: string[] = [];
-  const regexSi = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
-  for (const matchSi of xml.matchAll(regexSi)) {
-    const bloqueSi = matchSi[1] ?? '';
+export interface SharedStringDetallado {
+  plain: string;
+  formatted: string;
+}
+
+const REGEX_RUN_OOXML = /<r(?:\s[^>]*)?>([\s\S]*?)<\/r>/g;
+const REGEX_RPR_OOXML = /<rPr\b[^>]*>([\s\S]*?)<\/rPr>/;
+const REGEX_TEXT_OOXML = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+const REGEX_ALFANUM = /[\p{L}\p{N}]/u;
+
+function tieneFormatoInlineActivo(rPrXml: string, tag: 'b' | 'i'): boolean {
+  const regexTag = new RegExp(`<(?:[a-zA-Z_]+:)?${tag}(?=\\s|\\/|>)([^>]*)\\/?>`);
+  const match = regexTag.exec(rPrXml);
+  if (!match) {
+    return false;
+  }
+  const attrs = match[1] ?? '';
+  return !/\bval\s*=\s*["']?(?:0|false)["']?/i.test(attrs);
+}
+
+const REGEX_ABREV_CON_PUNTO = /\b(?:sp|spp|cf|var|subsp|aff|s|v|adj|adv|interj)\.$/i;
+
+function tieneParentesisEnvolventes(texto: string): boolean {
+  if (!texto.startsWith('(') || !texto.endsWith(')')) {
+    return false;
+  }
+  let depth = 0;
+  for (let i = 0; i < texto.length; i++) {
+    const ch = texto[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth -= 1;
+    if (depth === 0 && i < texto.length - 1) {
+      return false;
+    }
+    if (depth < 0) {
+      return false;
+    }
+  }
+  return depth === 0;
+}
+
+function envolverRunConFormato(text: string, bold: boolean, italic: boolean): string {
+  if ((!bold && !italic) || !REGEX_ALFANUM.test(text)) {
+    return text;
+  }
+  let lead = /^([\s,;:]+)/.exec(text)?.[1] ?? '';
+  const withoutLead = text.slice(lead.length);
+  let trail = /([\s,;:]+)$/.exec(withoutLead)?.[1] ?? '';
+  let core = trail ? withoutLead.slice(0, -trail.length) : withoutLead;
+
+  const terminalMatch = /([.!?]+)$/.exec(core);
+  if (terminalMatch?.[1] && !REGEX_ABREV_CON_PUNTO.test(core)) {
+    trail = `${terminalMatch[1]}${trail}`;
+    core = core.slice(0, -terminalMatch[1].length);
+  }
+
+  if (tieneParentesisEnvolventes(core)) {
+    lead = `${lead}(`;
+    trail = `)${trail}`;
+    core = core.slice(1, -1);
+  } else if (core.startsWith('(') && !core.slice(1).includes(')')) {
+    lead = `${lead}(`;
+    core = core.slice(1);
+  } else if (core.endsWith(')') && !core.slice(0, -1).includes('(')) {
+    trail = `)${trail}`;
+    core = core.slice(0, -1);
+  }
+
+  if (!core || !REGEX_ALFANUM.test(core)) {
+    return text;
+  }
+  if (bold && italic) {
+    return `${lead}**_${core}_**${trail}`;
+  }
+  if (bold) {
+    return `${lead}**${core}**${trail}`;
+  }
+  return `${lead}_${core}_${trail}`;
+}
+
+function extraerTextoInlineDeBloque(bloqueXml: string): SharedStringDetallado {
+  const runs: { text: string; bold: boolean; italic: boolean }[] = [];
+  for (const matchRun of bloqueXml.matchAll(REGEX_RUN_OOXML)) {
+    const runXml = matchRun[1] ?? '';
+    const rPrXml = REGEX_RPR_OOXML.exec(runXml)?.[1] ?? '';
+    const bold = rPrXml ? tieneFormatoInlineActivo(rPrXml, 'b') : false;
+    const italic = rPrXml ? tieneFormatoInlineActivo(rPrXml, 'i') : false;
     const partes: string[] = [];
-    for (const matchT of bloqueSi.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)) {
+    for (const matchT of runXml.matchAll(REGEX_TEXT_OOXML)) {
       partes.push(decodificarEntidadesXml(matchT[1] ?? ''));
     }
-    resultado.push(partes.join(''));
+    const text = partes.join('');
+    if (text) {
+      runs.push({ text, bold, italic });
+    }
+  }
+
+  if (runs.length === 0) {
+    const partes: string[] = [];
+    for (const matchT of bloqueXml.matchAll(REGEX_TEXT_OOXML)) {
+      partes.push(decodificarEntidadesXml(matchT[1] ?? ''));
+    }
+    const plain = partes.join('');
+    return { plain, formatted: plain };
+  }
+
+  const merged: { text: string; bold: boolean; italic: boolean }[] = [];
+  for (const run of runs) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.bold === run.bold && prev.italic === run.italic) {
+      prev.text += run.text;
+    } else {
+      merged.push({ ...run });
+    }
+  }
+
+  const plain = merged.map((r) => r.text).join('');
+  const formatted = merged.map((r) => envolverRunConFormato(r.text, r.bold, r.italic)).join('');
+  return { plain, formatted };
+}
+
+export function parsearSharedStringsDetallado(xml: string): SharedStringDetallado[] {
+  const resultado: SharedStringDetallado[] = [];
+  const regexSi = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
+  for (const matchSi of xml.matchAll(regexSi)) {
+    resultado.push(extraerTextoInlineDeBloque(matchSi[1] ?? ''));
   }
   return resultado;
+}
+
+export function parsearSharedStrings(xml: string): string[] {
+  return parsearSharedStringsDetallado(xml).map((entry) => entry.plain);
 }
 
 export function detectarEstilosAmarillos(stylesXml: string): Set<string> {
@@ -271,10 +511,26 @@ export function consolidarFusionesVerticales(
       }
       filasAbsorbidas.add(num);
 
+      const tieneFormatoMerge = Boolean(
+        ancla.columnasFormateadas || continuacion.columnasFormateadas,
+      );
+      const formateadasMerge = tieneFormatoMerge
+        ? { ...ancla.columnas, ...ancla.columnasFormateadas }
+        : undefined;
+
       for (const [col, val] of Object.entries(continuacion.columnas)) {
         if (!val) continue;
         const existente = ancla.columnas[col];
         ancla.columnas[col] = existente ? `${existente}\n${val}` : val;
+        if (formateadasMerge) {
+          const valFmt = continuacion.columnasFormateadas?.[col] ?? val;
+          const existenteFmt = formateadasMerge[col];
+          formateadasMerge[col] = existenteFmt ? `${existenteFmt}\n${valFmt}` : valFmt;
+        }
+      }
+
+      if (formateadasMerge) {
+        ancla.columnasFormateadas = formateadasMerge;
       }
 
       if (continuacion.resaltadoAmarillo) {
@@ -297,7 +553,7 @@ export function consolidarFusionesVerticales(
  * Parsea todas las hojas del libro OOXML desde las entradas ZIP ya descomprimidas.
  */
 export function parsearHojasDesdeZip(entradas: Map<string, string>): HojaCruda[] {
-  const sharedStrings = parsearSharedStrings(entradas.get('xl/sharedStrings.xml') ?? '');
+  const sharedStrings = parsearSharedStringsDetallado(entradas.get('xl/sharedStrings.xml') ?? '');
   const estilosAmarillos = detectarEstilosAmarillos(entradas.get('xl/styles.xml') ?? '');
   const workbookRels = parsearRelacionesXml(entradas.get('xl/_rels/workbook.xml.rels'));
   const workbookXml = entradas.get('xl/workbook.xml') ?? '';
@@ -347,6 +603,8 @@ export function parsearHojasDesdeZip(entradas: Map<string, string>): HojaCruda[]
       const rowBody = matchRow[2] ?? '';
       const numeroFila = Number(/\br="(\d+)"/.exec(rowAttrs)?.[1] ?? '0');
       const columnas: Record<string, string> = {};
+      const columnasFormateadas: Record<string, string> = {};
+      let tieneFormatoInline = false;
       let resaltadoAmarillo = false;
 
       for (const matchCell of rowBody.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
@@ -363,21 +621,28 @@ export function parsearHojasDesdeZip(entradas: Map<string, string>): HojaCruda[]
         const cellType = /\bt="([^"]+)"/.exec(cellAttrs)?.[1];
         const rawV = /<v>([\s\S]*?)<\/v>/.exec(cellBody)?.[1] ?? '';
         let valor = '';
+        let valorFormateado = '';
         if (cellType === 's' && rawV !== '') {
-          valor = sharedStrings[Number(rawV)] ?? '';
+          const entry = sharedStrings[Number(rawV)];
+          valor = entry?.plain ?? '';
+          valorFormateado = entry?.formatted ?? valor;
         } else if (cellType === 'inlineStr') {
-          const partesT: string[] = [];
-          for (const matchT of cellBody.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)) {
-            partesT.push(decodificarEntidadesXml(matchT[1] ?? ''));
-          }
-          valor = partesT.join('');
+          const entry = extraerTextoInlineDeBloque(cellBody);
+          valor = entry.plain;
+          valorFormateado = entry.formatted;
         } else {
           valor = decodificarEntidadesXml(rawV);
+          valorFormateado = valor;
         }
 
         const limpio = limpiarTextoCelda(valor);
         if (limpio) {
           columnas[ref] = limpio;
+          const limpioFormateado = limpiarTextoCelda(valorFormateado);
+          if (limpioFormateado && limpioFormateado !== limpio) {
+            columnasFormateadas[ref] = limpioFormateado;
+            tieneFormatoInline = true;
+          }
         }
       }
 
@@ -385,6 +650,7 @@ export function parsearHojasDesdeZip(entradas: Map<string, string>): HojaCruda[]
         const filaObj: FilaHojaCruda = {
           numeroFila,
           columnas,
+          ...(tieneFormatoInline ? { columnasFormateadas } : {}),
         };
         if (resaltadoAmarillo) {
           filaObj.resaltadoAmarillo = true;

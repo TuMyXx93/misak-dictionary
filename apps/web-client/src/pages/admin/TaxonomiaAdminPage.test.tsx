@@ -319,4 +319,33 @@ describe('TaxonomiaAdminPage (Spec 012 v0.2.0 + Spec 017 T-029)', () => {
       expect(screen.getByText(/Conflicto de Edición Concurrente/i)).toBeInTheDocument();
     });
   });
+
+  it('habilita micro-barra editorial full solo en descripciones taxonómicas y none en lemas (Spec 022)', async () => {
+    render(<TaxonomiaAdminPage />);
+
+    await userEvent.click(screen.getByRole('button', { name: /\+ nuevo campo \(nivel 1\)/i }));
+
+    const terminoNamToolbar = document
+      .getElementById('form-nodo-namtrik')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(terminoNamToolbar?.querySelectorAll('[aria-label*="Insertar letra"]').length).toBe(2);
+    expect(terminoNamToolbar?.querySelector('[aria-label*="negrita"]')).toBeNull();
+    expect(terminoNamToolbar?.querySelector('[aria-label*="cursiva"]')).toBeNull();
+
+    const descNamToolbar = document
+      .getElementById('form-nodo-desc-namtrik')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(descNamToolbar?.querySelectorAll('[aria-label*="Insertar letra"]').length).toBe(2);
+    expect(descNamToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(descNamToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+    expect(descNamToolbar?.textContent).toContain('Vista previa');
+
+    const descEsToolbar = document
+      .getElementById('form-nodo-desc-espanol')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(descEsToolbar?.querySelector('[aria-label*="Insertar letra"]')).toBeNull();
+    expect(descEsToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(descEsToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+    expect(descEsToolbar?.textContent).toContain('Vista previa');
+  });
 });

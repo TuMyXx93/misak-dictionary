@@ -13,7 +13,7 @@ import {
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { prisma as defaultPrisma } from '../../shared/config/prisma.js';
 import { SystemSettingsService } from '../../shared/settings/SystemSettingsService.js';
-import { normalizeNamtrikEsQuery } from '../../shared/utils/namtrik.js';
+import { normalizeNamtrikEsQuery, stripInlineFormatting } from '../../shared/utils/namtrik.js';
 import { mapearMedioPublico } from './CampoSemanticoRepository.js';
 
 export type SearchMatchField =
@@ -43,7 +43,9 @@ export function buildSearchExcerpt(
   query: string,
   maxLength = 140,
 ): string | null {
-  const cleanText = text?.replace(/\s+/g, ' ').trim();
+  const cleanText = stripInlineFormatting(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!cleanText) return null;
 
   const normQuery = normalizeNamtrikEsQuery(query);
@@ -383,22 +385,22 @@ export class PalabraRepository {
                 s.id AS sentido_id,
                 CASE
                   WHEN public.immutable_normalize_namtrik_es(f.lema) = public.immutable_normalize_namtrik_es(${cleanQuery}) THEN 1
-                  WHEN public.immutable_normalize_namtrik_es(public.misak_glosa_cabeza(s.espanol_glosa)) = public.immutable_normalize_namtrik_es(${cleanQuery}) THEN 2
+                  WHEN public.immutable_normalize_namtrik_es(public.misak_glosa_cabeza(replace(replace(s.espanol_glosa::text, '**', ''), '_', ''))) = public.immutable_normalize_namtrik_es(${cleanQuery}) THEN 2
                   WHEN public.immutable_normalize_namtrik_es(f.lema) LIKE (public.immutable_normalize_namtrik_es(${cleanQuery}) || '%') THEN 3
                   WHEN NOT ${isSingleChar} AND public.immutable_normalize_namtrik_es(f.lema) ~ ${wordPrefixRegex} THEN 3
-                  WHEN public.immutable_normalize_namtrik_es(public.misak_glosa_cabeza(s.espanol_glosa)) LIKE (public.immutable_normalize_namtrik_es(${cleanQuery}) || '%') THEN 4
-                  WHEN NOT ${isSingleChar} AND public.immutable_normalize_namtrik_es(s.espanol_glosa) ~ ${wholeWordRegex} THEN 5
+                  WHEN public.immutable_normalize_namtrik_es(public.misak_glosa_cabeza(replace(replace(s.espanol_glosa::text, '**', ''), '_', ''))) LIKE (public.immutable_normalize_namtrik_es(${cleanQuery}) || '%') THEN 4
+                  WHEN NOT ${isSingleChar} AND public.immutable_normalize_namtrik_es(replace(replace(s.espanol_glosa::text, '**', ''), '_', '')) ~ ${wholeWordRegex} THEN 5
                   WHEN NOT ${isSingleChar} AND similarity(public.immutable_normalize_namtrik_es(f.lema), public.immutable_normalize_namtrik_es(${cleanQuery})) >= 0.35 THEN 6
                   WHEN NOT ${isSingleChar} AND similarity(public.immutable_normalize_namtrik_es(public.misak_glosa_cabeza(s.espanol_glosa)), public.immutable_normalize_namtrik_es(${cleanQuery})) >= 0.35 THEN 6
                   ELSE 99
                 END AS nivel,
                 CASE
                   WHEN public.immutable_normalize_namtrik_es(f.lema) = public.immutable_normalize_namtrik_es(${cleanQuery}) THEN 'lema'
-                  WHEN public.immutable_normalize_namtrik_es(public.misak_glosa_cabeza(s.espanol_glosa)) = public.immutable_normalize_namtrik_es(${cleanQuery}) THEN 'glosa'
+                  WHEN public.immutable_normalize_namtrik_es(public.misak_glosa_cabeza(replace(replace(s.espanol_glosa::text, '**', ''), '_', ''))) = public.immutable_normalize_namtrik_es(${cleanQuery}) THEN 'glosa'
                   WHEN public.immutable_normalize_namtrik_es(f.lema) LIKE (public.immutable_normalize_namtrik_es(${cleanQuery}) || '%') THEN 'lema'
                   WHEN NOT ${isSingleChar} AND public.immutable_normalize_namtrik_es(f.lema) ~ ${wordPrefixRegex} THEN 'lema'
-                  WHEN public.immutable_normalize_namtrik_es(public.misak_glosa_cabeza(s.espanol_glosa)) LIKE (public.immutable_normalize_namtrik_es(${cleanQuery}) || '%') THEN 'glosa'
-                  WHEN NOT ${isSingleChar} AND public.immutable_normalize_namtrik_es(s.espanol_glosa) ~ ${wholeWordRegex} THEN 'glosa'
+                  WHEN public.immutable_normalize_namtrik_es(public.misak_glosa_cabeza(replace(replace(s.espanol_glosa::text, '**', ''), '_', ''))) LIKE (public.immutable_normalize_namtrik_es(${cleanQuery}) || '%') THEN 'glosa'
+                  WHEN NOT ${isSingleChar} AND public.immutable_normalize_namtrik_es(replace(replace(s.espanol_glosa::text, '**', ''), '_', '')) ~ ${wholeWordRegex} THEN 'glosa'
                   ELSE 'glosa'
                 END AS match_source,
                 NULL::text AS termino_equivalente,

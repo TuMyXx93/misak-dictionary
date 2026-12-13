@@ -655,4 +655,56 @@ describe('UploadMediaUseCase', () => {
 
     expect(mockStorage.putObject).not.toHaveBeenCalled();
   });
+
+  it('rechaza originalFilename con path traversal o caracteres de control y falla cerrado sin extensión .bin (Spec 023)', async () => {
+    await expect(
+      useCase.execute({
+        fileBuffer: validJpegBuffer,
+        originalFilename: '../../etc/passwd.jpg',
+        declaredMimetype: 'image/jpeg',
+        tipo: 'imagen',
+        proposito: 'ilustracion_cultural',
+      }),
+    ).rejects.toThrow('Nombre de archivo inválido o inseguro');
+
+    await expect(
+      useCase.execute({
+        fileBuffer: validJpegBuffer,
+        originalFilename: 'archivo\u0000mal.jpg',
+        declaredMimetype: 'image/jpeg',
+        tipo: 'imagen',
+        proposito: 'ilustracion_cultural',
+      }),
+    ).rejects.toThrow('Nombre de archivo inválido o inseguro');
+
+    const customImageUseCase = new UploadMediaUseCase(
+      mockMediaRepo,
+      mockStorage,
+      {
+        processUploadedImage: vi.fn().mockResolvedValue({
+          original: {
+            buffer: Buffer.from('WEIRD'),
+            mimeType: 'application/x-unknown',
+            anchoPx: 100,
+            altoPx: 100,
+            sizeBytes: 5,
+            hashSha256: '3'.repeat(64),
+          },
+          variants: [],
+        }),
+      },
+      mockAuditService,
+    );
+
+    await expect(
+      customImageUseCase.execute({
+        fileBuffer: validJpegBuffer,
+        originalFilename: 'seguro.jpg',
+        declaredMimetype: 'image/jpeg',
+        tipo: 'imagen',
+        proposito: 'ilustracion_cultural',
+      }),
+    ).rejects.toThrow('Tipo MIME no permitido para almacenamiento');
+    expect(mockStorage.putObject).not.toHaveBeenCalled();
+  });
 });

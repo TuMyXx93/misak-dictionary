@@ -8,6 +8,7 @@ import { LazyImage } from '@/components/ui/LazyImage';
 import type { PublicVisualMedia } from '@/types/semanticField';
 import { cn } from '@/utils/cn';
 import { buildWebpSrcSet, resolveApiAssetUrl } from '@/utils/mediaUrl';
+import { stripInlineFormatting } from '@/utils/namtrikInlineTokenizer';
 
 export interface TaxonomyCoverImageProps {
   media: PublicVisualMedia;
@@ -32,7 +33,7 @@ export function TaxonomyCoverImage({
         src={resolveApiAssetUrl(media.fallbackUrl)}
         webpSrcSet={buildWebpSrcSet(media.uuid, media.variants)}
         sizes={sizes}
-        alt={media.altText}
+        alt={stripInlineFormatting(media.altText)}
         width={media.anchoPx ?? undefined}
         height={media.altoPx ?? undefined}
         objectPosition={`${media.focalX}% ${media.focalY}%`}

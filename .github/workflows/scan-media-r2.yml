@@ -1,0 +1,326 @@
+name: Antimalware Scan Cloudflare R2 Media
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Modo de ejecución (scan real en R2 o prueba controlada EICAR sin tocar R2)
+        required: false
+        default: scan
+        type: choice
+        options:
+          - scan
+          - eicar-dry-run
+      quarantine_infected:
+        description: Mover objetos infectados a quarantine/<TS>/ con manifiesto forense (solo modo scan)
+        required: false
+        default: false
+        type: boolean
+      prefix:
+        description: Prefijo acotado en R2 bajo media/ (nunca backups/db/ ni quarantine/)
+        required: false
+        default: media/
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan-media-r2
+  cancel-in-progress: false
+
+jobs:
+  scan-r2:
+    name: ClamAV scan over R2 media prefix
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Resolve and validate scan configuration
+        id: cfg
+        env:
+          RAW_MODE: ${{ inputs.mode || 'scan' }}
+          RAW_QUARANTINE: ${{ inputs.quarantine_infected || 'false' }}
+          RAW_PREFIX: ${{ inputs.prefix || 'media/' }}
+        run: |
+          case "$RAW_MODE" in
+            scan|eicar-dry-run) ;;
+            *)
+              echo "::error::Modo de escaneo no permitido: $RAW_MODE"
+              exit 1
+              ;;
+          esac
+
+          case "$RAW_QUARANTINE" in
+            true|false) ;;
+            *)
+              echo "::error::Valor inválido para quarantine_infected: $RAW_QUARANTINE"
+              exit 1
+              ;;
+          esac
+
+          if [[ "$RAW_PREFIX" == *".."* ]]; then
+            echo "::error::Prefijo R2 inválido (contiene '..')."
+            exit 1
+          fi
+
+          if ! [[ "$RAW_PREFIX" =~ ^media/([A-Za-z0-9/_-]*)$ ]]; then
+            echo "::error::Prefijo R2 debe iniciar estrictamente por 'media/' y usar solo [A-Za-z0-9/_-]."
+            exit 1
+          fi
+
+          SAFE_PREFIX="$RAW_PREFIX"
+          if [[ "$SAFE_PREFIX" != */ ]]; then
+            SAFE_PREFIX="${SAFE_PREFIX}/"
+          fi
+
+          echo "mode=$RAW_MODE" >> "$GITHUB_OUTPUT"
+          echo "quarantine=$RAW_QUARANTINE" >> "$GITHUB_OUTPUT"
+          echo "prefix=$SAFE_PREFIX" >> "$GITHUB_OUTPUT"
+
+      - name: Validate required R2 secrets (scan mode)
+        if: steps.cfg.outputs.mode == 'scan'
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          for var in \
+            R2_ENDPOINT \
+            R2_BUCKET \
+            R2_ACCESS_KEY_ID \
+            R2_SECRET_ACCESS_KEY; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Falta el secreto obligatorio para escaneo R2: $var"
+              exit 1
+            fi
+          done
+
+      - name: Cache ClamAV signature database
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/clamav-db
+          key: clamav-db-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            clamav-db-${{ runner.os }}-
+
+      - name: Install ClamAV and stop background freshclam daemon
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends -qq clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam || true
+          mkdir -p "$HOME/.cache/clamav-db"
+
+      - name: Update ClamAV signatures with retry
+        run: |
+          cat > "$RUNNER_TEMP/freshclam.conf" <<'EOF'
+          DatabaseMirror database.clamav.net
+          DNSDatabaseInfo current.cvd.clamav.net
+          ConnectTimeout 30
+          ReceiveTimeout 60
+          CompressLocalDatabase yes
+          EOF
+
+          updated=false
+          for attempt in 1 2 3; do
+            if freshclam \
+              --config-file="$RUNNER_TEMP/freshclam.conf" \
+              --datadir="$HOME/.cache/clamav-db" \
+              --no-warnings; then
+              updated=true
+              break
+            fi
+            echo "freshclam intento $attempt/3 falló (posible rate limit). Esperando 10s..."
+            sleep 10
+          done
+
+          if [ "$updated" != "true" ]; then
+            if [ -s "$HOME/.cache/clamav-db/main.cvd" ] || [ -s "$HOME/.cache/clamav-db/main.cld" ]; then
+              echo "::warning::freshclam no pudo actualizar definiciones; se reutiliza caché previo de ClamAV."
+            else
+              echo "::error::No fue posible descargar las definiciones iniciales de ClamAV."
+              exit 1
+            fi
+          fi
+
+      - name: Sync R2 media prefix into ephemeral workspace
+        if: steps.cfg.outputs.mode == 'scan'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          SAFE_PREFIX: ${{ steps.cfg.outputs.prefix }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/misak-scan/objects"
+          aws s3 sync \
+            "s3://${R2_BUCKET}/${SAFE_PREFIX}" \
+            "$RUNNER_TEMP/misak-scan/objects" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --exclude "backups/*" \
+            --exclude "quarantine/*" \
+            --no-progress
+
+      - name: Assemble runtime EICAR dry-run sample (without storing literal in repo)
+        if: steps.cfg.outputs.mode == 'eicar-dry-run'
+        run: |
+          mkdir -p "$RUNNER_TEMP/misak-scan/objects"
+          PART_A="WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9"
+          PART_B="JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo="
+          printf '%s%s' "$PART_A" "$PART_B" | base64 -d > "$RUNNER_TEMP/misak-scan/objects/eicar-dry-run.bin"
+          BYTE_LEN="$(wc -c < "$RUNNER_TEMP/misak-scan/objects/eicar-dry-run.bin")"
+          if [ "$BYTE_LEN" -ne 68 ]; then
+            echo "::error::Longitud inesperada del artefacto de prueba EICAR: $BYTE_LEN"
+            exit 1
+          fi
+
+      - name: Run ClamAV scan and optional forensic quarantine
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          SCAN_MODE: ${{ steps.cfg.outputs.mode }}
+          QUARANTINE_INFECTED: ${{ steps.cfg.outputs.quarantine }}
+          SAFE_PREFIX: ${{ steps.cfg.outputs.prefix }}
+        run: |
+          SCAN_DIR="${RUNNER_TEMP%/}/misak-scan/objects"
+          REPORT_FILE="${RUNNER_TEMP%/}/misak-scan/clamscan-report.txt"
+          ERR_FILE="${RUNNER_TEMP%/}/misak-scan/clamscan-stderr.txt"
+          mkdir -p "$SCAN_DIR"
+
+          FILE_COUNT="$(find "$SCAN_DIR" -type f | wc -l | tr -d ' ')"
+
+          set +e
+          clamscan \
+            -d "$HOME/.cache/clamav-db" \
+            --recursive \
+            --infected \
+            --no-summary \
+            "$SCAN_DIR" > "$REPORT_FILE" 2> "$ERR_FILE"
+          CLAM_EXIT=$?
+          set -e
+
+          if [ "$SCAN_MODE" = "eicar-dry-run" ]; then
+            {
+              echo "### ClamAV Dry-Run (EICAR)"
+              echo "- **Modo:** \`eicar-dry-run\` (sin conexión a R2 ni Neon)"
+              echo "- **Archivos analizados:** \`$FILE_COUNT\`"
+              echo "- **Código de salida ClamAV:** \`$CLAM_EXIT\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            if [ "$CLAM_EXIT" -eq 1 ]; then
+              echo "✅ Dry-run exitoso: ClamAV detectó el artefacto estándar de prueba (exit=1)."
+              echo "- **Resultado:** ✅ Detección positiva verificada" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+
+            echo "::error::eicar-dry-run esperaba exit=1 de clamscan y recibió exit=$CLAM_EXIT."
+            cat "$ERR_FILE" >&2 || true
+            exit 1
+          fi
+
+          if [ "$CLAM_EXIT" -eq 0 ]; then
+            {
+              echo "### Escaneo Antimalware R2 (ClamAV)"
+              echo "- **Prefijo:** \`$SAFE_PREFIX\`"
+              echo "- **Archivos analizados:** \`$FILE_COUNT\`"
+              echo "- **Amenazas detectadas:** \`0\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "✅ Escaneo limpio sobre ${SAFE_PREFIX} (${FILE_COUNT} archivos)."
+            exit 0
+          fi
+
+          if [ "$CLAM_EXIT" -ge 2 ]; then
+            {
+              echo "### Escaneo Antimalware R2 — Error Técnico"
+              echo "- **Prefijo:** \`$SAFE_PREFIX\`"
+              echo "- **Código de salida ClamAV:** \`$CLAM_EXIT\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::clamscan falló con código técnico $CLAM_EXIT."
+            cat "$ERR_FILE" >&2 || true
+            exit "$CLAM_EXIT"
+          fi
+
+          SCAN_TS="$(date -u +%Y-%m-%dT%H-%M-%SZ)"
+          {
+            echo "### Escaneo Antimalware R2 — Amenazas Detectadas"
+            echo "- **Prefijo:** \`$SAFE_PREFIX\`"
+            echo "- **Archivos analizados:** \`$FILE_COUNT\`"
+            echo "- **Cuarentena activada:** \`$QUARANTINE_INFECTED\`"
+            echo ""
+            echo "| Clave R2 | Firma ClamAV | SHA-256 | Cuarentena |"
+            echo "| --- | --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            [[ "$line" == *" FOUND" ]] || continue
+
+            INFECTED_PATH="${line%: *}"
+            SIG_PART="${line##*: }"
+            SIGNATURE="${SIG_PART% FOUND}"
+
+            REL_PATH="${INFECTED_PATH#"${SCAN_DIR}/"}"
+            if [ "$REL_PATH" = "$INFECTED_PATH" ] || [ -z "$REL_PATH" ] || [[ "$REL_PATH" == /* ]] || [[ "$REL_PATH" == *".."* ]]; then
+              echo "::error::Ruta relativa inesperada al reconstruir clave R2: $INFECTED_PATH"
+              exit 1
+            fi
+            FULL_KEY="${SAFE_PREFIX}${REL_PATH}"
+            SHA256="$(sha256sum "$INFECTED_PATH" | awk '{print $1}')"
+            SIZE_BYTES="$(wc -c < "$INFECTED_PATH" | tr -d ' ')"
+            DETECTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            QUARANTINE_STATUS="reportado (no movido)"
+
+            if [ "$QUARANTINE_INFECTED" = "true" ]; then
+              QUARANTINE_KEY="quarantine/${SCAN_TS}/${FULL_KEY}"
+              MANIFEST_KEY="${QUARANTINE_KEY}.forensic.json"
+              MANIFEST_FILE="$RUNNER_TEMP/misak-scan/forensic-manifest.json"
+
+              python3 - "$FULL_KEY" "$QUARANTINE_KEY" "$SHA256" "$SIZE_BYTES" "$SIGNATURE" "$DETECTED_AT" "${GITHUB_RUN_ID}" "${GITHUB_RUN_ATTEMPT}" > "$MANIFEST_FILE" <<'PY'
+          import json, sys
+          print(json.dumps({
+              "keyOriginal": sys.argv[1],
+              "keyQuarantine": sys.argv[2],
+              "sha256": sys.argv[3],
+              "sizeBytes": int(sys.argv[4]),
+              "signature": sys.argv[5],
+              "detectedAtUtc": sys.argv[6],
+              "runId": sys.argv[7],
+              "runAttempt": sys.argv[8],
+          }, indent=2))
+          PY
+
+              aws s3 cp "$INFECTED_PATH" "s3://${R2_BUCKET}/${QUARANTINE_KEY}" \
+                --endpoint-url "$R2_ENDPOINT" --no-progress
+              aws s3 cp "$MANIFEST_FILE" "s3://${R2_BUCKET}/${MANIFEST_KEY}" \
+                --endpoint-url "$R2_ENDPOINT" --content-type "application/json" --no-progress
+
+              aws s3api head-object --bucket "$R2_BUCKET" --key "$QUARANTINE_KEY" \
+                --endpoint-url "$R2_ENDPOINT" >/dev/null
+              aws s3api head-object --bucket "$R2_BUCKET" --key "$MANIFEST_KEY" \
+                --endpoint-url "$R2_ENDPOINT" >/dev/null
+
+              aws s3 rm "s3://${R2_BUCKET}/${FULL_KEY}" --endpoint-url "$R2_ENDPOINT"
+              QUARANTINE_STATUS="movido a \`${QUARANTINE_KEY}\`"
+            fi
+
+            echo "| \`${FULL_KEY}\` | \`${SIGNATURE}\` | \`${SHA256}\` | ${QUARANTINE_STATUS} |" >> "$GITHUB_STEP_SUMMARY"
+          done < "$REPORT_FILE"
+
+          echo "::error::ClamAV detectó amenazas en R2 bajo ${SAFE_PREFIX}. Revisa el resumen del job y gestiona en /admin."
+          exit 1
+
+      - name: Cleanup ephemeral scan workspace
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/misak-scan" "$RUNNER_TEMP/freshclam.conf"

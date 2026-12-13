@@ -412,4 +412,62 @@ describe('SentidoEditorPage (T-044, R-007, R-008, R-010, R-022)', () => {
       expect(mockRatifyMedia).toHaveBeenCalledWith('med-1');
     });
   });
+
+  it('muestra la micro-barra editorial según matriz full / italic / none (Spec 022)', async () => {
+    vi.mocked(useAdminModule.useAdminSentido).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      refetch: mockRefetch,
+    } as unknown as ReturnType<typeof useAdminModule.useAdminSentido>);
+
+    renderComponent('/admin/sentidos/nuevo');
+
+    const glosaToolbar = document
+      .getElementById('sentido-glosa')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(glosaToolbar).toBeTruthy();
+    expect(glosaToolbar?.querySelector('[aria-label*="negrita"]')).toBeNull();
+    expect(glosaToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+    expect(glosaToolbar?.querySelector('[aria-label*="Insertar letra"]')).toBeNull();
+    expect(glosaToolbar?.textContent).not.toContain('Vista previa');
+
+    const explicacionToolbar = document
+      .getElementById('sentido-explicacion')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(explicacionToolbar).toBeTruthy();
+    expect(explicacionToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(explicacionToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+    expect(explicacionToolbar?.querySelector('[aria-label*="Insertar letra"]')).toBeNull();
+    expect(explicacionToolbar?.textContent).toContain('Vista previa');
+
+    const contextoToolbar = document
+      .getElementById('sentido-contexto-namtrik')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(contextoToolbar).toBeTruthy();
+    expect(contextoToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(contextoToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+    expect(contextoToolbar?.querySelectorAll('[aria-label*="Insertar letra"]').length).toBe(2);
+    expect(contextoToolbar?.textContent).toContain('Vista previa');
+
+    // Al cambiar a dialogico se activan campos de respuesta con su matriz editorial
+    await userEvent.selectOptions(screen.getByLabelText(/tipo de entrada/i), 'dialogico');
+
+    const respGlosaToolbar = document
+      .getElementById('sentido-respuesta-glosa')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(respGlosaToolbar?.querySelector('[aria-label*="negrita"]')).toBeNull();
+    expect(respGlosaToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+
+    const respContextoToolbar = document
+      .getElementById('sentido-respuesta-contexto-namtrik')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(respContextoToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(respContextoToolbar?.querySelectorAll('[aria-label*="Insertar letra"]').length).toBe(2);
+
+    const respExplicacionToolbar = document
+      .getElementById('sentido-respuesta-explicacion')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(respExplicacionToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(respExplicacionToolbar?.querySelector('[aria-label*="Insertar letra"]')).toBeNull();
+  });
 });

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { tokenizeNamtrikInline } from './namtrikInlineTokenizer';
+import {
+  escapeRegExp,
+  stripInlineFormatting,
+  tokenizeNamtrikInline,
+} from './namtrikInlineTokenizer';
 
-describe('tokenizeNamtrikInline (Spec 021 R-003)', () => {
+describe('tokenizeNamtrikInline (Spec 021 R-003 + Spec 022 R-001)', () => {
   it('marca términos Misak, namtrik, nakchak, Pishau y vocablos con ɵ/Ɵ respetando puntuación', () => {
     const input =
       'Para el pueblo Misak, el namtrik nombra el nakchak, Pishau y pɵshik; además de wallikatɵ.';
@@ -78,19 +82,109 @@ describe('tokenizeNamtrikInline (Spec 021 R-003)', () => {
     const maliciousEditorial = 'Texto _<img src=x onerror=alert(1)>_ seguro';
     const maliciousSegs = tokenizeNamtrikInline(maliciousEditorial);
     expect(maliciousSegs).toEqual([
-      { text: 'Texto ', kind: 'plain', isNamtrik: false },
-      { text: '<img src=x onerror=alert(1)>', kind: 'italic', isNamtrik: false },
-      { text: ' seguro', kind: 'plain', isNamtrik: false },
+      { text: 'Texto ', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+      {
+        text: '<img src=x onerror=alert(1)>',
+        kind: 'italic',
+        isNamtrik: false,
+        bold: false,
+        italic: true,
+      },
+      { text: ' seguro', kind: 'plain', isNamtrik: false, bold: false, italic: false },
     ]);
   });
 
-  it('preserva entradas con marcado HTML potencialmente malicioso como texto plano sin ejecutar HTML', () => {
+  it('soporta **negrita**, **_negrita+cursiva_**, _**negrita+cursiva**_ y anidamiento _..._ dentro de **...**', () => {
+    const segments = tokenizeNamtrikInline(
+      'En **Guambía**, **_Verbena officinalis_**, _**uso ritual**_ y **planta _medicinal_ local**.',
+    );
+
+    expect(segments).toEqual([
+      { text: 'En ', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+      { text: 'Guambía', kind: 'plain', isNamtrik: false, bold: true, italic: false },
+      { text: ', ', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+      {
+        text: 'Verbena officinalis',
+        kind: 'italic',
+        isNamtrik: false,
+        bold: true,
+        italic: true,
+      },
+      { text: ', ', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+      { text: 'uso ritual', kind: 'italic', isNamtrik: false, bold: true, italic: true },
+      { text: ' y ', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+      { text: 'planta ', kind: 'plain', isNamtrik: false, bold: true, italic: false },
+      { text: 'medicinal', kind: 'italic', isNamtrik: false, bold: true, italic: true },
+      { text: ' local', kind: 'plain', isNamtrik: false, bold: true, italic: false },
+      { text: '.', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+    ]);
+  });
+
+  it('en modo spanish detecta voces Namtrik dentro de negrita (**El pueblo Misak** y **uso de pɵshik**)', () => {
+    expect(tokenizeNamtrikInline('**El pueblo Misak**')).toEqual([
+      { text: 'El pueblo ', kind: 'plain', isNamtrik: false, bold: true, italic: false },
+      { text: 'Misak', kind: 'namtrik', isNamtrik: true, bold: true, italic: true },
+    ]);
+
+    expect(tokenizeNamtrikInline('**uso de pɵshik**')).toEqual([
+      { text: 'uso de ', kind: 'plain', isNamtrik: false, bold: true, italic: false },
+      { text: 'pɵshik', kind: 'namtrik', isNamtrik: true, bold: true, italic: true },
+    ]);
+  });
+
+  it('en modo namtrik evalúa únicamente marcado explícito sin disparar detección automática', () => {
+    const segments = tokenizeNamtrikInline(
+      'Nɵ **pɵshik** _kausrɵ_ **_nakchak_** y Misak',
+      'namtrik',
+    );
+
+    expect(segments).toEqual([
+      { text: 'Nɵ ', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+      { text: 'pɵshik', kind: 'plain', isNamtrik: false, bold: true, italic: false },
+      { text: ' ', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+      { text: 'kausrɵ', kind: 'italic', isNamtrik: false, bold: false, italic: true },
+      { text: ' ', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+      { text: 'nakchak', kind: 'italic', isNamtrik: false, bold: true, italic: true },
+      { text: ' y Misak', kind: 'plain', isNamtrik: false, bold: false, italic: false },
+    ]);
+  });
+
+  it('preserva operadores aislados, delimitadores vacíos o sin cerrar y entradas maliciosas como texto plano', () => {
+    expect(tokenizeNamtrikInline('2 * 3 = 6; **sin cierre; ****; _____')).toEqual([
+      {
+        text: '2 * 3 = 6; **sin cierre; ****; _____',
+        kind: 'plain',
+        isNamtrik: false,
+        bold: false,
+        italic: false,
+      },
+    ]);
+
     const malicious = 'Misak <img src=x onerror=alert(1)>';
     const segments = tokenizeNamtrikInline(malicious);
     expect(segments).toEqual([
-      { text: 'Misak', kind: 'namtrik', isNamtrik: true },
-      { text: ' <img src=x onerror=alert(1)>', kind: 'plain', isNamtrik: false },
+      { text: 'Misak', kind: 'namtrik', isNamtrik: true, bold: false, italic: true },
+      {
+        text: ' <img src=x onerror=alert(1)>',
+        kind: 'plain',
+        isNamtrik: false,
+        bold: false,
+        italic: false,
+      },
     ]);
+  });
+
+  it('stripInlineFormatting retira delimitadores válidos preservando snake_case y operadores', () => {
+    expect(
+      stripInlineFormatting(
+        'Texto **en negrita**, _cursiva_, **_combinado_**, _**inverso**_, snake_case y 2 * 3.',
+      ),
+    ).toBe('Texto en negrita, cursiva, combinado, inverso, snake_case y 2 * 3.');
+    expect(stripInlineFormatting('')).toBe('');
+  });
+
+  it('escapeRegExp escapa metacaracteres de expresión regular', () => {
+    expect(escapeRegExp('Allium (L.) [var.] *?+')).toBe('Allium \\(L\\.\\) \\[var\\.\\] \\*\\?\\+');
   });
 
   it('devuelve arreglo vacío ante cadena vacía', () => {

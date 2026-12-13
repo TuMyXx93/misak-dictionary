@@ -616,5 +616,37 @@ describe('Public Media Routes (GET /api/media)', () => {
         await previewApp.close();
       }
     });
+
+    it('rechaza con 415 INVALID_MEDIA_CONTENT_TYPE y nosniff si MEDIA_DELIVERY_MODE=redirect encuentra MIME fuera de lista blanca (Spec 023)', async () => {
+      const { env } = await import('../../shared/config/env.js');
+      const prevMode = env.MEDIA_DELIVERY_MODE;
+      env.MEDIA_DELIVERY_MODE = 'redirect';
+      mocks.storageService.getPresignedReadUrl = mocks.getPresignedReadUrl;
+
+      mockGetMediaStreamExecute.mockResolvedValueOnce({
+        notModified: false,
+        objectKey: 'media/imagen/2026/12/uuid-svg/legacy.svg',
+        contentType: 'image/svg+xml',
+        sizeBytes: 1200,
+        etag: '"svg1"',
+        isImmutableCache: false,
+        medio: { estado: 'ratificado', uuid: 'uuid-svg', mimetype: 'image/svg+xml' },
+      });
+
+      try {
+        const res = await app.inject({
+          method: 'GET',
+          url: '/uuid-svg/stream',
+        });
+        expect(res.statusCode).toBe(415);
+        expect(res.headers['x-content-type-options']).toBe('nosniff');
+        expect(res.headers['cache-control']).toBe('no-store');
+        expect(res.json().code).toBe('INVALID_MEDIA_CONTENT_TYPE');
+        expect(mocks.getPresignedReadUrl).not.toHaveBeenCalled();
+      } finally {
+        env.MEDIA_DELIVERY_MODE = prevMode;
+        delete mocks.storageService.getPresignedReadUrl;
+      }
+    });
   });
 });

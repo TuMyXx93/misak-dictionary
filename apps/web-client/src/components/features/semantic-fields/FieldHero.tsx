@@ -22,6 +22,7 @@ import {
   type SemanticFieldIconKey,
 } from '@/types/semanticField';
 import { publicVisualMediaToLightboxItem } from '@/utils/mediaUrl';
+import { stripInlineFormatting } from '@/utils/namtrikInlineTokenizer';
 
 interface FieldHeroProps {
   /** Main title (displayed in h1) */
@@ -120,7 +121,7 @@ export const FieldHero = ({
                 ref={coverTriggerRef}
                 type="button"
                 onClick={() => setIsCoverLightboxOpen(true)}
-                aria-label={`Ampliar portada de ${resolvedTitle}: ${portada.altText || resolvedTitle}`}
+                aria-label={`Ampliar portada de ${resolvedTitle}: ${stripInlineFormatting(portada.altText || resolvedTitle)}`}
                 className="group relative block w-full overflow-hidden rounded-2xl border border-[#0055AA]/50 hover:border-[#E52D6D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] cursor-pointer text-left"
               >
                 <TaxonomyCoverImage
@@ -167,7 +168,7 @@ export const FieldHero = ({
               lang="gum"
               className="text-lg sm:text-xl text-white/95 leading-relaxed max-w-3xl font-namtrik font-normal mb-2.5"
             >
-              {descriptionMisak}
+              <NamtrikInlineText text={descriptionMisak} language="namtrik" />
             </p>
           )}
 

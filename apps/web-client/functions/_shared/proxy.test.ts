@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { onRequest as apiOnRequest } from '../api/[[path]].ts';
 import { onRequest as authOnRequest } from '../auth/[[path]].ts';
-import { normalizeBackendOrigin, proxyToBackend } from './proxy.ts';
+import { jsonErrorResponse, normalizeBackendOrigin, proxyToBackend } from './proxy.ts';
 
 describe('Cloudflare Pages Functions proxy (Spec 018 T-016 / R-009)', () => {
   it('normalizeBackendOrigin elimina barras finales y rechaza protocolos inválidos', () => {
@@ -359,5 +359,12 @@ describe('Cloudflare Pages Functions proxy (Spec 018 T-016 / R-009)', () => {
     expect(res.headers.get('retry-after')).toBe('3600');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(sleepSpy).not.toHaveBeenCalled();
+  });
+
+  it('jsonErrorResponse incluye siempre X-Content-Type-Options: nosniff y Cache-Control: no-store (Spec 023)', () => {
+    const errRes = jsonErrorResponse(415, 'Unsupported Media Type', 'INVALID_MEDIA', 'Rechazado');
+    expect(errRes.status).toBe(415);
+    expect(errRes.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(errRes.headers.get('cache-control')).toBe('no-store');
   });
 });

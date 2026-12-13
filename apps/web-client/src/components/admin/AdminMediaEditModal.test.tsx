@@ -193,4 +193,26 @@ describe('AdminMediaEditModal (Spec 014 R-004, R-010)', () => {
       expect(screen.getByText(/Conflicto de Edición Concurrente/i)).toBeInTheDocument();
     });
   });
+
+  it('expone micro-barra full con flex-wrap en descripciones castellano y Namtrik al editar medio (Spec 022)', () => {
+    render(<AdminMediaEditModal isOpen={true} onClose={mockOnClose} media={ratifiedAudioMedia} />);
+
+    const descEsToolbar = document
+      .getElementById('edit-media-desc-es')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(descEsToolbar).toBeTruthy();
+    expect(descEsToolbar?.className).toContain('flex-wrap');
+    expect(descEsToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(descEsToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+    expect(descEsToolbar?.querySelector('[aria-label*="Insertar letra"]')).toBeNull();
+
+    const descNamToolbar = document
+      .getElementById('edit-media-desc-nam')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(descNamToolbar).toBeTruthy();
+    expect(descNamToolbar?.className).toContain('flex-wrap');
+    expect(descNamToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(descNamToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+    expect(descNamToolbar?.querySelectorAll('[aria-label*="Insertar letra"]').length).toBe(2);
+  });
 });
