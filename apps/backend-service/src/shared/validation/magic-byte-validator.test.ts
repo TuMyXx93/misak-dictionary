@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { detectMimetype, validateMediaFile } from './magic-byte-validator.js';
+import {
+  detectDangerousSignature,
+  detectMimetype,
+  validateMediaFile,
+} from './magic-byte-validator.js';
 
 describe('MagicByteValidator', () => {
   describe('detectMimetype', () => {
@@ -271,6 +275,51 @@ describe('MagicByteValidator', () => {
       );
       expect(modelResult.isValid).toBe(false);
       expect(modelResult.error).toContain('Tipo de medio no soportado');
+    });
+
+    it('cierra el bypass BOM UTF-16LE (0xFF 0xFE) incluso con texto ASCII o script declarado como audio/mpeg (Spec 023)', () => {
+      const utf16Ascii = Buffer.from([0xff, 0xfe, 0x61, 0x00, 0x62, 0x00]); // BOM UTF-16LE + "ab"
+      expect(detectDangerousSignature(utf16Ascii)).toBe('BOM UTF-16LE');
+      expect(detectMimetype(utf16Ascii)).toBeNull();
+      const resAscii = validateMediaFile(utf16Ascii, 'audio/mpeg', 'audio');
+      expect(resAscii.isValid).toBe(false);
+
+      const utf16Script = Buffer.concat([
+        Buffer.from([0xff, 0xfe]),
+        Buffer.from('<script>alert(1)</script>', 'utf16le'),
+      ]);
+      expect(validateMediaFile(utf16Script, 'audio/mpeg', 'audio').isValid).toBe(false);
+
+      // UTF-16BE y frames no Layer III (p. ej. Layer I 0xFF 0xFE / 0xFF 0xFC) también rechazados
+      expect(
+        validateMediaFile(Buffer.from([0xfe, 0xff, 0x00, 0x61]), 'audio/mpeg', 'audio').isValid,
+      ).toBe(false);
+      expect(
+        validateMediaFile(Buffer.from([0xff, 0xfc, 0x90, 0x44]), 'audio/mpeg', 'audio').isValid,
+      ).toBe(false);
+    });
+
+    it('rechaza firmas peligrosas ejecutables, ZIP, PDF, HTML/PHP y MIME declarado peligroso con parámetros (Spec 023)', () => {
+      const payloads: Array<{ buf: Buffer; mime: string; tipo: 'audio' | 'imagen' | 'video' }> = [
+        { buf: Buffer.from([0x4d, 0x5a, 0x90, 0x00]), mime: 'audio/mpeg', tipo: 'audio' },
+        { buf: Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02]), mime: 'video/mp4', tipo: 'video' },
+        { buf: Buffer.from([0xfe, 0xed, 0xfa, 0xcf, 0x00]), mime: 'audio/wav', tipo: 'audio' },
+        { buf: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14]), mime: 'image/png', tipo: 'imagen' },
+        { buf: Buffer.from('#!/bin/sh\necho pwn'), mime: 'audio/ogg', tipo: 'audio' },
+        { buf: Buffer.from('%PDF-1.7\n...'), mime: 'image/jpeg', tipo: 'imagen' },
+        { buf: Buffer.from('<!DOCTYPE html><html></html>'), mime: 'image/png', tipo: 'imagen' },
+        { buf: Buffer.from('<?php system($_GET["c"]); ?>'), mime: 'image/jpeg', tipo: 'imagen' },
+      ];
+
+      for (const item of payloads) {
+        expect(detectMimetype(item.buf)).toBeNull();
+        expect(validateMediaFile(item.buf, item.mime, item.tipo).isValid).toBe(false);
+      }
+
+      // Normalización de MIME con parámetros ;charset y rechazo de MIME declarado peligroso
+      const validMp3 = Buffer.from([0xff, 0xfb, 0x90, 0x44]);
+      expect(validateMediaFile(validMp3, 'audio/mpeg; charset=binary', 'audio').isValid).toBe(true);
+      expect(validateMediaFile(validMp3, 'text/html; charset=utf-8', 'audio').isValid).toBe(false);
     });
   });
 });

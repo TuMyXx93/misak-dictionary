@@ -52,12 +52,51 @@ export function decodificarEntidadesXml(texto: string): string {
     .replace(/&amp;/g, '&');
 }
 
+export interface OpcionesLecturaZip {
+  maxTotalEntries: number;
+  maxXmlEntries: number;
+  maxEntryUncompressedBytes: number;
+  maxTotalUncompressedBytes: number;
+  maxCompressionRatio: number;
+  minBytesForRatioCheck: number;
+}
+
+export const LIMITES_ZIP_DEFECTO: OpcionesLecturaZip = {
+  maxTotalEntries: 5000,
+  maxXmlEntries: 2000,
+  maxEntryUncompressedBytes: 25 * 1024 * 1024,
+  maxTotalUncompressedBytes: 64 * 1024 * 1024,
+  maxCompressionRatio: 100,
+  minBytesForRatioCheck: 1024 * 1024,
+};
+
+function validarNombreEntradaZip(nombre: string): void {
+  if (
+    !nombre ||
+    nombre.includes('\0') ||
+    nombre.includes('\\') ||
+    nombre.startsWith('/') ||
+    nombre.split('/').some((seg) => seg === '..')
+  ) {
+    throw new Error(`Entrada ZIP insegura (path traversal o carácter nulo): ${nombre}`);
+  }
+}
+
 /**
  * Extrae únicamente archivos `.xml` y `.rels` de un contenedor ZIP (.xlsm / .xlsx).
  * Nunca lee ni evalúa `xl/vbaProject.bin` ni ningún binario.
+ * Aplica cotas anti-ZIP bomb y verificación estricta de offsets y rutas (Spec 023 R-004).
  */
-export function leerEntradasZip(buffer: Buffer): Map<string, string> {
+export function leerEntradasZip(
+  buffer: Buffer,
+  opciones: Partial<OpcionesLecturaZip> = {},
+): Map<string, string> {
+  const limites: OpcionesLecturaZip = { ...LIMITES_ZIP_DEFECTO, ...opciones };
   const entradas = new Map<string, string>();
+
+  if (buffer.length < 22) {
+    throw new Error('Archivo ZIP/XLSM inválido: tamaño insuficiente');
+  }
 
   // Localizar End of Central Directory (EOCD: 0x06054b50)
   let eocdOffset = -1;
@@ -72,33 +111,114 @@ export function leerEntradasZip(buffer: Buffer): Map<string, string> {
   }
 
   const totalEntradas = buffer.readUInt16LE(eocdOffset + 10);
+  if (totalEntradas > limites.maxTotalEntries) {
+    throw new Error(
+      `Archivo ZIP/XLSM excede el límite máximo de entradas (${totalEntradas} > ${limites.maxTotalEntries})`,
+    );
+  }
+
   const cdOffset = buffer.readUInt32LE(eocdOffset + 16);
+  if (cdOffset >= buffer.length) {
+    throw new Error('Archivo ZIP/XLSM inválido: offset de directorio central fuera de límites');
+  }
 
   let ptr = cdOffset;
+  let xmlEntries = 0;
+  let totalDescomprimido = 0;
+
   for (let i = 0; i < totalEntradas; i++) {
+    if (ptr + 46 > buffer.length) {
+      throw new Error('Archivo ZIP/XLSM corrupto: entrada central truncada');
+    }
     if (buffer.readUInt32LE(ptr) !== 0x02014b50) {
       break;
     }
+
     const metodo = buffer.readUInt16LE(ptr + 10);
     const tamComprimido = buffer.readUInt32LE(ptr + 20);
+    const tamDescomprimidoDeclarado = buffer.readUInt32LE(ptr + 24);
     const lenNombre = buffer.readUInt16LE(ptr + 28);
     const lenExtra = buffer.readUInt16LE(ptr + 30);
     const lenComentario = buffer.readUInt16LE(ptr + 32);
     const localHeaderOffset = buffer.readUInt32LE(ptr + 42);
 
+    const nextPtr = ptr + 46 + lenNombre + lenExtra + lenComentario;
+    if (nextPtr > buffer.length) {
+      throw new Error('Archivo ZIP/XLSM corrupto: metadatos de entrada fuera de límites');
+    }
+
     const nombre = buffer.subarray(ptr + 46, ptr + 46 + lenNombre).toString('utf8');
-    ptr += 46 + lenNombre + lenExtra + lenComentario;
+    ptr = nextPtr;
 
     if (!nombre.endsWith('.xml') && !nombre.endsWith('.rels')) {
       continue;
     }
 
+    validarNombreEntradaZip(nombre);
+    xmlEntries += 1;
+    if (xmlEntries > limites.maxXmlEntries) {
+      throw new Error(
+        `Archivo ZIP/XLSM excede el límite de entradas XML/RELS (${limites.maxXmlEntries})`,
+      );
+    }
+
+    if (metodo !== 0 && metodo !== 8) {
+      throw new Error(`Método de compresión ZIP no soportado (${metodo}) en ${nombre}`);
+    }
+
+    if (localHeaderOffset + 30 > buffer.length) {
+      throw new Error(`Cabecera local ZIP fuera de límites en ${nombre}`);
+    }
+    if (buffer.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+      throw new Error(`Firma de cabecera local ZIP inválida en ${nombre}`);
+    }
+
     const localLenNombre = buffer.readUInt16LE(localHeaderOffset + 26);
     const localLenExtra = buffer.readUInt16LE(localHeaderOffset + 28);
     const dataStart = localHeaderOffset + 30 + localLenNombre + localLenExtra;
-    const rawSlice = buffer.subarray(dataStart, dataStart + tamComprimido);
+    const dataEnd = dataStart + tamComprimido;
+    if (dataStart > buffer.length || dataEnd > buffer.length) {
+      throw new Error(`Datos comprimidos fuera de límites en ${nombre}`);
+    }
 
-    const descomprimido = metodo === 0 ? rawSlice : inflateRawSync(rawSlice);
+    if (tamDescomprimidoDeclarado > limites.maxEntryUncompressedBytes) {
+      throw new Error(`ZIP bomb detectada: ${nombre} excede tamaño máximo por entrada`);
+    }
+    if (totalDescomprimido + tamDescomprimidoDeclarado > limites.maxTotalUncompressedBytes) {
+      throw new Error('ZIP bomb detectada: tamaño total descomprimido excedido');
+    }
+
+    const rawSlice = buffer.subarray(dataStart, dataEnd);
+    let descomprimido: Buffer;
+    if (metodo === 0) {
+      descomprimido = rawSlice;
+    } else {
+      try {
+        descomprimido = inflateRawSync(rawSlice, {
+          maxOutputLength: limites.maxEntryUncompressedBytes,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`ZIP bomb o flujo Deflate inválido en ${nombre}: ${msg}`);
+      }
+    }
+
+    if (descomprimido.length > limites.maxEntryUncompressedBytes) {
+      throw new Error(`ZIP bomb detectada: ${nombre} supera límite tras descomprimir`);
+    }
+    if (totalDescomprimido + descomprimido.length > limites.maxTotalUncompressedBytes) {
+      throw new Error('ZIP bomb detectada: límite acumulado superado tras descomprimir');
+    }
+    if (descomprimido.length >= limites.minBytesForRatioCheck) {
+      const ratio = descomprimido.length / Math.max(1, tamComprimido);
+      if (ratio > limites.maxCompressionRatio) {
+        throw new Error(
+          `ZIP bomb detectada en ${nombre}: ratio de compresión (${ratio.toFixed(1)}x > ${limites.maxCompressionRatio}x)`,
+        );
+      }
+    }
+
+    totalDescomprimido += descomprimido.length;
     entradas.set(nombre, descomprimido.toString('utf8'));
   }
 

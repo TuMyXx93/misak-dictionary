@@ -2,7 +2,7 @@
 
 **Última Actualización**: 2026-12-13  
 **Versión**: `v0.8.0`  
-**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 022` consolidadas)  
+**Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 023` consolidadas)  
 **Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y entorno cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Docker + Neon PostgreSQL 18 + Cloudflare R2`) con `6` campos semánticos reales (`C1..C6`), Espiral de Cosmovisión Misak polar `C¹` de `6` nodos, tipografía autoalojada `Andika` WOFF2-only, búsqueda híbrida multinivel, panel editorial RBAC endurecido, acceso público gobernable y entrega multimedia mismo origen `200`/`206` ($0 USD) con validación anti-SSRF y caché Edge/Workbox.
 
 ---
@@ -11,7 +11,7 @@
 
 **Wamtɵrmarɵpik — Diccionario Misak** es la plataforma digital bilingüe (`Namtrik – Castellano`) del pueblo Misak. El sistema integra una aplicación web progresiva (**PWA**) de alto rendimiento visual y cultural con un servicio **API Clean Architecture** sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18**.
 
-### Hitos Consolidados (`Spec 001` – `Spec 022`)
+### Hitos Consolidados (`Spec 001` – `Spec 023`)
 
 1. **Gobernanza SDD y Ecosistema Multi-Agente (`Spec 001`, `ADR-0001`, `ADR-0002`)**: Constitución del proyecto, contratos EARS + Gherkin, sincronización determinista `.opencode/` → `.agents/` y gates de calidad (`/version-gate`, `/docs-gate`, `/merge-gate`).
 2. **Seguridad, Autenticación y RBAC (`Spec 002`, `Spec 008`, `ADR-0004`)**: Hashing primario **Argon2id** (`@node-rs/argon2`) con migración transparente de hashes heredados, `accessToken` JWT en memoria (`15m`), `refreshToken` opaco en cookie `HttpOnly` (`7d`) con rotación *single-flight*, bloqueo ante intentos fallidos, flujo forzoso de cambio de clave temporal y 6 roles con permisos granulares.
@@ -67,6 +67,11 @@
     - **Vistas Públicas y Jerarquía Móvil en `TermRow.tsx`**: Cobertura `<NamtrikInlineText language="namtrik" />` en `TermRow`, `FieldHero`, `SubfieldCard`, `MicrofieldCard`, `MicrofieldSubnivel`, `CamposIndex` y `CulturalMediaLightbox` (más limpieza `stripInlineFormatting` en `CulturalResourceRegistry.tsx`, `TaxonomyCoverImage.tsx` y `mediaUrl.ts`); refinamiento en `TermRow.tsx` (estándar y dialógico) con glosa castellana `text-base sm:text-lg font-semibold text-white leading-snug` (preservando `Namtrik / Castellano >= 1.25×`), subordinación de contextos Namtrik (`text-white/85`) y explicaciones (`mt-1.5 text-sm text-white/75`), y divisor horizontal móvil `border-t border-white/10 pt-3` anulado al pasar al divisor vertical de escritorio.
     - **Micro-Barra Editorial Accesible en `/admin`**: `inlineFormatEditor.ts` + `CampoNamtrik.tsx` (`formatting="none" | "italic" | "full"`, `role="toolbar"` con `flex-wrap`, tap targets `>= 44px`, `preventDefault` táctil, atajos `Ctrl/Cmd+B`/`I`, inserción centrada y vista previa `aria-live`), cableados en `SentidoEditorPage.tsx`, `TaxonomiaAdminPage.tsx`, `AdminMediaUploadModal.tsx` y `AdminMediaEditModal.tsx`.
     - **Resiliencia PostgreSQL 18 (`0` Migraciones) y OOXML `.xlsm` (`C7`+)**: `PalabraRepository.ts` y `ListSentidosAdminUseCase.ts` limpian `**` y `_` en comparaciones `=`, `LIKE` y `~` sobre `espanol_glosa` manteniendo intactos `@@` y `similarity(...)` (índices GIN preservados); `buildSearchExcerpt` y `equivalenciasBilingues.ts` limpian delimitadores; `ooxmlWorkbookReader.ts` y `lexiconParser.ts` extraen runs inline `<r><rPr><b/>/<i/></rPr>` ignorando `styles.xml`, protegiendo `nombreCientifico` y retirando `**` en `espanolGlosa`; además, checklist *lean* sincronizado en `@reviewer`.
+21. **Escaneo Antimalware R2 en CI (ClamAV), Endurecimiento de Subidas/Streaming y Guardas OOXML (`Spec 023`)**:
+    - **Escaneo Antimalware Asíncrono R2 (`.github/workflows/scan-media-r2.yml`, `$0 USD`)**: Workflow diario (`07:00 UTC`) y `workflow_dispatch` (`scan` | `eicar-dry-run`, `quarantine_infected`, `prefix`) con `permissions: { contents: read }`, entradas pasadas únicamente por `env:` y prefijo validado `^media/([A-Za-z0-9/_-]*)$` (sin `..`, excluyendo `backups/*` y `quarantine/*`); ejecuta ClamAV (`$HOME/.cache/clamav-db`, `freshclam` con reintento tras detener daemon automático), prueba `eicar-dry-run` ensamblada en runtime (`68` bytes sin cadena literal en Git), y cuarentena forense (`quarantine/<TS>/<key>` + `.forensic.json` con `sha256` y firma, verificados con `aws s3api head-object` antes de `aws s3 rm`, limpieza `if: always()` y `0` escrituras en Neon).
+    - **Fronteras HTTP Edge y Backend (`nosniff`, Allowlist `10` MIMEs y `415` Fail-Closed)**: `apps/web-client/functions/_shared/proxy.ts` (`nosniff` en `jsonErrorResponse`) y `functions/api/media/[uuid]/stream.ts` (`nosniff` en *pass-through* + bloqueo `415 INVALID_MEDIA_CONTENT_TYPE` sin caché Edge ante respuestas R2 `200`/`206` fuera de la lista blanca); en backend, `sendMediaStream.ts`, `mediaRoutes.ts` y `adminMediaRoutes.ts` garantizan `nosniff`/`no-store` en errores, degradación segura (`application/octet-stream`, `attachment`, `CSP sandbox`, `private, no-store`), saneado de `Content-Disposition` (`<= 180` chars) y rechazo `415` + normalización MIME en redirects prefirmados públicos y administrativos.
+    - **Cierre de Bypass UTF-16LE BOM y Guardas Anti-*ZIP Bomb* (`ooxmlWorkbookReader.ts`)**: `magic-byte-validator.ts` ejecuta `detectDangerousSignature` antes de `detectMimetype` (`MZ`, `\x7fELF`, Mach-O, `PKZIP`, `#!`, `%PDF-`, UTF-16 BOM, marcado web), exige cabecera MPEG **Layer III** de `4` bytes en MP3 crudos (validando `0` falsos positivos en `20` MP3 locales) y normaliza `declaredMimetype` (incluyendo WebM/Ogg); `UploadMediaUseCase.ts` retira `'svg'`/`'bin'` fallando cerrado `400` y sanea `originalFilename`; `ooxmlWorkbookReader.ts` aplica `OpcionesLecturaZip` (`minBytesForRatioCheck: 1 MiB`, `25 MiB`/`64 MiB`, `5000`/`2000` entradas, *path traversal*, offsets/método `0`/`8` e `inflateRawSync` con `maxOutputLength`).
+    - **Documentación Verificable (`SECURITY.md` + `runbook-staging.md`)**: Creación de `SECURITY.md` (`7` capas defensivas activas, alcance honesto ClamAV en CI, estado inicial `borrador`, límites por formato, procedimiento `quarantine/` y reporte responsable), actualización de la Sección 7 de `runbook-staging.md` y enlace desde `README.md` manteniendo `ZERO_LEAKS_OK`.
 
 ---
 
@@ -76,9 +81,9 @@
 
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
-| `apps/web-client` | `111` archivos | `813` tests | `100% PASS` |
-| `apps/backend-service` (unitarios / API) | `93` archivos | `708` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`204` archivos** | **`1.521` tests** | **`100% PASS`** |
+| `apps/web-client` | `111` archivos | `815` tests | `100% PASS` |
+| `apps/backend-service` (unitarios / API) | `94` archivos | `724` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`205` archivos** | **`1.539` tests** | **`100% PASS`** |
 | `apps/backend-service` (integración PG) | `searchRankingMisak` (`14` tests) verificada | PostgreSQL 18 (`pgvector/pgvector:pg18`, migraciones `0001`–`0019`, incl. formato inline `Spec 022`) | `100% PASS` |
 | E2E Playwright + `@axe-core/playwright` | `18` pruebas (`2.3m`) | Chromium CDP `Slow 3G` + Espiral multi-viewport (`Andika` + cursivas + Escudo) + Lightbox + Acceso Público + Audio `206` móvil + WCAG 2.2 AA | `100% PASS` |
 
@@ -96,7 +101,7 @@
 ### Calidad Estática, Build y PWA
 
 - **Runtime**: Node.js `24.15.0` LTS · pnpm `10.20.0` · TypeScript `5.9.3` (`0` errores en `web-client` y `backend-service`).
-- **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `517` archivos sin advertencias ni errores).
+- **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `518` archivos sin advertencias ni errores).
 - **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `81.28 kB` (`83.23 kB` SI / `24.40 kB` gzip, `-65.66%` vs baseline de `236.67 kB`); fuente `Andika` empaquetada estrictamente en `8` archivos `.woff2` (`0` `.woff`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
 - **Infraestructura Contenedorizada**: `docker/compose.yml` (desarrollo) y `docker/compose.prod.yml` (producción endurecida con `read_only: true`, `cap_drop: ALL`, `media_data` persistente y proxy reverso Nginx) validados con `docker compose config`.
 
