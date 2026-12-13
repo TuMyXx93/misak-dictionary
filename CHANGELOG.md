@@ -5,6 +5,19 @@ Todos los cambios notables del proyecto estan documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 y el proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0](https://github.com/TuMyXx93/misak-dictionary/compare/v0.8.0...v0.9.0) (2026-12-13)
+
+
+### Funcionalidades
+
+* **shared:** implementar motor dual seguro de formato inline (`**negrita**`, `_cursiva_`, `**_combinado_**`, `0` `dangerouslySetInnerHTML`, `0 B` extra en fuentes) en `<NamtrikInlineText language="namtrik" | "spanish" />` con cobertura pública completa y refinamiento de jerarquía/divisor móvil en `TermRow.tsx`, micro-barra editorial accesible en `/admin` (`CampoNamtrik` `none | italic | full` + `inlineFormatEditor.ts`), resiliencia de búsqueda PostgreSQL 18 sin migraciones SQL preservando índices GIN, extracción de runs inline `<b/>`/`<i/>` en OOXML `.xlsm` para campos futuros (`C7`+) y checklist *lean* en `@reviewer` (`Spec 022`) ([cb9c3a7](https://github.com/TuMyXx93/misak-dictionary/commit/cb9c3a7))
+* **shared:** añadir escaneo antimalware asíncrono diario con ClamAV en CI sobre R2 (`.github/workflows/scan-media-r2.yml` a `$0 USD`, modo controlado `eicar-dry-run` sin literal en Git y cuarentena forense `quarantine/<TS>/` + `.forensic.json` previa verificación `head-object`), cierre del bypass UTF-16LE BOM en MP3 (`detectDangerousSignature` + validación MPEG Layer III de `4` bytes y retiro de `'svg'`/`'bin'` en `UploadMediaUseCase`), endurecimiento HTTP Edge/Backend (`nosniff`, allowlist cerrada de `10` MIMEs, bloqueo fail-closed `415 INVALID_MEDIA_CONTENT_TYPE` sin caché y `Content-Disposition` saneado), cotas anti-*ZIP bomb* en `ooxmlWorkbookReader.ts` y política de seguridad en [`SECURITY.md`](SECURITY.md) (`Spec 023`) ([5fc8bf3](https://github.com/TuMyXx93/misak-dictionary/commit/5fc8bf3))
+
+
+### Documentacion
+
+* **shared:** sincronizar documentos canónicos (`README.md`, `docs/CURRENT-STATE.md`, `docs/project.md`, `apps/web-client/README.md`, `apps/backend-service/README.md`), [`SECURITY.md`](SECURITY.md), Sección 7 de `runbook-staging.md` y métricas verificadas (`1.539` pruebas unitarias/API = `815` frontend en `111` suites + `724` backend en `94` suites, Biome `518` archivos) para `v0.9.0` manteniendo `ZERO_LEAKS_OK` ([5fc8bf3](https://github.com/TuMyXx93/misak-dictionary/commit/5fc8bf3))
+
 ## [0.8.0](https://github.com/TuMyXx93/misak-dictionary/compare/v0.7.1...v0.8.0) (2026-12-08)
 
 

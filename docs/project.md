@@ -2,7 +2,7 @@
 
 **Proyecto**: `Wamtɵrmarɵpik — Diccionario Misak`  
 **Última Actualización**: 2026-12-13  
-**Versión Vigente**: `v0.8.0`
+**Versión Vigente**: `v0.9.0`
 
 ---
 
