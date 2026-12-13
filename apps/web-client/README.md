@@ -1,7 +1,7 @@
 # Web Client — Diccionario Misak
 
-**Última Actualización**: 2026-12-08  
-**Versión**: `0.8.0`  
+**Última Actualización**: 2026-12-13  
+**Versión**: `0.9.0`  
 **Paquete**: `web-client`
 
 Aplicación web progresiva (**PWA**) del **Diccionario Misak** (`Wamtɵrmarɵpik`), construida con **React 19**, **Vite 8** (`Rolldown` + `Oxc`), **TailwindCSS 4** (`Lightning CSS`) y **Framer Motion 12**. Combina una experiencia pública inmersiva de exploración territorial y lingüística con un panel administrativo aislado en bundles independientes (`admin`, `admin-editorial`, `admin-home` y `admin-media-governance`).
@@ -18,7 +18,7 @@ Aplicación web progresiva (**PWA**) del **Diccionario Misak** (`Wamtɵrmarɵpik
 | **Enrutamiento & Estado** | React Router `7.13` · TanStack Query `5.90` · Zustand `5.0` | `createBrowserRouter` con `route.lazy`, `<ScrollRestoration />`, `HydrateFallback`, protección RBAC, pantalla `PublicRestrictedScreen` ante `503 PUBLIC_ACCESS_RESTRICTED` y store de sesión JWT exclusivamente en memoria |
 | **Formularios & Esquemas** | React Hook Form `7.71` · `@hookform/resolvers` · Zod `4.3` | Validación tipada en formularios editoriales de sentidos, formas Namtrik, medios y usuarios |
 | **PWA & Offline** | `vite-plugin-pwa` `1.2` · Workbox `7.4` | Manifiesto instalable con Escudo oficial sin recorte (`any` y `maskable` `18 %`), precache WOFF2-only (`Andika`) y WebP, Service Worker filtrado por `request.destination === 'image'` y `status: 200` (bloqueando `no-store`/`private` vía `cacheWillUpdate` y excluyendo `/api/media/*/stream`, `/api/admin/*` y chunks `admin*`) |
-| **Testing** | Vitest `4.1` · Testing Library · Playwright · `@axe-core/playwright` | `790` pruebas unitarias en `110` suites + `18` pruebas E2E Playwright (`Slow 3G`, multi-viewport, audio `206` móvil y WCAG 2.2 AA) |
+| **Testing** | Vitest `4.1` · Testing Library · Playwright · `@axe-core/playwright` | `815` pruebas unitarias en `111` suites + `18` pruebas E2E Playwright (`Slow 3G`, multi-viewport, audio `206` móvil y WCAG 2.2 AA) |
 
 ---
 
@@ -39,7 +39,7 @@ Para el **Panel Administrativo** (`.misak-admin-scope`), `AdminThemeContext` hab
 
 ### 2. Tipografía `Andika` WOFF2-Only, Cursivas y Escudo Oficial (`ADR-0016`)
 
-Sustituyendo la armonización compuesta previa (`ADR-0006`), `src/index.css` autoaloja estrictamente **`8` archivos `.woff2`** de **`Andika`** (`@fontsource/andika`: `latin` y `latin-ext`, pesos `400` y `700` normal e itálica; sin `.woff` heredado) para cobertura nativa offline de `ɵ` (`U+0275`) y `Ɵ` (`U+019F`) bajo CSP `font-src 'self'`, acompañada de `Noto Sans` (`index.html`) para español y administración. Sobre prosa pública, `<NamtrikInlineText />` (`namtrikInlineTokenizer.ts`, `0` `dangerouslySetInnerHTML`) envuelve voces Namtrik en `<i lang="gum" className="font-namtrik italic">` y `_texto_` neutro en `<i className="italic">`, `<ScientificName />` renderiza todo `nombreCientifico` en `<i lang="la" className="italic">`, y `AbbreviationBadge.tsx` adopta cursiva lexicográfica accesible; además, los activos del Escudo oficial del Resguardo de Guambia (`public/brand/escudo-misak.{png,webp}`, `favicon.ico`, `apple-touch-icon.png` e íconos PWA `maskable` con `18 %` de zona segura) sustituyen cualquier icono provisional.
+Sustituyendo la armonización compuesta previa (`ADR-0006`), `src/index.css` autoaloja estrictamente **`8` archivos `.woff2`** de **`Andika`** (`@fontsource/andika`: `latin` y `latin-ext`, pesos `400` y `700` normal e itálica; sin `.woff` heredado) para cobertura nativa offline de `ɵ` (`U+0275`) y `Ɵ` (`U+019F`) bajo CSP `font-src 'self'`, acompañada de `Noto Sans` (`index.html`) para español y administración. Sobre prosa pública, `<NamtrikInlineText language="namtrik" | "spanish" />` (`namtrikInlineTokenizer.ts`, `0` `dangerouslySetInnerHTML`, `0 B` extra en fuentes) renderiza `**negrita**`, `_cursiva_` y `**_combinado_**` (`Spec 022`), envuelve voces Namtrik en `<i lang="gum" className="font-namtrik italic">` y `_texto_` neutro en `<i className="italic">`, mientras `TermRow.tsx` preserva la jerarquía `Namtrik / Castellano >= 1.25×` y `/admin` integra una micro-barra editorial accesible en `CampoNamtrik` (`none | italic | full`); `<ScientificName />` renderiza todo `nombreCientifico` en `<i lang="la" className="italic">`, y `AbbreviationBadge.tsx` adopta cursiva lexicográfica accesible; además, los activos del Escudo oficial del Resguardo de Guambia (`public/brand/escudo-misak.{png,webp}`, `favicon.ico`, `apple-touch-icon.png` e íconos PWA `maskable` con `18 %` de zona segura) sustituyen cualquier icono provisional.
 
 ---
 
@@ -70,7 +70,7 @@ apps/web-client/
     ├── constants/              # Rutas de activos institucionales, abreviaturas y constantes de configuración
     ├── types/                  # Contratos TypeScript de dominio léxico, taxonomía, medios y auth
     └── utils/                  # misakSpiralLayout.ts, namtrikInlineTokenizer.ts, mediaUrl.ts, cn y utilidades puras
-apps/web-client/functions/      # Cloudflare Pages Functions BFF (proxyToBackend y stream mismo origen 200/206 anti-SSRF)
+apps/web-client/functions/      # Cloudflare Pages Functions BFF (proxyToBackend y stream mismo origen 200/206 anti-SSRF con nosniff, allowlist 10 MIMEs y bloqueo 415 fail-closed, Spec 023)
 ```
 
 ---

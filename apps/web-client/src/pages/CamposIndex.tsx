@@ -137,7 +137,7 @@ export const CamposIndex = () => {
                                   lang="gum"
                                   className="text-[15px] sm:text-base text-white/95 font-namtrik font-normal leading-relaxed line-clamp-3 mt-2.5"
                                 >
-                                  {descriptionText}
+                                  <NamtrikInlineText text={descriptionText} language="namtrik" />
                                 </p>
                               ))}
                           </div>

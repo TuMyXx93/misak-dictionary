@@ -15,7 +15,6 @@ import {
   AdminFieldLabel,
   AdminInput,
   AdminSelect,
-  AdminTextarea,
 } from '@/components/admin/ui';
 import { LazyImage } from '@/components/ui/LazyImage';
 import {
@@ -316,11 +315,14 @@ export const AdminMediaEditModal = ({
 
         <div>
           <AdminFieldLabel htmlFor="edit-media-desc-es">Descripción en Español</AdminFieldLabel>
-          <AdminTextarea
+          <CampoNamtrik
             id="edit-media-desc-es"
+            language="spanish"
+            formatting="full"
+            multiline
             rows={2}
             value={descripcionEspanol}
-            onChange={(e) => setDescripcionEspanol(e.target.value)}
+            onChange={setDescripcionEspanol}
           />
         </div>
 
@@ -329,6 +331,7 @@ export const AdminMediaEditModal = ({
           label="Descripción / Glosa en Namtrik"
           multiline
           rows={2}
+          formatting="full"
           value={descripcionNamtrik}
           onChange={setDescripcionNamtrik}
         />

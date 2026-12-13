@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizarNamtrik, normalizeNamtrikEsQuery } from './namtrik.js';
+import { normalizarNamtrik, normalizeNamtrikEsQuery, stripInlineFormatting } from './namtrik.js';
 
 describe('normalizarNamtrik (Spec 019 R-002)', () => {
   it('normaliza vocales ASCII y fonéticas (o/O/ə/Ə/ɔ/Ɔ) hacia ɵ/Ɵ contando cambios', () => {
@@ -45,5 +45,25 @@ describe('normalizeNamtrikEsQuery', () => {
     expect(normalizeNamtrikEsQuery('Kɵnchapik')).toBe('konchapik');
     expect(normalizeNamtrikEsQuery('ɵƟθΘϴøØ∅əɔ')).toBe('oooooooooo');
     expect(normalizeNamtrikEsQuery('Corazón Munásrɵ?')).toBe('corazon munasro?');
+  });
+});
+
+describe('stripInlineFormatting (Spec 022)', () => {
+  it('elimina marcado **negrita**, _cursiva_ y **_combinado_** preservando texto plano', () => {
+    expect(stripInlineFormatting('**negrita**')).toBe('negrita');
+    expect(stripInlineFormatting('_cursiva_')).toBe('cursiva');
+    expect(stripInlineFormatting('**_combinado_**')).toBe('combinado');
+    expect(stripInlineFormatting('_**inverso**_')).toBe('inverso');
+    expect(stripInlineFormatting('**uso de _pɵshik_**')).toBe('uso de pɵshik');
+    expect(stripInlineFormatting('En _nakchak_ y **fogón**')).toBe('En nakchak y fogón');
+  });
+
+  it('preserva snake_case, operadores matemáticos, marcadores vacíos y cadena vacía', () => {
+    expect(stripInlineFormatting('snake_case')).toBe('snake_case');
+    expect(stripInlineFormatting('a_b_c')).toBe('a_b_c');
+    expect(stripInlineFormatting('2 * 3 = 6')).toBe('2 * 3 = 6');
+    expect(stripInlineFormatting('****')).toBe('****');
+    expect(stripInlineFormatting('__')).toBe('__');
+    expect(stripInlineFormatting('')).toBe('');
   });
 });

@@ -24,6 +24,8 @@ import {
 import { PrismaMedioCulturalRepository } from '../../../infrastructure/repositories/MedioCulturalRepository.js';
 import {
   buildContentDispositionAttachment,
+  isAllowedMediaStreamMimetype,
+  normalizeMediaStreamMimetype,
   sendMediaRedirectResponse,
   sendMediaStreamError,
   sendMediaStreamResponse,
@@ -240,10 +242,18 @@ export async function adminMediaRoutes(app: FastifyInstance): Promise<void> {
       }
 
       if (canUsePresignedRedirect && storageService.getPresignedReadUrl) {
+        if (!isAllowedMediaStreamMimetype(result.contentType)) {
+          throw new AppError(
+            'Tipo MIME multimedia no permitido para transmisión directa',
+            415,
+            undefined,
+            'INVALID_MEDIA_CONTENT_TYPE',
+          );
+        }
         const ttlSeconds = env.MEDIA_PRESIGN_ADMIN_TTL_SECONDS;
         const signedUrl = await storageService.getPresignedReadUrl(result.objectKey, {
           expiresInSeconds: ttlSeconds,
-          responseContentType: result.contentType,
+          responseContentType: normalizeMediaStreamMimetype(result.contentType),
           responseCacheControl: 'private, no-store',
           ...(isDownload
             ? { responseContentDisposition: buildContentDispositionAttachment(result.medio) }

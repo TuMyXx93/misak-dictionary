@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { CulturalVideoPlayer } from '@/components/media/CulturalVideoPlayer';
 import { MisakBandStripe } from '@/components/ui/MisakBandStripe';
 import type { CulturalMediaType } from '@/types/semanticField';
+import { stripInlineFormatting } from '@/utils/namtrikInlineTokenizer';
 import { AudioPlayButton } from './AudioPlayButton';
 import { LazyImage } from './LazyImage';
 import { NamtrikInlineText } from './NamtrikInlineText';
@@ -213,16 +214,17 @@ export const CulturalMediaLightbox = ({
   }
 
   const resolvedTipo = activeMedia.tipo ?? 'imagen';
+  const cleanAlt = stripInlineFormatting(activeMedia.alt);
   const licenciaText = activeMedia.licencia ?? 'Propiedad Intelectual Colectiva del Pueblo Misak';
 
   const ariaLabelText =
     resolvedTipo === 'imagen'
-      ? activeMedia.alt
-        ? `Ilustración cultural: ${activeMedia.alt}`
+      ? cleanAlt
+        ? `Ilustración cultural: ${cleanAlt}`
         : 'Visor de ilustración cultural'
       : resolvedTipo === 'video'
-        ? `Video cultural: ${activeMedia.alt}`
-        : `Recurso cultural: ${activeMedia.alt}`;
+        ? `Video cultural: ${cleanAlt}`
+        : `Recurso cultural: ${cleanAlt}`;
 
   const closeAriaLabel =
     resolvedTipo === 'imagen'
@@ -284,7 +286,7 @@ export const CulturalMediaLightbox = ({
               </span>
             )}
             <h2 className="text-xs sm:text-sm font-semibold text-white leading-snug break-words">
-              {activeMedia.alt}
+              {cleanAlt}
             </h2>
           </div>
 
@@ -366,7 +368,7 @@ export const CulturalMediaLightbox = ({
                 (activeMedia.webpSrcSet ? '(max-width: 768px) 92vw, 896px' : undefined)
               }
               priority
-              alt={activeMedia.alt}
+              alt={cleanAlt}
               width={activeMedia.anchoPx ?? undefined}
               height={activeMedia.altoPx ?? undefined}
               fit="contain"
@@ -377,7 +379,7 @@ export const CulturalMediaLightbox = ({
             <div className="misak-lightbox-video mx-auto">
               <CulturalVideoPlayer
                 src={activeMedia.src}
-                title={activeMedia.alt}
+                title={cleanAlt}
                 posterUrl={activeMedia.posterUrl}
                 mimetype={activeMedia.mimetype}
                 width={activeMedia.anchoPx}
@@ -390,7 +392,7 @@ export const CulturalMediaLightbox = ({
               <AudioPlayButton
                 trackId={activeMedia.uuid ?? activeMedia.src}
                 audioUrl={activeMedia.src}
-                lema={activeMedia.alt}
+                lema={cleanAlt}
                 showLabel
               />
               {activeMedia.duracionSegundos ? (
@@ -401,7 +403,7 @@ export const CulturalMediaLightbox = ({
             </div>
           ) : (
             <div className="w-full max-w-lg p-5 rounded-2xl border border-[#0055AA]/40 bg-black/80 text-center space-y-4">
-              <p className="text-base font-display font-bold text-white">{activeMedia.alt}</p>
+              <p className="text-base font-display font-bold text-white">{cleanAlt}</p>
               <a
                 href={activeMedia.src}
                 target="_blank"
@@ -418,7 +420,7 @@ export const CulturalMediaLightbox = ({
         <div className="misak-lightbox-footer shrink-0 bg-black/90 border-t border-white/10 text-xs sm:text-sm text-text-muted">
           {activeMedia.descripcionNamtrik && (
             <p lang="gum" className="font-namtrik font-normal text-white">
-              «{activeMedia.descripcionNamtrik}»
+              «<NamtrikInlineText text={activeMedia.descripcionNamtrik} language="namtrik" />»
             </p>
           )}
           {activeMedia.descripcionEspanol && (

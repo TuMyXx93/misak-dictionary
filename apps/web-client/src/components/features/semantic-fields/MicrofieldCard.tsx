@@ -62,7 +62,7 @@ export const MicrofieldCard = ({ microfield, fieldId, subfieldId }: MicrofieldCa
               lang="gum"
               className="text-[15px] sm:text-base text-white/95 font-namtrik font-normal leading-relaxed break-words"
             >
-              {microfield.descriptionMisak}
+              <NamtrikInlineText text={microfield.descriptionMisak} language="namtrik" />
             </p>
           )}
           {microfield.description && (

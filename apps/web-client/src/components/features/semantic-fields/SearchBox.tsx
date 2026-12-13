@@ -27,6 +27,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { useSearchTerms } from '@/hooks/useDictionary';
 import { getSearchResultKey, type SearchResultWord } from '@/services/dictionaryApi';
 import { cn } from '@/utils/cn';
+import { escapeRegExp } from '@/utils/namtrikInlineTokenizer';
 import { NAMTRIK_VOWEL_LOWER, NAMTRIK_VOWEL_UPPER } from '@/utils/namtrikText';
 
 const SCROLL_PADDING = 6;
@@ -74,7 +75,7 @@ function formatGlosaAndScientific(
       .trim() || null;
   let cleanGlosa = rawGlosa.trim();
   if (rawSci) {
-    const escapedSci = rawSci.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escapedSci = escapeRegExp(rawSci);
     cleanGlosa = cleanGlosa.replace(new RegExp(`\\s*\\(${escapedSci}\\)[.;,]?$`, 'i'), '').trim();
   }
   return { cleanGlosa, rawSci };

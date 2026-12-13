@@ -386,41 +386,55 @@ describe('Cloudflare Pages Function /api/media/[uuid]/stream (Spec 020 T-012 / R
     expect(missingEnvRes.status).toBe(503);
   });
 
-  it('emite X-Content-Type-Options nosniff y CSP sandbox solo cuando R2 devuelve SVG', async () => {
-    const svgUrl = 'https://misak-media.r2.cloudflarestorage.com/media/imagen/u7/vector.svg';
-    const webpUrl = 'https://misak-media.r2.cloudflarestorage.com/media/imagen/u8/hero.webp';
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: svgUrl } }))
-      .mockResolvedValueOnce(
-        new Response('<svg></svg>', { status: 200, headers: { 'content-type': 'image/svg+xml' } }),
-      )
-      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: webpUrl } }))
-      .mockResolvedValueOnce(
-        new Response('WEBP', { status: 200, headers: { 'content-type': 'image/webp' } }),
+  it('bloquea con 415 INVALID_MEDIA_CONTENT_TYPE si R2 devuelve SVG y emite nosniff en MIME permitido (WebP)', async () => {
+    const edgeCache = createMemoryEdgeCache();
+    vi.stubGlobal('caches', { default: edgeCache });
+    try {
+      const svgUrl = 'https://misak-media.r2.cloudflarestorage.com/media/imagen/u7/vector.svg';
+      const webpUrl = 'https://misak-media.r2.cloudflarestorage.com/media/imagen/u8/hero.webp';
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: svgUrl } }))
+        .mockResolvedValueOnce(
+          new Response('<svg></svg>', {
+            status: 200,
+            headers: { 'content-type': 'image/svg+xml' },
+          }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: webpUrl } }))
+        .mockResolvedValueOnce(
+          new Response('WEBP', { status: 200, headers: { 'content-type': 'image/webp' } }),
+        );
+
+      const resSvg = await handleMediaStream(
+        {
+          request: new Request('https://diccionariomisak.org/api/media/u7/stream'),
+          env: createBaseEnv(),
+        },
+        fetchMock as unknown as typeof fetch,
       );
+      expect(resSvg.status).toBe(415);
+      expect(resSvg.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(resSvg.headers.get('cache-control')).toBe('no-store');
+      expect(await resSvg.json()).toMatchObject({
+        statusCode: 415,
+        code: 'INVALID_MEDIA_CONTENT_TYPE',
+      });
+      expect(edgeCache.put).not.toHaveBeenCalled();
 
-    const resSvg = await handleMediaStream(
-      {
-        request: new Request('https://diccionariomisak.org/api/media/u7/stream'),
-        env: createBaseEnv(),
-      },
-      fetchMock as unknown as typeof fetch,
-    );
-    expect(resSvg.status).toBe(200);
-    expect(resSvg.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(resSvg.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
-
-    const resWebp = await handleMediaStream(
-      {
-        request: new Request('https://diccionariomisak.org/api/media/u8/stream'),
-        env: createBaseEnv(),
-      },
-      fetchMock as unknown as typeof fetch,
-    );
-    expect(resWebp.status).toBe(200);
-    expect(resWebp.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(resWebp.headers.get('content-security-policy')).toBeNull();
+      const resWebp = await handleMediaStream(
+        {
+          request: new Request('https://diccionariomisak.org/api/media/u8/stream'),
+          env: createBaseEnv(),
+        },
+        fetchMock as unknown as typeof fetch,
+      );
+      expect(resWebp.status).toBe(200);
+      expect(resWebp.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(resWebp.headers.get('content-security-policy')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('no cachea 503 ni vista previa editorial (private, no-store / X-Misak-Preview: 1) en pass-through ni en 302 hacia R2', async () => {
@@ -518,5 +532,74 @@ describe('Cloudflare Pages Function /api/media/[uuid]/stream (Spec 020 T-012 / R
 
     expect(edgeCache.put).not.toHaveBeenCalled();
     expect(edgeCache.match).toHaveBeenCalledTimes(1); // Solo el 1er request sin credenciales
+  });
+
+  it('asegura nosniff en pass-through y bloquea 415 fail-closed sin caché ante MIME peligroso de R2 (Spec 023)', async () => {
+    const edgeCache = createMemoryEdgeCache();
+    vi.stubGlobal('caches', { default: edgeCache });
+
+    const r2Url = 'https://misak-media.r2.cloudflarestorage.com/media/imagen/u-bad/payload';
+    const fetchMock = vi
+      .fn()
+      // 1) Pass-through 200 sin cabecera nosniff
+      .mockResolvedValueOnce(
+        new Response('AUDIO_LOCAL', {
+          status: 200,
+          headers: { 'content-type': 'audio/mpeg' },
+        }),
+      )
+      // 2) R2 devuelve text/html (o image/svg+xml) tras 302
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: r2Url } }))
+      .mockResolvedValueOnce(
+        new Response('<html><script>alert(1)</script></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        }),
+      )
+      // 3) R2 devuelve image/svg+xml en 206
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: r2Url } }))
+      .mockResolvedValueOnce(
+        new Response('<svg></svg>', {
+          status: 206,
+          headers: { 'content-type': 'image/svg+xml', 'content-range': 'bytes 0-10/11' },
+        }),
+      );
+
+    const passRes = await handleMediaStream(
+      {
+        request: new Request('https://diccionariomisak.org/api/media/u-ok/stream'),
+        env: createBaseEnv(),
+      },
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(passRes.status).toBe(200);
+    expect(passRes.headers.get('x-content-type-options')).toBe('nosniff');
+
+    const htmlBlocked = await handleMediaStream(
+      {
+        request: new Request('https://diccionariomisak.org/api/media/u-bad/stream'),
+        env: createBaseEnv(),
+      },
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(htmlBlocked.status).toBe(415);
+    expect(htmlBlocked.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(htmlBlocked.headers.get('cache-control')).toBe('no-store');
+    expect(((await htmlBlocked.json()) as { code: string }).code).toBe(
+      'INVALID_MEDIA_CONTENT_TYPE',
+    );
+
+    const svgBlocked = await handleMediaStream(
+      {
+        request: new Request('https://diccionariomisak.org/api/media/u-bad/stream', {
+          headers: { range: 'bytes=0-10' },
+        }),
+        env: createBaseEnv(),
+      },
+      fetchMock as unknown as typeof fetch,
+    );
+    expect(svgBlocked.status).toBe(415);
+    expect(svgBlocked.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(edgeCache.put).not.toHaveBeenCalled();
   });
 });

@@ -11,7 +11,7 @@
  *     descripción a su código de nodo taxonómico.
  */
 
-import { normalizarNamtrik } from '../../shared/utils/namtrik.js';
+import { normalizarNamtrik, stripInlineFormatting } from '../../shared/utils/namtrik.js';
 import type {
   DescripcionNodoArchivo,
   DialogoSaludoArchivo,
@@ -525,6 +525,15 @@ function esTaxonBiologicoValido(crudo: string, estrictoContextual: boolean): boo
   return false;
 }
 
+const REGEX_BOLD_EN_GLOSA = /\*\*([^\s*](?:[^*\n]*?[^\s*])?)\*\*/g;
+
+function limpiarNegritaEnGlosa(texto: string): string {
+  if (!texto.includes('**')) {
+    return texto;
+  }
+  return texto.replace(REGEX_BOLD_EN_GLOSA, '$1').trim();
+}
+
 /**
  * Desglosa la Columna C en glosa principal, explicación cultural y nombre científico opcional.
  * El segundo parámetro acepta `ModoCientifico` o `boolean` por compatibilidad retroactiva.
@@ -550,8 +559,9 @@ export function parsearContenidoEspanol(
     const bloques = extraerBloquesParentesisBalanceados(texto);
     const taxones: string[] = [];
     for (const bloque of bloques) {
-      if (esTaxonBiologicoValido(bloque.inner, true)) {
-        const limpio = limpiarCandidatoCientifico(bloque.inner);
+      const candidato = stripInlineFormatting(bloque.inner);
+      if (esTaxonBiologicoValido(candidato, true)) {
+        const limpio = limpiarCandidatoCientifico(candidato);
         if (limpio && !taxones.includes(limpio)) {
           taxones.push(limpio);
         }
@@ -562,21 +572,25 @@ export function parsearContenidoEspanol(
     }
   } else if (modo === 'biologico') {
     const bloques = extraerBloquesParentesisBalanceados(texto);
-    const bloqueValido = bloques.find((b) => esTaxonBiologicoValido(b.inner, false));
+    const bloqueValido = bloques.find((b) =>
+      esTaxonBiologicoValido(stripInlineFormatting(b.inner), false),
+    );
 
     if (bloqueValido) {
       const prefijo = texto.slice(0, bloqueValido.start);
       const sufijo = texto.slice(bloqueValido.end);
-      const taxoLimpio = limpiarCandidatoCientifico(bloqueValido.inner);
+      const taxoLimpio = limpiarCandidatoCientifico(stripInlineFormatting(bloqueValido.inner));
 
-      const esAlFinal = /^\.?\s*:?\s*$/.test(sufijo);
+      const prefijoPlano = stripInlineFormatting(prefijo);
+      const sufijoPlano = stripInlineFormatting(sufijo);
+      const esAlFinal = /^\.?\s*:?\s*$/.test(sufijoPlano);
       const prefijoSinSalto = !prefijo.includes('\n');
-      const colonEnPrefijo = prefijo.indexOf(':');
+      const colonEnPrefijo = prefijoPlano.indexOf(':');
       const esJustoTrasGlosa =
         bloqueValido.start > 0 &&
-        bloqueValido.start <= 90 &&
+        prefijoPlano.length <= 90 &&
         prefijoSinSalto &&
-        (colonEnPrefijo === -1 || /^[^:]+:\s*$/.test(prefijo));
+        (colonEnPrefijo === -1 || /^[^:]+:\s*$/.test(prefijoPlano));
 
       if (esAlFinal && esJustoTrasGlosa) {
         nombreCientifico = taxoLimpio;
@@ -587,7 +601,7 @@ export function parsearContenidoEspanol(
         nombreCientifico = taxoLimpio;
         if (explicacion.length > 0) {
           return {
-            espanolGlosa: glosa,
+            espanolGlosa: limpiarNegritaEnGlosa(glosa),
             espanolExplicacion: explicacion,
             nombreCientifico,
           };
@@ -604,7 +618,7 @@ export function parsearContenidoEspanol(
   const matchAcepcionNumerada = /^1\.?\s+([^:\n]{2,80}):\s*([\s\S]+)$/.exec(texto);
   if (matchAcepcionNumerada?.[1] && matchAcepcionNumerada[2]) {
     return {
-      espanolGlosa: matchAcepcionNumerada[1].trim(),
+      espanolGlosa: limpiarNegritaEnGlosa(matchAcepcionNumerada[1].trim()),
       espanolExplicacion: texto,
       nombreCientifico,
     };
@@ -612,12 +626,16 @@ export function parsearContenidoEspanol(
 
   // 3) Caso estándar "Glosa principal: explicación extensa"
   const indiceDosPuntos = texto.indexOf(':');
-  if (indiceDosPuntos > 0 && indiceDosPuntos <= 90) {
+  if (indiceDosPuntos > 0) {
     const posibleGlosa = texto.slice(0, indiceDosPuntos).trim();
     const posibleExplicacion = texto.slice(indiceDosPuntos + 1).trim();
-    if (!posibleGlosa.includes('\n') && posibleExplicacion.length > 0) {
+    if (
+      stripInlineFormatting(posibleGlosa).length <= 90 &&
+      !posibleGlosa.includes('\n') &&
+      posibleExplicacion.length > 0
+    ) {
       return {
-        espanolGlosa: posibleGlosa,
+        espanolGlosa: limpiarNegritaEnGlosa(posibleGlosa),
         espanolExplicacion: posibleExplicacion,
         nombreCientifico,
       };
@@ -631,9 +649,13 @@ export function parsearContenidoEspanol(
       .map((l) => l.trim())
       .filter((l) => l.length > 0);
     const primera = lineas[0] ?? texto;
-    if (lineas.length > 1 && primera.length <= 90 && !primera.startsWith('1')) {
+    if (
+      lineas.length > 1 &&
+      stripInlineFormatting(primera).length <= 90 &&
+      !primera.startsWith('1')
+    ) {
       return {
-        espanolGlosa: primera.replace(/\.$/, '').trim(),
+        espanolGlosa: limpiarNegritaEnGlosa(primera.replace(/\.$/, '').trim()),
         espanolExplicacion: lineas.slice(1).join('\n'),
         nombreCientifico,
       };
@@ -642,10 +664,12 @@ export function parsearContenidoEspanol(
 
   // 5) Glosa directa sin dos puntos o texto único
   const glosaLimpia =
-    texto.length <= 75 && !texto.includes('\n') ? texto.replace(/\.$/, '').trim() : texto;
+    stripInlineFormatting(texto).length <= 75 && !texto.includes('\n')
+      ? texto.replace(/\.$/, '').trim()
+      : texto;
 
   return {
-    espanolGlosa: glosaLimpia,
+    espanolGlosa: limpiarNegritaEnGlosa(glosaLimpia),
     nombreCientifico,
   };
 }
@@ -684,6 +708,7 @@ export function resolverModoCientificoPorNodo(nodoCodigo: string): ModoCientific
 export interface FilaHojaCruda {
   numeroFila: number;
   columnas: Record<string, string>;
+  columnasFormateadas?: Record<string, string> | undefined;
   resaltadoAmarillo?: boolean | undefined;
   comentarioExcel?: string | undefined;
 }
@@ -779,6 +804,8 @@ export function extraerLexicoDeHojas(
       const colD = (fila.columnas['D'] ?? '').trim();
       const colE = (fila.columnas['E'] ?? '').trim();
       const colF = (fila.columnas['F'] ?? '').trim();
+      const colFmt = (ref: string): string =>
+        (fila.columnasFormateadas?.[ref] ?? fila.columnas[ref] ?? '').trim();
 
       if (!colA && !colB && !colC && !colD) {
         continue;
@@ -829,19 +856,19 @@ export function extraerLexicoDeHojas(
 
       // 3) Detectar filas de descripción o nota lingüística del nodo taxonómico
       if (esSaludos && fila.numeroFila === 2 && colD && !colB && !colC) {
-        registrarDescripcion(nodoActual, colA, colD);
+        registrarDescripcion(nodoActual, colFmt('A'), colFmt('D'));
         continue;
       }
 
       if (!colB && !colC && !colD && colA.length > 40) {
         // Notas lingüísticas/culturales en español de una sola celda (ej. 1 YA R256/365/565/616, 6 NAMUI R74)
-        registrarDescripcion(nodoActual, undefined, colA);
+        registrarDescripcion(nodoActual, undefined, colFmt('A'));
         continue;
       }
 
       if (!colB && colA && colC && !colA.includes('(') && colA.length > 35) {
         // Párrafos descriptivos bilingües de Campo/Subcampo/Microcampo
-        registrarDescripcion(nodoActual, colA, colC);
+        registrarDescripcion(nodoActual, colFmt('A'), colFmt('C'));
         continue;
       }
 
@@ -876,8 +903,8 @@ export function extraerLexicoDeHojas(
       }
 
       if (esSaludos) {
-        const preguntaEsp = parsearContenidoEspanol(colC, 'ninguno');
-        const respuestaEsp = parsearContenidoEspanol(colF || colE || '-', 'ninguno');
+        const preguntaEsp = parsearContenidoEspanol(colFmt('C'), 'ninguno');
+        const respuestaEsp = parsearContenidoEspanol(colFmt('F') || colFmt('E') || '-', 'ninguno');
         const { valor: respNamtrik, cambios: cResp } = normalizarNamtrik(colD || colE || '-');
         cambiosOrtograficos += cResp;
 
@@ -887,7 +914,7 @@ export function extraerLexicoDeHojas(
         };
 
         if (colD && colE) {
-          const { valor: ctxResp, cambios: cCtxResp } = normalizarNamtrik(colE);
+          const { valor: ctxResp, cambios: cCtxResp } = normalizarNamtrik(colFmt('E'));
           cambiosOrtograficos += cCtxResp;
           dialogo.respuestaNamtrikContexto = ctxResp;
         }
@@ -906,7 +933,7 @@ export function extraerLexicoDeHojas(
         };
 
         if (colB) {
-          const { valor: ctxPreg, cambios: cCtxPreg } = normalizarNamtrik(colB);
+          const { valor: ctxPreg, cambios: cCtxPreg } = normalizarNamtrik(colFmt('B'));
           cambiosOrtograficos += cCtxPreg;
           sentidoSaludo.namtrikContexto = ctxPreg;
         }
@@ -923,7 +950,7 @@ export function extraerLexicoDeHojas(
 
       // Entrada estándar (Modelo 1: Sentido + Formas)
       const modoCientifico = resolverModoCientificoPorNodo(nodoActual);
-      const contenidoEsp = parsearContenidoEspanol(colC, modoCientifico);
+      const contenidoEsp = parsearContenidoEspanol(colFmt('C'), modoCientifico);
       const sentido: SentidoLexicoArchivo = {
         codigo: codigoSentido,
         nodoCodigo: nodoActual,
@@ -934,7 +961,7 @@ export function extraerLexicoDeHojas(
       };
 
       if (colB) {
-        const { valor: ctxNamtrik, cambios: cCtx } = normalizarNamtrik(colB);
+        const { valor: ctxNamtrik, cambios: cCtx } = normalizarNamtrik(colFmt('B'));
         cambiosOrtograficos += cCtx;
         sentido.namtrikContexto = ctxNamtrik;
       }

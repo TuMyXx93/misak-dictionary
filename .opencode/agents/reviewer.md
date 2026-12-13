@@ -87,6 +87,13 @@ Si el usuario pide que corrijas algo, indica exactamente que cambiar pero NO lo 
 - Mocks apropiados
 - Tests colocados junto al fuente
 
+### 7. Disciplina Minimalista (Lean)
+
+- Evitar dependencias externas cuando la lógica pura local o componentes existentes resuelven el requisito
+- Evolucionar utilidades y componentes existentes sin duplicar helpers ni crear abstracciones prematuras
+- Prohibido HTML crudo o `dangerouslySetInnerHTML` para texto editorial o de usuario
+- Cero cambios en `data/`, cero migraciones SQL innecesarias y presupuesto de fuentes/bundle intacto
+
 ## Formato de Reporte
 
 Estructura tu analisis asi:

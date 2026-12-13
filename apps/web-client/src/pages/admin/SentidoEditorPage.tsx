@@ -700,13 +700,15 @@ export function SentidoEditorPage() {
                 <AdminFieldLabel htmlFor="sentido-glosa">
                   Glosa / Definición (Castellano) <span className="text-[#E52D6D]">*</span>
                 </AdminFieldLabel>
-                <AdminInput
+                <CampoNamtrik
                   id="sentido-glosa"
-                  type="text"
                   required
+                  language="spanish"
+                  formatting="italic"
                   value={glosa}
-                  onChange={(e) => setGlosa(e.target.value)}
+                  onChange={setGlosa}
                   placeholder="Significado o traducción directa en castellano..."
+                  className="mt-1"
                 />
               </div>
 
@@ -714,12 +716,16 @@ export function SentidoEditorPage() {
                 <AdminFieldLabel htmlFor="sentido-explicacion">
                   Explicación Cultural Extendida (Castellano)
                 </AdminFieldLabel>
-                <AdminTextarea
+                <CampoNamtrik
                   id="sentido-explicacion"
+                  multiline
                   rows={3}
+                  language="spanish"
+                  formatting="full"
                   value={explicacion}
-                  onChange={(e) => setExplicacion(e.target.value)}
+                  onChange={setExplicacion}
                   placeholder="Detalles sobre el significado ancestral, cultural, cosmogónico o de práctica comunitaria..."
+                  className="mt-1"
                 />
               </div>
 
@@ -729,6 +735,7 @@ export function SentidoEditorPage() {
                 </AdminFieldLabel>
                 <CampoNamtrik
                   id="sentido-contexto-namtrik"
+                  formatting="full"
                   value={namtrikContexto}
                   onChange={setNamtrikContexto}
                   placeholder="Descripción o contexto de uso en Namtrik..."
@@ -799,12 +806,14 @@ export function SentidoEditorPage() {
                     <AdminFieldLabel htmlFor="sentido-respuesta-glosa">
                       Glosa de la Respuesta (Castellano)
                     </AdminFieldLabel>
-                    <AdminInput
+                    <CampoNamtrik
                       id="sentido-respuesta-glosa"
-                      type="text"
+                      language="spanish"
+                      formatting="italic"
                       value={respuestaEspanolGlosa}
-                      onChange={(e) => setRespuestaEspanolGlosa(e.target.value)}
+                      onChange={setRespuestaEspanolGlosa}
                       placeholder="Traducción al castellano de la respuesta..."
+                      className="mt-1"
                     />
                   </div>
                 </div>
@@ -815,6 +824,7 @@ export function SentidoEditorPage() {
                   </AdminFieldLabel>
                   <CampoNamtrik
                     id="sentido-respuesta-contexto-namtrik"
+                    formatting="full"
                     value={respuestaNamtrikContexto}
                     onChange={setRespuestaNamtrikContexto}
                     placeholder="Contexto en que se emite la respuesta..."
@@ -826,12 +836,16 @@ export function SentidoEditorPage() {
                   <AdminFieldLabel htmlFor="sentido-respuesta-explicacion">
                     Explicación de la Respuesta (Castellano)
                   </AdminFieldLabel>
-                  <AdminTextarea
+                  <CampoNamtrik
                     id="sentido-respuesta-explicacion"
+                    multiline
                     rows={2}
+                    language="spanish"
+                    formatting="full"
                     value={respuestaEspanolExplicacion}
-                    onChange={(e) => setRespuestaEspanolExplicacion(e.target.value)}
+                    onChange={setRespuestaEspanolExplicacion}
                     placeholder="Significado cultural de la respuesta..."
+                    className="mt-1"
                   />
                 </div>
               </div>

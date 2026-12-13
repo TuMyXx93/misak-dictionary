@@ -8,6 +8,8 @@ import { createStorageService } from '../../shared/storage/storage.factory.js';
 import {
   buildContentDispositionAttachment,
   computePublicRedirectMaxAge,
+  isAllowedMediaStreamMimetype,
+  normalizeMediaStreamMimetype,
   sendMediaRedirectResponse,
   sendMediaStreamError,
   sendMediaStreamResponse,
@@ -88,6 +90,14 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
         }
 
         if (canUsePresignedRedirect && storageService.getPresignedReadUrl) {
+          if (!isAllowedMediaStreamMimetype(result.contentType)) {
+            throw new AppError(
+              'Tipo MIME multimedia no permitido para transmisión directa',
+              415,
+              undefined,
+              'INVALID_MEDIA_CONTENT_TYPE',
+            );
+          }
           const ttlSeconds = env.MEDIA_PRESIGN_PUBLIC_TTL_SECONDS;
           const redirectMaxAge = computePublicRedirectMaxAge(ttlSeconds);
           const presignedCacheControl =
@@ -99,7 +109,7 @@ export async function mediaRoutes(fastify: FastifyInstance): Promise<void> {
 
           const signedUrl = await storageService.getPresignedReadUrl(result.objectKey, {
             expiresInSeconds: ttlSeconds,
-            responseContentType: result.contentType,
+            responseContentType: normalizeMediaStreamMimetype(result.contentType),
             responseCacheControl: presignedCacheControl,
             ...(isDownload
               ? { responseContentDisposition: buildContentDispositionAttachment(result.medio) }

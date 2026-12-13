@@ -229,12 +229,12 @@ export class ListSentidosAdminUseCase {
                 s.id,
                 CASE
                   WHEN public.immutable_normalize_namtrik_es(f.lema) = public.immutable_normalize_namtrik_es(${termino}) THEN 1
-                  WHEN public.immutable_normalize_namtrik_es(s.espanol_glosa) = public.immutable_normalize_namtrik_es(${termino}) THEN 2
+                  WHEN public.immutable_normalize_namtrik_es(replace(replace(s.espanol_glosa::text, '**', ''), '_', '')) = public.immutable_normalize_namtrik_es(${termino}) THEN 2
                   WHEN public.immutable_normalize_namtrik_es(f.lema) LIKE (public.immutable_normalize_namtrik_es(${termino}) || '%') THEN 3
-                  WHEN public.immutable_normalize_namtrik_es(s.espanol_glosa) LIKE (public.immutable_normalize_namtrik_es(${termino}) || '%') THEN 4
+                  WHEN public.immutable_normalize_namtrik_es(replace(replace(s.espanol_glosa::text, '**', ''), '_', '')) LIKE (public.immutable_normalize_namtrik_es(${termino}) || '%') THEN 4
                   WHEN public.immutable_normalize_namtrik_es(COALESCE(s.nombre_cientifico, '')) LIKE (public.immutable_normalize_namtrik_es(${termino}) || '%') THEN 4
                   WHEN public.immutable_normalize_namtrik_es(f.lema) LIKE ('%' || public.immutable_normalize_namtrik_es(${termino}) || '%') THEN 5
-                  WHEN public.immutable_normalize_namtrik_es(s.espanol_glosa) LIKE ('%' || public.immutable_normalize_namtrik_es(${termino}) || '%') THEN 5
+                  WHEN public.immutable_normalize_namtrik_es(replace(replace(s.espanol_glosa::text, '**', ''), '_', '')) LIKE ('%' || public.immutable_normalize_namtrik_es(${termino}) || '%') THEN 5
                   WHEN public.immutable_normalize_namtrik_es(COALESCE(s.nombre_cientifico, '')) LIKE ('%' || public.immutable_normalize_namtrik_es(${termino}) || '%') THEN 5
                   WHEN NOT ${isSingle} AND similarity(public.immutable_normalize_namtrik_es(f.lema), public.immutable_normalize_namtrik_es(${termino})) >= 0.3 THEN 6
                   WHEN NOT ${isSingle} AND similarity(public.immutable_normalize_namtrik_es(s.espanol_glosa), public.immutable_normalize_namtrik_es(${termino})) >= 0.3 THEN 6

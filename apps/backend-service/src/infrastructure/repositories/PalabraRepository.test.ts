@@ -881,6 +881,18 @@ describe('PalabraRepository', () => {
       expect(buildSearchExcerpt(null, 'mundo')).toBeNull();
       expect(buildSearchExcerpt('   ', 'mundo')).toBeNull();
     });
+
+    it('buildSearchExcerpt limpia marcado inline ** y _ antes de generar el extracto (Spec 022)', () => {
+      const excerpt = buildSearchExcerpt(
+        'Texto con **palabras _clave_** y término _pɵshik_ para búsqueda.',
+        'pɵshik',
+        120,
+      );
+
+      expect(excerpt).toBe('Texto con palabras clave y término pɵshik para búsqueda.');
+      expect(excerpt).not.toContain('**');
+      expect(excerpt).not.toContain('_');
+    });
   });
 
   // ========== findModelo1ById ==========

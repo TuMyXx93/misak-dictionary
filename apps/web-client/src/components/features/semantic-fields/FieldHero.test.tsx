@@ -102,4 +102,67 @@ describe('FieldHero y tarjetas de taxonomía (Spec 015 R-007 v0.1.1)', () => {
     expect(container.querySelector('.misak-field-icon')).toBeNull();
     expect(screen.getByText(/Foto: Mama Elena/i)).toBeInTheDocument();
   });
+
+  it('renderiza formato inline en descriptionMisak de FieldHero, SubfieldCard y MicrofieldCard y limpia aria-label de portada (Spec 022 R-002)', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <FieldHero
+          title="Ya"
+          subtitle="La Casa"
+          descriptionMisak="Nɵ **pɵshik** _kausrɵ_"
+          portada={{
+            id: '11',
+            uuid: 'ya-portada-fmt',
+            altText: 'Casa **ancestral** _Misak_',
+            anchoPx: 1600,
+            altoPx: 900,
+            focalX: 50,
+            focalY: 50,
+            fallbackUrl: '/api/media/ya-portada-fmt/stream',
+            variants: [],
+            creditos: {
+              autor: null,
+              variante: null,
+              licencia: 'Propiedad Intelectual Colectiva del Pueblo Misak',
+              descripcionNamtrik: null,
+              descripcionEspanol: null,
+            },
+          }}
+        />
+        <SubfieldCard
+          fieldId="ya"
+          subfield={{
+            id: 'nakchak',
+            name: 'Nakchak',
+            description: 'Subcampo de prueba',
+            descriptionMisak: 'Ya **kausrɵ**',
+            microfields: [],
+          }}
+        />
+        <MicrofieldCard
+          fieldId="ya"
+          subfieldId="nakchak"
+          microfield={{
+            id: 'fogon',
+            name: 'Nakkuk',
+            description: 'Microcampo de prueba',
+            descriptionMisak: 'Nakkuk _pɵshik_',
+            terms: [],
+            subniveles: [],
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Ampliar portada de Ya: Casa ancestral Misak' }),
+    ).toBeInTheDocument();
+
+    const gumParagraphs = Array.from(container.querySelectorAll('p[lang="gum"]'));
+    expect(gumParagraphs).toHaveLength(3);
+    expect(gumParagraphs[0]?.querySelector('strong')?.textContent).toBe('pɵshik');
+    expect(gumParagraphs[0]?.querySelector('i:not([lang])')?.textContent).toBe('kausrɵ');
+    expect(gumParagraphs[1]?.querySelector('strong')?.textContent).toBe('kausrɵ');
+    expect(gumParagraphs[2]?.querySelector('i:not([lang])')?.textContent).toBe('pɵshik');
+  });
 });

@@ -438,4 +438,120 @@ describe('lexiconParser — modelo Sentido + Formas (Spec 005 y Spec 019)', () =
     const notaC6S4 = validado.descripcionesNodos.find((d) => d.nodoCodigo === 'C6.S4');
     expect(notaC6S4?.espanolDescripcion).toContain('dualidad masculina y femenina');
   });
+
+  it('preserva marcado inline desde columnasFormateadas en campos descriptivos y limpia nombreCientifico y negrita en glosa (Spec 022)', () => {
+    const parsedBio = parsearContenidoEspanol(
+      '**Papa criolla** (_Solanum phureja_): alimento **ancestral** del _páramo_.',
+      'biologico',
+    );
+    expect(parsedBio.nombreCientifico).toBe('Solanum phureja');
+    expect(parsedBio.espanolGlosa).toBe('Papa criolla');
+    expect(parsedBio.espanolExplicacion).toBe('alimento **ancestral** del _páramo_.');
+
+    const parsedItalGlosa = parsearContenidoEspanol(
+      '_Papa **andina**_ (Solanum tuberosum)',
+      'biologico',
+    );
+    expect(parsedItalGlosa.espanolGlosa).toBe('_Papa andina_');
+    expect(parsedItalGlosa.nombreCientifico).toBe('Solanum tuberosum');
+
+    const { lexico } = extraerLexicoDeHojas([
+      {
+        nombre: '7 CULTURA',
+        filas: [
+          { numeroFila: 1, columnas: { A: 'Campo semántico 7 Cultura' } },
+          {
+            numeroFila: 2,
+            columnas: {
+              A: 'Párrafo largo descriptivo en Namtrik sobre las prácticas comunitarias.',
+              C: 'Descripción en español con énfasis cultural.',
+            },
+            columnasFormateadas: {
+              A: 'Párrafo largo descriptivo en **Namtrik** sobre las _prácticas_ comunitarias.',
+              C: 'Descripción en español con **énfasis** cultural.',
+            },
+          },
+          {
+            numeroFila: 3,
+            columnas: {
+              A: 'Kɵmpɵp (s.)',
+              B: 'Kɵmpɵp wan yau.',
+              C: 'Árbol sagrado: uso **ceremonial**.',
+            },
+            columnasFormateadas: {
+              A: '**Kɵmpɵp** (s.)',
+              B: '**Kɵmpɵp** wan _yau_.',
+              C: '**Árbol** sagrado: uso **ceremonial**.',
+            },
+          },
+        ],
+      },
+      {
+        nombre: '5 PLANTAS PRUEBA',
+        filas: [
+          { numeroFila: 1, columnas: { A: 'Campo semántico 5 Plantas' } },
+          {
+            numeroFila: 2,
+            columnas: {
+              A: 'Muin tusr (s.)',
+              B: 'Muin tusr wan yau.',
+              C: 'Frailejón (Espeletia grandiflora): planta medicinal y ritual.',
+            },
+            columnasFormateadas: {
+              A: '**Muin tusr** (s.)',
+              B: '**Muin tusr** wan _yau_.',
+              C: '**Frailejón** (_Espeletia grandiflora_): planta **medicinal** y _ritual_.',
+            },
+          },
+        ],
+      },
+      {
+        nombre: 'SALUDOS',
+        filas: [
+          { numeroFila: 1, columnas: { A: 'Microcampo semántico 21: Saludos' } },
+          {
+            numeroFila: 8,
+            columnas: {
+              A: 'Munásrɵ? (interj.)',
+              B: 'Pregunta ritual.',
+              C: '¿Cómo estás?: saludo **de entrada**.',
+              D: 'Yúsrɵ',
+              E: 'Respuesta formal.',
+              F: 'Bien, _gracias_.',
+            },
+            columnasFormateadas: {
+              A: '**Munásrɵ?** (interj.)',
+              B: 'Pregunta _ritual_.',
+              C: '¿Cómo **estás**?: saludo **de entrada**.',
+              D: '**Yúsrɵ**',
+              E: 'Respuesta **formal**.',
+              F: '**Bien**, _gracias_.',
+            },
+          },
+        ],
+      },
+    ]);
+
+    expect(lexico.descripcionesNodos[0]?.namtrikDescripcion).toContain('**Namtrik**');
+    expect(lexico.descripcionesNodos[0]?.espanolDescripcion).toContain('**énfasis**');
+
+    const sentidoC7 = lexico.sentidos.find((s) => s.nodoCodigo === 'C7');
+    expect(sentidoC7?.formas[0]?.lema).toBe('Kɵmpɵp');
+    expect(sentidoC7?.namtrikContexto).toBe('**Kɵmpɵp** wan _yau_.');
+    expect(sentidoC7?.espanolGlosa).toBe('Árbol sagrado');
+    expect(sentidoC7?.espanolExplicacion).toBe('uso **ceremonial**.');
+
+    const sentidoC5 = lexico.sentidos.find((s) => s.nodoCodigo === 'C5');
+    expect(sentidoC5?.formas[0]?.lema).toBe('Muin tusr');
+    expect(sentidoC5?.espanolGlosa).toBe('Frailejón');
+    expect(sentidoC5?.nombreCientifico).toBe('Espeletia grandiflora');
+    expect(sentidoC5?.espanolExplicacion).toBe('planta **medicinal** y _ritual_.');
+
+    const saludo = lexico.sentidos.find((s) => s.tipo === 'dialogico');
+    expect(saludo?.formas[0]?.lema).toBe('Munásrɵ?');
+    expect(saludo?.espanolGlosa).toBe('¿Cómo estás?');
+    expect(saludo?.dialogo?.respuestaNamtrik).toBe('Yúsrɵ');
+    expect(saludo?.dialogo?.respuestaNamtrikContexto).toBe('Respuesta **fɵrmal**.');
+    expect(saludo?.dialogo?.respuestaEspanolGlosa).toBe('Bien, _gracias_');
+  });
 });

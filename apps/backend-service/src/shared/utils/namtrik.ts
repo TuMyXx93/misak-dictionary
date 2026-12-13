@@ -34,6 +34,10 @@ export function normalizarNamtrik(texto: string): ResultadoNormalizacion {
   return { valor, cambios };
 }
 
+const INLINE_BOLD_RE = /\*\*([^\s*](?:[^*\n]*?[^\s*])?)\*\*/g;
+const INLINE_ITALIC_RE =
+  /(?<![\p{L}\p{M}\p{N}_])_([^\s_](?:[^_\n]*?[^\s_])?)_(?![\p{L}\p{M}\p{N}_])/gu;
+
 /**
  * Normaliza una cadena Namtrik o Castellano en memoria de forma equivalente a
  * `public.immutable_normalize_namtrik_es` en PostgreSQL.
@@ -45,4 +49,21 @@ export function normalizeNamtrikEsQuery(raw: string): string {
     .replace(/[ɵƟθΘϴøØ∅əɔ]/g, 'o')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Elimina marcado editorial inline (`**negrita**`, `_cursiva_`, `**_ambos_**`)
+ * preservando underscores técnicos/identificadores (`snake_case`) y operadores (`2 * 3`).
+ */
+export function stripInlineFormatting(text: string): string {
+  if (!text || (!text.includes('**') && !text.includes('_'))) {
+    return text;
+  }
+  let current = text;
+  for (let pass = 0; pass < 4; pass++) {
+    const next = current.replace(INLINE_BOLD_RE, '$1').replace(INLINE_ITALIC_RE, '$1');
+    if (next === current) break;
+    current = next;
+  }
+  return current;
 }
