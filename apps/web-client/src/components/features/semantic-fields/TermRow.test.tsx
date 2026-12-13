@@ -714,4 +714,148 @@ describe('TermRow', () => {
     const namtrikItalics = Array.from(container.querySelectorAll('i[lang="gum"]'));
     expect(namtrikItalics.map((el) => el.textContent)).toEqual(['Misak', 'yatul', 'namtrik']);
   });
+
+  it('renderiza formato inline en contextos Namtrik sin duplicar lang="gum" y limpia marcadores en atributos accesibles (Spec 022 R-002)', () => {
+    const formattedTerm: Term = {
+      id: 'term-fmt-1',
+      misak: 'Ya',
+      spanish: 'Casa _tradicional_',
+      descriptionMisak: 'ej. Nɵ **pɵshik** _kausrɵ_ **_nakchak_**',
+      medios: [
+        {
+          uuid: 'aud-fmt-1',
+          tipo: 'audio',
+          proposito: 'contexto_oracion',
+          descripcionEspanol: 'Oración **de ejemplo** en _namtrik_',
+        },
+        {
+          uuid: 'img-fmt-1',
+          tipo: 'imagen',
+          proposito: 'ilustracion_cultural',
+          descripcionEspanol: 'Tejido **ancestral** _Misak_',
+        },
+        {
+          uuid: 'img-fmt-2',
+          tipo: 'imagen',
+          proposito: 'ilustracion_cultural',
+          descripcionEspanol: 'Segundo **registro** _cultural_',
+        },
+      ],
+    };
+
+    const { container } = render(<TermRow term={formattedTerm} />);
+    const contextP = container.querySelector('p[lang="gum"]');
+    expect(contextP).not.toBeNull();
+    expect(contextP?.querySelectorAll('i[lang="gum"]')).toHaveLength(0);
+    expect(contextP?.querySelector('strong')?.textContent).toBe('pɵshik');
+    expect(contextP?.querySelector('i')?.textContent).toBe('kausrɵ');
+    expect(contextP?.querySelector('strong > i')?.textContent).toBe('nakchak');
+
+    const audioBtn = screen.getByRole('button', {
+      name: 'Reproducir pronunciación en Namtrik de Oración de ejemplo en namtrik',
+    });
+    expect(audioBtn).toBeInTheDocument();
+
+    const imgBtn = screen.getByRole('button', {
+      name: 'Abrir ilustración cultural 1 de Ya: Tejido ancestral Misak',
+    });
+    expect(imgBtn).toBeInTheDocument();
+  });
+
+  it('aplica jerarquía tipográfica para glosas castellanas, subordinación de contextos y divisor móvil/escritorio en entradas estándar y dialógicas', () => {
+    const standardTerm: Term = {
+      id: 'term-hier-std',
+      misak: 'Shɵka',
+      spanish: 'Glosa estándar',
+      descriptionMisak: 'Contexto namtrik estándar',
+      descriptionSpanish: 'Explicación cultural estándar',
+    };
+    render(<TermRow term={standardTerm} />);
+
+    const stdGloss = screen.getByText('Glosa estándar').closest('p');
+    const stdCtxNam = screen.getByText('Contexto namtrik estándar').closest('p');
+    const stdExpEs = screen.getByText('Explicación cultural estándar').closest('p');
+    const stdSpanishCol = stdGloss?.parentElement;
+
+    expect(stdGloss).toHaveClass(
+      'text-base',
+      'sm:text-lg',
+      'font-semibold',
+      'text-white',
+      'leading-snug',
+    );
+    expect(stdCtxNam).toHaveClass(
+      'text-[15px]',
+      'sm:text-base',
+      'font-namtrik',
+      'font-normal',
+      'text-white/85',
+    );
+    expect(stdExpEs).toHaveClass('mt-1.5', 'text-sm', 'text-white/75', 'leading-relaxed');
+    expect(stdSpanishCol).toHaveClass(
+      'border-t',
+      'border-white/10',
+      'pt-3',
+      '@[640px]:border-t-0',
+      '@[640px]:pt-0',
+      '@[640px]:border-l',
+      '@[640px]:border-white/10',
+      '@[640px]:pl-5',
+    );
+
+    const dialogTerm: Term = {
+      id: 'term-hier-dlg',
+      tipo: 'dialogico',
+      misak: 'Munásrɵ?',
+      spanish: 'Pregunta en español',
+      descriptionMisak: 'Contexto pregunta namtrik',
+      descriptionSpanish: 'Explicación pregunta español',
+      dialogo: {
+        respuestaNamtrik: 'Yúsrɵ',
+        respuestaNamtrikContexto: 'Contexto respuesta namtrik',
+        respuestaEspanolGlosa: 'Respuesta en español',
+        respuestaEspanolExplicacion: 'Explicación respuesta español',
+      },
+    };
+    render(<TermRow term={dialogTerm} />);
+
+    const pregGloss = screen.getByText('Pregunta en español').closest('p');
+    const pregCtxNam = screen.getByText('Contexto pregunta namtrik').closest('p');
+    const pregExpEs = screen.getByText('Explicación pregunta español').closest('p');
+    const respGloss = screen.getByText('Respuesta en español').closest('p');
+    const respCtxNam = screen.getByText('Contexto respuesta namtrik').closest('p');
+    const respExpEs = screen.getByText('Explicación respuesta español').closest('p');
+
+    for (const gloss of [pregGloss, respGloss]) {
+      expect(gloss).toHaveClass(
+        'text-base',
+        'sm:text-lg',
+        'font-semibold',
+        'text-white',
+        'leading-snug',
+      );
+      expect(gloss?.parentElement).toHaveClass(
+        'border-t',
+        'border-white/10',
+        'pt-3',
+        '@[640px]:border-t-0',
+        '@[640px]:pt-0',
+        '@[640px]:border-l',
+        '@[640px]:border-white/10',
+        '@[640px]:pl-5',
+      );
+    }
+    for (const ctx of [pregCtxNam, respCtxNam]) {
+      expect(ctx).toHaveClass(
+        'text-[15px]',
+        'sm:text-base',
+        'font-namtrik',
+        'font-normal',
+        'text-white/85',
+      );
+    }
+    for (const exp of [pregExpEs, respExpEs]) {
+      expect(exp).toHaveClass('mt-1.5', 'text-sm', 'text-white/75', 'leading-relaxed');
+    }
+  });
 });

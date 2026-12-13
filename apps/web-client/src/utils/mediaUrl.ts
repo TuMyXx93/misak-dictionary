@@ -3,6 +3,7 @@
  */
 
 import type { PublicVisualMedia } from '@/types/semanticField';
+import { stripInlineFormatting } from '@/utils/namtrikInlineTokenizer';
 
 const rawBaseUrl = typeof import.meta !== 'undefined' ? (import.meta.env?.VITE_API_URL ?? '') : '';
 const API_BASE_URL = String(rawBaseUrl).replace(/\/+$/, '');
@@ -161,7 +162,7 @@ export function publicVisualMediaToLightboxItem(media: PublicVisualMedia, fallba
       media.fallbackUrl,
     ),
     ...(webpSrcSet ? { webpSrcSet, sizes: '(max-width: 768px) 92vw, 896px' } : {}),
-    alt: media.altText || fallbackTitle,
+    alt: stripInlineFormatting(media.altText || fallbackTitle),
     anchoPx: media.anchoPx,
     altoPx: media.altoPx,
     descripcionNamtrik: media.creditos.descripcionNamtrik,

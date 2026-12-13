@@ -32,6 +32,7 @@ import {
   resolveApiAssetUrl,
   resolveBestVariantUrl,
 } from '@/utils/mediaUrl';
+import { escapeRegExp, stripInlineFormatting } from '@/utils/namtrikInlineTokenizer';
 
 interface TermRowProps {
   term: Term;
@@ -50,7 +51,7 @@ const RESPUESTA_DIALOGO_PROPOSITO = 'respuesta_dialogo';
 const toAudioTrack = (media: CulturalMediaSummary, fallbackLema: string): AudioTrackItem => ({
   trackId: media.uuid,
   audioUrl: resolveApiAssetUrl(media.streamUrl ?? `/api/media/${media.uuid}/stream`),
-  lema: media.descripcionEspanol || fallbackLema,
+  lema: stripInlineFormatting(media.descripcionEspanol || fallbackLema),
 });
 
 const dedupeMediosByUuid = (list: CulturalMediaSummary[]): CulturalMediaSummary[] => {
@@ -177,7 +178,7 @@ const splitSpanishAndScientific = (
   let trailingPunctuation = '';
 
   if (rawSci) {
-    const escapedSci = rawSci.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escapedSci = escapeRegExp(rawSci);
     const duplicateRegex = new RegExp(`\\s*\\(${escapedSci}\\)([.;,]?)$`, 'i');
     const match = cleanSpanish.match(duplicateRegex);
     if (match) {
@@ -275,6 +276,9 @@ export const TermRow = ({ term }: TermRowProps) => {
             fallbackBaseUrl,
           );
           const thumbWebpSrcSet = buildWebpSrcSet(img.uuid, img.variantes);
+          const cleanImageDesc = img.descripcionEspanol
+            ? stripInlineFormatting(img.descripcionEspanol)
+            : '';
 
           return (
             <button
@@ -287,7 +291,7 @@ export const TermRow = ({ term }: TermRowProps) => {
               aria-label={
                 imageMedios.length === 1
                   ? `Abrir ilustración cultural de ${term.misak}`
-                  : `Abrir ilustración cultural ${idx + 1} de ${term.misak}${img.descripcionEspanol ? `: ${img.descripcionEspanol}` : ''}`
+                  : `Abrir ilustración cultural ${idx + 1} de ${term.misak}${cleanImageDesc ? `: ${cleanImageDesc}` : ''}`
               }
               className="relative shrink-0 aspect-square w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-black/55 border border-[#0055AA]/50 hover:border-[#E52D6D] transition-all shadow-md group focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
             >
@@ -295,7 +299,7 @@ export const TermRow = ({ term }: TermRowProps) => {
                 src={thumbSrc}
                 webpSrcSet={thumbWebpSrcSet}
                 sizes={thumbWebpSrcSet ? '64px' : undefined}
-                alt={img.descripcionEspanol ?? `Miniatura ${idx + 1} de ${term.misak}`}
+                alt={cleanImageDesc || `Miniatura ${idx + 1} de ${term.misak}`}
                 width={img.anchoPx ?? undefined}
                 height={img.altoPx ?? undefined}
                 fit="contain"
@@ -310,32 +314,37 @@ export const TermRow = ({ term }: TermRowProps) => {
           );
         })}
 
-        {videoMedios.map((vid, idx) => (
-          <button
-            key={vid.uuid}
-            type="button"
-            onClick={(e) => {
-              mediaTriggerRef.current = e.currentTarget;
-              setActiveMedia(toLightboxMediaItem(vid, term.misak));
-            }}
-            aria-label={
-              videoMedios.length === 1
-                ? `Abrir video cultural de ${term.misak}`
-                : `Abrir video cultural ${idx + 1} de ${term.misak}${vid.descripcionEspanol ? `: ${vid.descripcionEspanol}` : ''}`
-            }
-            className="inline-flex items-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl border border-[#0055AA]/55 bg-[#0055AA]/20 hover:bg-[#0055AA]/35 hover:border-[#E52D6D] text-xs font-semibold text-white transition-all cursor-pointer"
-          >
-            <svg
-              aria-hidden="true"
-              className="w-4 h-4 text-primary-light shrink-0"
-              fill="currentColor"
-              viewBox="0 0 20 20"
+        {videoMedios.map((vid, idx) => {
+          const cleanVideoDesc = vid.descripcionEspanol
+            ? stripInlineFormatting(vid.descripcionEspanol)
+            : '';
+          return (
+            <button
+              key={vid.uuid}
+              type="button"
+              onClick={(e) => {
+                mediaTriggerRef.current = e.currentTarget;
+                setActiveMedia(toLightboxMediaItem(vid, term.misak));
+              }}
+              aria-label={
+                videoMedios.length === 1
+                  ? `Abrir video cultural de ${term.misak}`
+                  : `Abrir video cultural ${idx + 1} de ${term.misak}${cleanVideoDesc ? `: ${cleanVideoDesc}` : ''}`
+              }
+              className="inline-flex items-center gap-2 min-h-[48px] px-3.5 py-2 rounded-xl border border-[#0055AA]/55 bg-[#0055AA]/20 hover:bg-[#0055AA]/35 hover:border-[#E52D6D] text-xs font-semibold text-white transition-all cursor-pointer"
             >
-              <path d="M6.3 2.84A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.27l9.344-5.891a1.5 1.5 0 000-2.538L6.3 2.841z" />
-            </svg>
-            <span>{videoMedios.length === 1 ? 'Ver video' : `Ver video ${idx + 1}`}</span>
-          </button>
-        ))}
+              <svg
+                aria-hidden="true"
+                className="w-4 h-4 text-primary-light shrink-0"
+                fill="currentColor"
+                viewBox="0 0 20 20"
+              >
+                <path d="M6.3 2.84A1.5 1.5 0 004 4.11v11.78a1.5 1.5 0 002.3 1.27l9.344-5.891a1.5 1.5 0 000-2.538L6.3 2.841z" />
+              </svg>
+              <span>{videoMedios.length === 1 ? 'Ver video' : `Ver video ${idx + 1}`}</span>
+            </button>
+          );
+        })}
 
         {extraMedios.map((extra) => {
           const adapter = getCulturalResourceAdapter(extra.tipo);
@@ -386,21 +395,24 @@ export const TermRow = ({ term }: TermRowProps) => {
               <div className="flex items-center gap-2 flex-wrap">
                 <p
                   lang="gum"
-                  className="text-[15px] sm:text-base text-gray-100 font-namtrik font-normal leading-relaxed break-words"
+                  className="text-[15px] sm:text-base text-white/85 font-namtrik font-normal leading-relaxed break-words"
                 >
-                  {term.descriptionMisak.replace(/^ej\.\s*/i, '')}
+                  <NamtrikInlineText
+                    text={term.descriptionMisak.replace(/^ej\.\s*/i, '')}
+                    language="namtrik"
+                  />
                 </p>
                 {renderAudioTracks(sentenceTracks)}
               </div>
             )}
           </div>
 
-          <div className="min-w-0 text-left space-y-1 @[640px]:border-l @[640px]:border-white/10 @[640px]:pl-5">
-            <p className="text-base text-white/95 font-medium break-words">
+          <div className="min-w-0 text-left border-t border-white/10 pt-3 @[640px]:border-t-0 @[640px]:pt-0 @[640px]:border-l @[640px]:border-white/10 @[640px]:pl-5">
+            <p className="text-base sm:text-lg font-semibold text-white leading-snug break-words">
               <NamtrikInlineText text={term.spanish} />
             </p>
             {term.descriptionSpanish && (
-              <p className="text-sm text-gray-300 leading-relaxed break-words">
+              <p className="mt-1.5 text-sm text-white/75 leading-relaxed break-words">
                 <NamtrikInlineText text={term.descriptionSpanish} />
               </p>
             )}
@@ -423,21 +435,24 @@ export const TermRow = ({ term }: TermRowProps) => {
             {term.dialogo.respuestaNamtrikContexto && (
               <p
                 lang="gum"
-                className="text-[15px] sm:text-base text-gray-100 font-namtrik font-normal leading-relaxed break-words"
+                className="text-[15px] sm:text-base text-white/85 font-namtrik font-normal leading-relaxed break-words"
               >
-                {term.dialogo.respuestaNamtrikContexto.replace(/^ej\.\s*/i, '')}
+                <NamtrikInlineText
+                  text={term.dialogo.respuestaNamtrikContexto.replace(/^ej\.\s*/i, '')}
+                  language="namtrik"
+                />
               </p>
             )}
           </div>
 
-          <div className="min-w-0 text-left space-y-1 @[640px]:border-l @[640px]:border-white/10 @[640px]:pl-5">
-            <p className="text-base text-white/90 font-medium break-words">
+          <div className="min-w-0 text-left border-t border-white/10 pt-3 @[640px]:border-t-0 @[640px]:pt-0 @[640px]:border-l @[640px]:border-white/10 @[640px]:pl-5">
+            <p className="text-base sm:text-lg font-semibold text-white leading-snug break-words">
               {term.dialogo.respuestaEspanolGlosa ? (
                 <NamtrikInlineText text={term.dialogo.respuestaEspanolGlosa} />
               ) : null}
             </p>
             {term.dialogo.respuestaEspanolExplicacion && (
-              <p className="text-sm text-gray-300 leading-relaxed break-words">
+              <p className="mt-1.5 text-sm text-white/75 leading-relaxed break-words">
                 <NamtrikInlineText text={term.dialogo.respuestaEspanolExplicacion} />
               </p>
             )}
@@ -511,9 +526,12 @@ export const TermRow = ({ term }: TermRowProps) => {
             <div className="flex items-center gap-2 flex-wrap">
               <p
                 lang="gum"
-                className="text-[15px] sm:text-base text-gray-100 font-namtrik font-normal leading-relaxed break-words"
+                className="text-[15px] sm:text-base text-white/85 font-namtrik font-normal leading-relaxed break-words"
               >
-                {(term.descriptionMisak ?? term.exampleMisak ?? '').replace(/^ej\.\s*/i, '')}
+                <NamtrikInlineText
+                  text={(term.descriptionMisak ?? term.exampleMisak ?? '').replace(/^ej\.\s*/i, '')}
+                  language="namtrik"
+                />
               </p>
               {renderAudioTracks(sentenceTracks)}
             </div>
@@ -521,8 +539,8 @@ export const TermRow = ({ term }: TermRowProps) => {
         </div>
 
         {/* Columna Secundaria: Glosa (con término científico entre paréntesis blancos) y Explicación en Español + Multimedia */}
-        <div className="min-w-0 text-left flex flex-col gap-1.5 @[640px]:border-l @[640px]:border-white/10 @[640px]:pl-5">
-          <p className="text-sm sm:text-base font-medium text-white/90 leading-snug break-words">
+        <div className="min-w-0 text-left flex flex-col border-t border-white/10 pt-3 @[640px]:border-t-0 @[640px]:pt-0 @[640px]:border-l @[640px]:border-white/10 @[640px]:pl-5">
+          <p className="text-base sm:text-lg font-semibold text-white leading-snug break-words">
             <NamtrikInlineText text={spanishText} />
             {scientificText && (
               <span className="text-white/95 font-semibold">
@@ -538,7 +556,7 @@ export const TermRow = ({ term }: TermRowProps) => {
           </p>
 
           {(term.descriptionSpanish || term.exampleSpanish) && (
-            <p className="text-sm text-gray-300 leading-relaxed break-words">
+            <p className="mt-1.5 text-sm text-white/75 leading-relaxed break-words">
               <NamtrikInlineText text={term.descriptionSpanish ?? term.exampleSpanish ?? ''} />
             </p>
           )}

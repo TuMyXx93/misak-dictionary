@@ -24,7 +24,6 @@ import {
   AdminFieldLabel,
   AdminInput,
   AdminSelect,
-  AdminTextarea,
 } from '@/components/admin/ui';
 import { LazyImage } from '@/components/ui/LazyImage';
 import { type AdminMediaItem, type AdminMediaTipo, useUploadAdminMedia } from '@/hooks/useAdmin';
@@ -697,12 +696,15 @@ export const AdminMediaUploadModal = ({
         {/* Descripciones */}
         <div>
           <AdminFieldLabel htmlFor="desc-espanol-input">Descripción en Español</AdminFieldLabel>
-          <AdminTextarea
+          <CampoNamtrik
             id="desc-espanol-input"
+            language="spanish"
+            formatting="full"
+            multiline
             rows={2}
             placeholder="Explicación contextual del recurso..."
             value={descripcionEspanol}
-            onChange={(e) => setDescripcionEspanol(e.target.value)}
+            onChange={setDescripcionEspanol}
           />
         </div>
 
@@ -711,6 +713,7 @@ export const AdminMediaUploadModal = ({
           label="Descripción / Glosa en Namtrik"
           multiline
           rows={2}
+          formatting="full"
           placeholder="Namtrik wan wam..."
           value={descripcionNamtrik}
           onChange={setDescripcionNamtrik}

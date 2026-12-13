@@ -50,7 +50,7 @@ export const MicrofieldSubnivel = ({ microfield, nivel }: MicrofieldSubnivelProp
           lang="gum"
           className="text-[15px] sm:text-base text-white/95 font-namtrik font-normal mb-2 leading-relaxed break-words"
         >
-          {microfield.descriptionMisak}
+          <NamtrikInlineText text={microfield.descriptionMisak} language="namtrik" />
         </p>
       ) : null}
       {microfield.description ? (

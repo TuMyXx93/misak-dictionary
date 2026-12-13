@@ -82,9 +82,9 @@ misak-dictionary/
 | --- | --- |
 | **Frontend (`web-client`)** | React 19.2 · Vite 8.3 (`Rolldown` + `Oxc`) · TailwindCSS 4.2 (`@tailwindcss/vite` + `Lightning CSS`) · Framer Motion 12 · React Router 7 · TanStack Query 5 · Zustand 5 · PWA Workbox 7 · Playwright + `@axe-core/playwright` |
 | **Backend (`@misak/backend-service`)** | Fastify 5.8 · Prisma 7.4 (`@prisma/adapter-pg`) · PostgreSQL 18.1 · Argon2id (`@node-rs/argon2`) · JWT + Cookie `HttpOnly` · Zod 4 |
-| **Identidad Visual Misak** | Paleta oficial de 4 colores (`#e52d6d` magenta, `#0055aa` azul, `#ffffff` blanco, `#000000` negro), tipografía `Andika` autoalojada WOFF2-only para `ɵ`/`Ɵ` (`ADR-0016`), `<NamtrikInlineText />`, `<ScientificName />`, Espiral de Cosmovisión Misak polar `C¹` y Escudo oficial del Resguardo de Guambia |
+| **Identidad Visual Misak** | Paleta oficial de 4 colores (`#e52d6d` magenta, `#0055aa` azul, `#ffffff` blanco, `#000000` negro), tipografía `Andika` autoalojada WOFF2-only para `ɵ`/`Ɵ` (`ADR-0016`), `<NamtrikInlineText />` (`**negrita**`, `_cursiva_`, `**_combinado_**` + micro-barra `/admin` `Spec 022`), `<ScientificName />`, Espiral de Cosmovisión Misak polar `C¹` y Escudo oficial del Resguardo de Guambia |
 | **Corpus Persistido (`v1`)** | `76` nodos taxonómicos recursivos (`6` campos, `27` subcampos, `43` microcampos), `6` Home Slots activos 1:1 (extensible a `N`), `1.671` sentidos léxicos activos, `1.789` formas en Namtrik, `1.960` equivalencias en Neon (`2.055` en dev local) y `46` abreviaturas gramaticales |
-| **Calidad Automatizada** | `1.491` pruebas unitarias/API (`790` frontend en `110` suites + `701` backend en `93` suites) + `5` suites de integración PostgreSQL 18 (`32` tests, `100% PASS`) + `18` pruebas E2E Playwright (`Slow 3G` + Espiral + Lightbox + Acceso Público + Audio `206` + WCAG 2.2 AA, `100% PASS`) |
+| **Calidad Automatizada** | `1.521` pruebas unitarias/API (`813` frontend en `111` suites + `708` backend en `93` suites) + integración PG 18 (`searchRankingMisak` `14/14` PASS) + `18` pruebas E2E Playwright (`Slow 3G` + Espiral + Lightbox + Acceso Público + Audio `206` + WCAG 2.2 AA, `100% PASS`) |
 
 ---
 

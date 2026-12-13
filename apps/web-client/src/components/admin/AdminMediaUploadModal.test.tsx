@@ -236,4 +236,28 @@ describe('AdminMediaUploadModal', () => {
     expect(submitted.get('subcampoSemanticoId')).toBeNull();
     expect(submitted.get('campoSemanticoId')).toBeNull();
   });
+
+  it('expone micro-barra full con flex-wrap en descripciones castellano y Namtrik (Spec 022)', () => {
+    render(<AdminMediaUploadModal isOpen={true} onClose={mockOnClose} />);
+
+    const descEsToolbar = document
+      .getElementById('desc-espanol-input')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(descEsToolbar).toBeTruthy();
+    expect(descEsToolbar?.className).toContain('flex-wrap');
+    expect(descEsToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(descEsToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+    expect(descEsToolbar?.querySelector('[aria-label*="Insertar letra"]')).toBeNull();
+    expect(descEsToolbar?.textContent).toContain('Vista previa');
+
+    const descNamToolbar = document
+      .getElementById('desc-namtrik-input')
+      ?.parentElement?.querySelector('[role="toolbar"]');
+    expect(descNamToolbar).toBeTruthy();
+    expect(descNamToolbar?.className).toContain('flex-wrap');
+    expect(descNamToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
+    expect(descNamToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
+    expect(descNamToolbar?.querySelectorAll('[aria-label*="Insertar letra"]').length).toBe(2);
+    expect(descNamToolbar?.textContent).toContain('Vista previa');
+  });
 });

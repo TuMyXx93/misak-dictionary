@@ -6,6 +6,7 @@ import {
   leerEntradasZip,
   limpiarTextoCelda,
   parsearHojasDesdeZip,
+  parsearSharedStringsDetallado,
 } from './ooxmlWorkbookReader.js';
 
 /**
@@ -204,6 +205,65 @@ describe('ooxmlWorkbookReader (Spec 019 R-001, R-002)', () => {
     expect(filas).toHaveLength(1);
     expect(filas[0]?.columnas['C']).toBe(
       'Vengo con manos vacías.\nSaludo usado cuando se llega sin presente.',
+    );
+  });
+
+  it('parsearSharedStringsDetallado emite **negrita**, _cursiva_ y **_ambos_** respetando val="0"/false, fusión de runs y bordes (Spec 022)', () => {
+    const sharedStringsXml = `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="7" uniqueCount="7">
+      <si><t>Texto plano</t></si>
+      <si><r><rPr><b/></rPr><t>Negrita</t></r><r><t> normal</t></r></si>
+      <si><r><rPr><i/></rPr><t>pɵ</t></r><r><rPr><i/></rPr><t>shik</t></r></si>
+      <si><r><rPr><b/><i/></rPr><t>Mixto</t></r></si>
+      <si><r><rPr><b val="0"/><i val="false"/></rPr><t>Desactivado</t></r></si>
+      <si><r><rPr><i/></rPr><t>(Verbena officinalis)</t></r><r><rPr><b/></rPr><t>, </t></r><r><rPr><i/></rPr><t>nakchak.</t></r></si>
+      <si><r><rPr><i/></rPr><t>Solanum sp.</t></r></si>
+    </sst>`;
+
+    const entradas = parsearSharedStringsDetallado(sharedStringsXml);
+    expect(entradas[0]).toEqual({ plain: 'Texto plano', formatted: 'Texto plano' });
+    expect(entradas[1]).toEqual({ plain: 'Negrita normal', formatted: '**Negrita** normal' });
+    expect(entradas[2]).toEqual({ plain: 'pɵshik', formatted: '_pɵshik_' });
+    expect(entradas[3]).toEqual({ plain: 'Mixto', formatted: '**_Mixto_**' });
+    expect(entradas[4]).toEqual({ plain: 'Desactivado', formatted: 'Desactivado' });
+    expect(entradas[5]).toEqual({
+      plain: '(Verbena officinalis), nakchak.',
+      formatted: '(_Verbena officinalis_), _nakchak_.',
+    });
+    expect(entradas[6]).toEqual({ plain: 'Solanum sp.', formatted: '_Solanum sp._' });
+  });
+
+  it('ignora estilos de celda completa de styles.xml, captura solo runs inline y consolida columnasFormateadas en fusiones verticales (Spec 022)', () => {
+    const zip = construirZipPrueba({
+      'xl/workbook.xml': `<workbook><sheets><sheet name="7 PRUEBA" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': `<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>`,
+      'xl/styles.xml': `<styleSheet>
+        <fonts count="2"><font><sz val="11"/></font><font><b/><i/><sz val="11"/></font></fonts>
+        <fills count="1"><fill><patternFill patternType="none"/></fill></fills>
+        <cellXfs count="2"><xf fontId="0" fillId="0"/><xf fontId="1" fillId="0"/></cellXfs>
+      </styleSheet>`,
+      'xl/sharedStrings.xml': `<sst>
+        <si><t>Encabezado con estilo de celda</t></si>
+        <si><r><t>Planta </t></r><r><rPr><i/></rPr><t>(Espeletia)</t></r></si>
+        <si><r><rPr><b/></rPr><t>Uso ritual.</t></r></si>
+      </sst>`,
+      'xl/worksheets/sheet1.xml': `<worksheet>
+        <sheetData>
+          <row r="1"><c r="A1" s="1" t="s"><v>0</v></c></row>
+          <row r="2"><c r="A2" t="inlineStr"><is><t>Muin</t></is></c><c r="C2" t="s"><v>1</v></c></row>
+          <row r="3"><c r="C3" t="s"><v>2</v></c></row>
+        </sheetData>
+        <mergeCells count="1"><mergeCell ref="A2:A3"/></mergeCells>
+      </worksheet>`,
+    });
+
+    const hojas = parsearHojasDesdeZip(leerEntradasZip(zip));
+    expect(hojas[0]?.filas).toHaveLength(2);
+    // Estilo de celda s="1" sin runs inline no genera columnasFormateadas
+    expect(hojas[0]?.filas[0]?.columnasFormateadas).toBeUndefined();
+    // Fusión vertical combina columnasFormateadas de ancla + continuación
+    expect(hojas[0]?.filas[1]?.columnas['C']).toBe('Planta (Espeletia)\nUso ritual.');
+    expect(hojas[0]?.filas[1]?.columnasFormateadas?.['C']).toBe(
+      'Planta (_Espeletia_)\n**Uso ritual**.',
     );
   });
 });

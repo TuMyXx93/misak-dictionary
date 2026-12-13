@@ -76,7 +76,7 @@ export const SubfieldCard = ({ subfield, fieldId }: SubfieldCardProps) => {
               lang="gum"
               className="text-[15px] sm:text-base text-white/95 font-namtrik font-normal leading-relaxed break-words"
             >
-              {subfield.descriptionMisak}
+              <NamtrikInlineText text={subfield.descriptionMisak} language="namtrik" />
             </p>
           )}
           {subfield.description && (

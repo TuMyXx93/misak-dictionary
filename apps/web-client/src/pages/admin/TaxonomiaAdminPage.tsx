@@ -17,7 +17,6 @@ import {
   AdminInput,
   AdminPageHeader,
   AdminSurface,
-  AdminTextarea,
 } from '@/components/admin/ui';
 import { LazyImage } from '@/components/ui/LazyImage';
 import {
@@ -706,6 +705,7 @@ export function TaxonomiaAdminPage() {
               id="form-nodo-desc-namtrik"
               multiline
               rows={2}
+              formatting="full"
               value={formNamtrikDescripcion}
               onChange={setFormNamtrikDescripcion}
               placeholder="Explicación en lengua Namtrik..."
@@ -717,12 +717,16 @@ export function TaxonomiaAdminPage() {
             <AdminFieldLabel htmlFor="form-nodo-desc-espanol">
               Descripción Cultural (Castellano)
             </AdminFieldLabel>
-            <AdminTextarea
+            <CampoNamtrik
               id="form-nodo-desc-espanol"
+              language="spanish"
+              formatting="full"
+              multiline
               rows={2}
               value={formEspanolDescripcion}
-              onChange={(e) => setFormEspanolDescripcion(e.target.value)}
+              onChange={setFormEspanolDescripcion}
               placeholder="Explicación o contexto en castellano..."
+              className="mt-1"
             />
           </div>
 

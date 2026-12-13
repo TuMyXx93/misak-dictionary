@@ -221,4 +221,46 @@ describe('Search Ranking Misak (PostgreSQL Real Integration)', () => {
     expect(term?.namtrikTermino).toBe('Milu kalik');
     expect(term?.espanolTermino).toBe('Caracol (Gastropoda)');
   });
+
+  it('búsqueda multi-nivel con marcado inline (**negrita**, _cursiva_, **_ambos_**) encuentra glosa, explicación y contexto sin exponer delimitadores en extracto (Spec 022)', async () => {
+    const sentido = await prisma.sentidoLexico.create({
+      data: {
+        codigo: 'SPEC022.TEST.E999',
+        tipo: 'estandar',
+        espanolGlosa: '_Zafiro_ **Specglosa**',
+        espanolExplicacion: 'Uso del **hogarunico** en _nakchakspec_',
+        namtrikContexto: 'Nɵ **_pɵshikspec_**',
+        estado: 'ratificado',
+        ratificadoAt: new Date(),
+        formas: {
+          create: [{ orden: 1, lema: 'YaSpec022Prueba' }],
+        },
+      },
+    });
+
+    try {
+      const porZafiro = await repository.searchModelo1({ query: 'zafiro', limit: 20 });
+      expect(porZafiro.data.some((r) => r.codigo === sentido.codigo)).toBe(true);
+
+      const porSpecGlosa = await repository.searchModelo1({ query: 'specglosa', limit: 20 });
+      expect(porSpecGlosa.data.some((r) => r.codigo === sentido.codigo)).toBe(true);
+
+      const porHogar = await repository.searchModelo1({ query: 'hogarunico', limit: 20 });
+      const hitHogar = porHogar.data.find((r) => r.codigo === sentido.codigo);
+      expect(hitHogar).toBeDefined();
+      expect(hitHogar?.extractoCoincidencia ?? '').not.toContain('**');
+      expect(hitHogar?.extractoCoincidencia ?? '').not.toContain('_');
+
+      const porNakchak = await repository.searchModelo1({ query: 'nakchakspec', limit: 20 });
+      expect(porNakchak.data.some((r) => r.codigo === sentido.codigo)).toBe(true);
+
+      const porPoshik = await repository.searchModelo1({ query: 'pɵshikspec', limit: 20 });
+      const hitPoshik = porPoshik.data.find((r) => r.codigo === sentido.codigo);
+      expect(hitPoshik).toBeDefined();
+      expect(hitPoshik?.extractoCoincidencia ?? '').not.toContain('**');
+      expect(hitPoshik?.extractoCoincidencia ?? '').not.toContain('_');
+    } finally {
+      await prisma.sentidoLexico.deleteMany({ where: { codigo: 'SPEC022.TEST.E999' } });
+    }
+  });
 });

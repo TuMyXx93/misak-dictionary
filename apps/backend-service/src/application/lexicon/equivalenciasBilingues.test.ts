@@ -106,6 +106,23 @@ describe('equivalenciasBilingues', () => {
         ),
       ).toBe(true);
     });
+
+    it('limpia marcado inline (**negrita**, _cursiva_) en extractGlosaCabeza y extractEquivalenciasFromSentido (Spec 022)', () => {
+      expect(extractGlosaCabeza('_Colibrí_, _picaflor_ (**ave**)')).toBe('Colibrí');
+
+      const equivalencias = extractEquivalenciasFromSentido({
+        id: BigInt(303),
+        codigo: 'C4.S2.E011',
+        espanolGlosa: '_Colibrí_, **picaflor**',
+        formas: [{ lema: 'Pichillim', orden: 1 }],
+      });
+
+      expect(equivalencias.some((e) => e.terminoEs === 'Colibrí')).toBe(true);
+      expect(equivalencias.some((e) => e.terminoEs === 'picaflor')).toBe(true);
+      expect(
+        equivalencias.some((e) => e.terminoEs.includes('_') || e.terminoEs.includes('*')),
+      ).toBe(false);
+    });
   });
 
   describe('loadCuratedYamlManifest', () => {
