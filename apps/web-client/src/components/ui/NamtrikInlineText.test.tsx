@@ -31,10 +31,51 @@ describe('NamtrikInlineText', () => {
     );
   });
 
+  it('en modo spanish combina negrita font-bold (700) con detección automática Namtrik sin usar font-semibold', () => {
+    const { container } = render(
+      <p>
+        <NamtrikInlineText text="**El pueblo Misak** y **uso de pɵshik** con **_nota_** y **Guambía**" />
+      </p>,
+    );
+
+    const strongs = Array.from(container.querySelectorAll('strong'));
+    expect(strongs.length).toBeGreaterThanOrEqual(4);
+    for (const strong of strongs) {
+      expect(strong).toHaveClass('font-bold');
+      expect(strong).not.toHaveClass('font-semibold');
+    }
+
+    const misakNode = container.querySelector('strong > i[lang="gum"]');
+    expect(misakNode?.textContent).toBe('Misak');
+    expect(misakNode).toHaveClass('font-namtrik', 'italic');
+
+    const gumNodes = Array.from(container.querySelectorAll('strong > i[lang="gum"]')).map(
+      (el) => el.textContent,
+    );
+    expect(gumNodes).toEqual(['Misak', 'pɵshik']);
+    expect(container.querySelector('strong > i:not([lang])')?.textContent).toBe('nota');
+    expect(container.textContent).toBe('El pueblo Misak y uso de pɵshik con nota y Guambía');
+  });
+
+  it('en modo namtrik aplica **, _ y **_ sin duplicar lang="gum"', () => {
+    const { container } = render(
+      <p lang="gum">
+        <NamtrikInlineText text="Nɵ **pɵshik** _kausrɵ_ **_nakchak_** y Misak" language="namtrik" />
+      </p>,
+    );
+
+    expect(container.querySelectorAll('i[lang="gum"]')).toHaveLength(0);
+    expect(container.querySelector('strong')?.textContent).toBe('pɵshik');
+    expect(container.querySelector('strong')).toHaveClass('font-bold');
+    expect(container.querySelector('i')?.textContent).toBe('kausrɵ');
+    expect(container.querySelector('strong > i')?.textContent).toBe('nakchak');
+    expect(container.textContent).toBe('Nɵ pɵshik kausrɵ nakchak y Misak');
+  });
+
   it('escapa etiquetas HTML como texto seguro sin dangerouslySetInnerHTML', () => {
     const { container } = render(
       <p>
-        <NamtrikInlineText text='Misak <img src="x" onerror="alert(1)">' />
+        <NamtrikInlineText text='Misak **<img src="x" onerror="alert(1)">**' />
       </p>,
     );
 

@@ -15,6 +15,7 @@ import {
   CulturalMediaLightbox,
 } from '@/components/ui/CulturalMediaLightbox';
 import { LazyImage } from '@/components/ui/LazyImage';
+import { NamtrikInlineText } from '@/components/ui/NamtrikInlineText';
 import type {
   CulturalMediaSummary,
   CulturalMediaType,
@@ -28,6 +29,7 @@ import {
   resolveApiAssetUrl,
   resolveBestVariantUrl,
 } from '@/utils/mediaUrl';
+import { stripInlineFormatting } from '@/utils/namtrikInlineTokenizer';
 import { CulturalVideoPlayer } from './CulturalVideoPlayer';
 
 export interface CulturalResourceAdapter {
@@ -62,7 +64,9 @@ export function getCulturalResourceAdapter(tipo: CulturalMediaType): CulturalRes
         </span>
         <p className="text-base font-display font-bold text-white">{item.alt}</p>
         {item.descripcionEspanol && (
-          <p className="text-sm text-gray-300">{item.descripcionEspanol}</p>
+          <p className="text-sm text-gray-300">
+            <NamtrikInlineText text={item.descripcionEspanol} />
+          </p>
         )}
         <a
           href={item.src}
@@ -180,7 +184,7 @@ export function toLightboxMediaItem(
     tipo: media.tipo,
     src,
     ...(webpSrcSet ? { webpSrcSet, sizes: '(max-width: 768px) 92vw, 896px' } : {}),
-    alt: media.descripcionEspanol ?? defaultPrefix,
+    alt: stripInlineFormatting(media.descripcionEspanol ?? defaultPrefix),
     mimetype: media.mimetype,
     posterUrl,
     duracionSegundos: media.duracionSegundos,
@@ -361,7 +365,7 @@ export const SectionMediaShowcase = ({
                   initialIndex: idx,
                 });
               }}
-              aria-label={`Ver imagen ${idx + 1} de ${galeria.length}: ${img.altText || title}`}
+              aria-label={`Ver imagen ${idx + 1} de ${galeria.length}: ${stripInlineFormatting(img.altText || title)}`}
               className="relative min-w-[48px] min-h-[48px] w-20 h-14 sm:w-24 sm:h-16 shrink-0 overflow-hidden rounded-xl border border-[#0055AA]/50 bg-black/70 hover:border-[#E52D6D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E52D6D] cursor-pointer"
             >
               <LazyImage
@@ -373,7 +377,7 @@ export const SectionMediaShowcase = ({
                 )}
                 webpSrcSet={buildWebpSrcSet(img.uuid, img.variants)}
                 sizes="96px"
-                alt={img.altText || `${title} — fotografía ${idx + 1}`}
+                alt={stripInlineFormatting(img.altText || `${title} — fotografía ${idx + 1}`)}
                 objectPosition={`${img.focalX}% ${img.focalY}%`}
                 className="h-full w-full"
                 imgClassName="h-full w-full object-cover"

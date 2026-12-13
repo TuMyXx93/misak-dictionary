@@ -376,4 +376,26 @@ describe('CulturalMediaLightbox', () => {
     expect(fallbackImg).not.toHaveAttribute('data-webp-srcset');
     expect(fallbackImg).not.toHaveAttribute('data-sizes');
   });
+
+  it('renderiza formato inline en descripcionNamtrik y limpia marcadores en aria-label/alt (Spec 022 R-002)', () => {
+    const formattedMedia: CulturalMediaItem = {
+      src: '/api/media/uuid-fmt/stream',
+      alt: 'Tejido **tradicional** _Misak_',
+      descripcionEspanol: 'Explicación **general** en _castellano_',
+      descripcionNamtrik: 'Nɵ **pɵshik** _kausrɵ_',
+    };
+
+    const { container } = render(
+      <CulturalMediaLightbox isOpen={true} onClose={mockOnClose} media={formattedMedia} />,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-label', 'Ilustración cultural: Tejido tradicional Misak');
+    expect(screen.getByRole('heading', { name: 'Tejido tradicional Misak' })).toBeInTheDocument();
+
+    const namtrikLine = document.body.querySelector('p[lang="gum"]');
+    expect(namtrikLine?.querySelector('strong')?.textContent).toBe('pɵshik');
+    expect(namtrikLine?.querySelector('i:not([lang])')?.textContent).toBe('kausrɵ');
+    expect(container.querySelector('dialog')).toBeNull();
+  });
 });

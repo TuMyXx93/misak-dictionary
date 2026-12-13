@@ -129,18 +129,138 @@ export function parsearRelacionesXml(relsXml: string | undefined): Map<string, R
   return mapa;
 }
 
-export function parsearSharedStrings(xml: string): string[] {
-  const resultado: string[] = [];
-  const regexSi = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
-  for (const matchSi of xml.matchAll(regexSi)) {
-    const bloqueSi = matchSi[1] ?? '';
+export interface SharedStringDetallado {
+  plain: string;
+  formatted: string;
+}
+
+const REGEX_RUN_OOXML = /<r(?:\s[^>]*)?>([\s\S]*?)<\/r>/g;
+const REGEX_RPR_OOXML = /<rPr\b[^>]*>([\s\S]*?)<\/rPr>/;
+const REGEX_TEXT_OOXML = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+const REGEX_ALFANUM = /[\p{L}\p{N}]/u;
+
+function tieneFormatoInlineActivo(rPrXml: string, tag: 'b' | 'i'): boolean {
+  const regexTag = new RegExp(`<(?:[a-zA-Z_]+:)?${tag}(?=\\s|\\/|>)([^>]*)\\/?>`);
+  const match = regexTag.exec(rPrXml);
+  if (!match) {
+    return false;
+  }
+  const attrs = match[1] ?? '';
+  return !/\bval\s*=\s*["']?(?:0|false)["']?/i.test(attrs);
+}
+
+const REGEX_ABREV_CON_PUNTO = /\b(?:sp|spp|cf|var|subsp|aff|s|v|adj|adv|interj)\.$/i;
+
+function tieneParentesisEnvolventes(texto: string): boolean {
+  if (!texto.startsWith('(') || !texto.endsWith(')')) {
+    return false;
+  }
+  let depth = 0;
+  for (let i = 0; i < texto.length; i++) {
+    const ch = texto[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth -= 1;
+    if (depth === 0 && i < texto.length - 1) {
+      return false;
+    }
+    if (depth < 0) {
+      return false;
+    }
+  }
+  return depth === 0;
+}
+
+function envolverRunConFormato(text: string, bold: boolean, italic: boolean): string {
+  if ((!bold && !italic) || !REGEX_ALFANUM.test(text)) {
+    return text;
+  }
+  let lead = /^([\s,;:]+)/.exec(text)?.[1] ?? '';
+  const withoutLead = text.slice(lead.length);
+  let trail = /([\s,;:]+)$/.exec(withoutLead)?.[1] ?? '';
+  let core = trail ? withoutLead.slice(0, -trail.length) : withoutLead;
+
+  const terminalMatch = /([.!?]+)$/.exec(core);
+  if (terminalMatch?.[1] && !REGEX_ABREV_CON_PUNTO.test(core)) {
+    trail = `${terminalMatch[1]}${trail}`;
+    core = core.slice(0, -terminalMatch[1].length);
+  }
+
+  if (tieneParentesisEnvolventes(core)) {
+    lead = `${lead}(`;
+    trail = `)${trail}`;
+    core = core.slice(1, -1);
+  } else if (core.startsWith('(') && !core.slice(1).includes(')')) {
+    lead = `${lead}(`;
+    core = core.slice(1);
+  } else if (core.endsWith(')') && !core.slice(0, -1).includes('(')) {
+    trail = `)${trail}`;
+    core = core.slice(0, -1);
+  }
+
+  if (!core || !REGEX_ALFANUM.test(core)) {
+    return text;
+  }
+  if (bold && italic) {
+    return `${lead}**_${core}_**${trail}`;
+  }
+  if (bold) {
+    return `${lead}**${core}**${trail}`;
+  }
+  return `${lead}_${core}_${trail}`;
+}
+
+function extraerTextoInlineDeBloque(bloqueXml: string): SharedStringDetallado {
+  const runs: { text: string; bold: boolean; italic: boolean }[] = [];
+  for (const matchRun of bloqueXml.matchAll(REGEX_RUN_OOXML)) {
+    const runXml = matchRun[1] ?? '';
+    const rPrXml = REGEX_RPR_OOXML.exec(runXml)?.[1] ?? '';
+    const bold = rPrXml ? tieneFormatoInlineActivo(rPrXml, 'b') : false;
+    const italic = rPrXml ? tieneFormatoInlineActivo(rPrXml, 'i') : false;
     const partes: string[] = [];
-    for (const matchT of bloqueSi.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)) {
+    for (const matchT of runXml.matchAll(REGEX_TEXT_OOXML)) {
       partes.push(decodificarEntidadesXml(matchT[1] ?? ''));
     }
-    resultado.push(partes.join(''));
+    const text = partes.join('');
+    if (text) {
+      runs.push({ text, bold, italic });
+    }
+  }
+
+  if (runs.length === 0) {
+    const partes: string[] = [];
+    for (const matchT of bloqueXml.matchAll(REGEX_TEXT_OOXML)) {
+      partes.push(decodificarEntidadesXml(matchT[1] ?? ''));
+    }
+    const plain = partes.join('');
+    return { plain, formatted: plain };
+  }
+
+  const merged: { text: string; bold: boolean; italic: boolean }[] = [];
+  for (const run of runs) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.bold === run.bold && prev.italic === run.italic) {
+      prev.text += run.text;
+    } else {
+      merged.push({ ...run });
+    }
+  }
+
+  const plain = merged.map((r) => r.text).join('');
+  const formatted = merged.map((r) => envolverRunConFormato(r.text, r.bold, r.italic)).join('');
+  return { plain, formatted };
+}
+
+export function parsearSharedStringsDetallado(xml: string): SharedStringDetallado[] {
+  const resultado: SharedStringDetallado[] = [];
+  const regexSi = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
+  for (const matchSi of xml.matchAll(regexSi)) {
+    resultado.push(extraerTextoInlineDeBloque(matchSi[1] ?? ''));
   }
   return resultado;
+}
+
+export function parsearSharedStrings(xml: string): string[] {
+  return parsearSharedStringsDetallado(xml).map((entry) => entry.plain);
 }
 
 export function detectarEstilosAmarillos(stylesXml: string): Set<string> {
@@ -271,10 +391,26 @@ export function consolidarFusionesVerticales(
       }
       filasAbsorbidas.add(num);
 
+      const tieneFormatoMerge = Boolean(
+        ancla.columnasFormateadas || continuacion.columnasFormateadas,
+      );
+      const formateadasMerge = tieneFormatoMerge
+        ? { ...ancla.columnas, ...ancla.columnasFormateadas }
+        : undefined;
+
       for (const [col, val] of Object.entries(continuacion.columnas)) {
         if (!val) continue;
         const existente = ancla.columnas[col];
         ancla.columnas[col] = existente ? `${existente}\n${val}` : val;
+        if (formateadasMerge) {
+          const valFmt = continuacion.columnasFormateadas?.[col] ?? val;
+          const existenteFmt = formateadasMerge[col];
+          formateadasMerge[col] = existenteFmt ? `${existenteFmt}\n${valFmt}` : valFmt;
+        }
+      }
+
+      if (formateadasMerge) {
+        ancla.columnasFormateadas = formateadasMerge;
       }
 
       if (continuacion.resaltadoAmarillo) {
@@ -297,7 +433,7 @@ export function consolidarFusionesVerticales(
  * Parsea todas las hojas del libro OOXML desde las entradas ZIP ya descomprimidas.
  */
 export function parsearHojasDesdeZip(entradas: Map<string, string>): HojaCruda[] {
-  const sharedStrings = parsearSharedStrings(entradas.get('xl/sharedStrings.xml') ?? '');
+  const sharedStrings = parsearSharedStringsDetallado(entradas.get('xl/sharedStrings.xml') ?? '');
   const estilosAmarillos = detectarEstilosAmarillos(entradas.get('xl/styles.xml') ?? '');
   const workbookRels = parsearRelacionesXml(entradas.get('xl/_rels/workbook.xml.rels'));
   const workbookXml = entradas.get('xl/workbook.xml') ?? '';
@@ -347,6 +483,8 @@ export function parsearHojasDesdeZip(entradas: Map<string, string>): HojaCruda[]
       const rowBody = matchRow[2] ?? '';
       const numeroFila = Number(/\br="(\d+)"/.exec(rowAttrs)?.[1] ?? '0');
       const columnas: Record<string, string> = {};
+      const columnasFormateadas: Record<string, string> = {};
+      let tieneFormatoInline = false;
       let resaltadoAmarillo = false;
 
       for (const matchCell of rowBody.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
@@ -363,21 +501,28 @@ export function parsearHojasDesdeZip(entradas: Map<string, string>): HojaCruda[]
         const cellType = /\bt="([^"]+)"/.exec(cellAttrs)?.[1];
         const rawV = /<v>([\s\S]*?)<\/v>/.exec(cellBody)?.[1] ?? '';
         let valor = '';
+        let valorFormateado = '';
         if (cellType === 's' && rawV !== '') {
-          valor = sharedStrings[Number(rawV)] ?? '';
+          const entry = sharedStrings[Number(rawV)];
+          valor = entry?.plain ?? '';
+          valorFormateado = entry?.formatted ?? valor;
         } else if (cellType === 'inlineStr') {
-          const partesT: string[] = [];
-          for (const matchT of cellBody.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)) {
-            partesT.push(decodificarEntidadesXml(matchT[1] ?? ''));
-          }
-          valor = partesT.join('');
+          const entry = extraerTextoInlineDeBloque(cellBody);
+          valor = entry.plain;
+          valorFormateado = entry.formatted;
         } else {
           valor = decodificarEntidadesXml(rawV);
+          valorFormateado = valor;
         }
 
         const limpio = limpiarTextoCelda(valor);
         if (limpio) {
           columnas[ref] = limpio;
+          const limpioFormateado = limpiarTextoCelda(valorFormateado);
+          if (limpioFormateado && limpioFormateado !== limpio) {
+            columnasFormateadas[ref] = limpioFormateado;
+            tieneFormatoInline = true;
+          }
         }
       }
 
@@ -385,6 +530,7 @@ export function parsearHojasDesdeZip(entradas: Map<string, string>): HojaCruda[]
         const filaObj: FilaHojaCruda = {
           numeroFila,
           columnas,
+          ...(tieneFormatoInline ? { columnasFormateadas } : {}),
         };
         if (resaltadoAmarillo) {
           filaObj.resaltadoAmarillo = true;

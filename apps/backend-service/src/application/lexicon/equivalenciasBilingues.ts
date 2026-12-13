@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import { normalizeNamtrikEsQuery } from '../../shared/utils/namtrik.js';
+import { normalizeNamtrikEsQuery, stripInlineFormatting } from '../../shared/utils/namtrik.js';
 
 export type TipoRelacionEquivalencia =
   | 'glosa_directa'
@@ -74,7 +74,8 @@ const STOPWORDS_ES = new Set([
  */
 export function extractGlosaCabeza(glosa: string | null | undefined): string {
   if (!glosa) return '';
-  const preParen = glosa.split('(')[0] ?? '';
+  const cleanGlosa = stripInlineFormatting(glosa);
+  const preParen = cleanGlosa.split('(')[0] ?? '';
   const firstToken = preParen.split(/[,;:]/)[0] ?? '';
   return firstToken.trim();
 }
@@ -123,7 +124,7 @@ export function extractEquivalenciasFromSentido(sentido: {
     });
   };
 
-  const fullGlosa = sentido.espanolGlosa?.trim() ?? '';
+  const fullGlosa = stripInlineFormatting(sentido.espanolGlosa?.trim() ?? '').trim();
   if (!fullGlosa) return results;
 
   // 1. Cabeza de glosa directa
