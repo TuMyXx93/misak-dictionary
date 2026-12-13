@@ -1,7 +1,7 @@
 # Backend Service — Diccionario Misak
 
-**Última Actualización**: 2026-12-08  
-**Versión**: `0.8.0`  
+**Última Actualización**: 2026-12-13  
+**Versión**: `0.9.0`  
 **Paquete**: `@misak/backend-service`
 
 Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18** bajo principios estrictos de **Clean Architecture** y **ESM** en TypeScript 5.9.
@@ -18,7 +18,7 @@ Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado so
 | **Seguridad & Auth** | `@node-rs/argon2` · `jsonwebtoken` · `bcryptjs` | Hashing primario **Argon2id** (parámetros OWASP); `bcryptjs` reservado exclusivamente para verificación y rehash transparente de hashes heredados en login; access token JWT HS256 (15 min) + refresh token opaco en cookie `HttpOnly` (7 días) con rotación *single-flight* |
 | **Validación & Config** | Zod `4.3` · `yaml` `2.9` | Validación tipada de variables de entorno al arranque (`src/shared/config/env.ts`), DTOs HTTP y manifiestos de taxonomía/léxico |
 | **Medios & Imágenes** | `sharp` | Auto-rotación `.rotate()`, stripping EXIF/GPS/IPTC, bloqueo SVG y generación de 4 perfiles WebP (`thumb_320`, `card_640`, `medium_1024`, `hero_1600`) |
-| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `701` pruebas unitarias/API aisladas en `93` suites con cobertura V8 (`> 87 %` stmts / `> 88 %` lines) y `5` suites de integración (`32` tests) contra contenedores PostgreSQL 18 reales |
+| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `724` pruebas unitarias/API aisladas en `94` suites con cobertura V8 (`> 87 %` stmts / `> 88 %` lines) y `5` suites de integración (`32` tests) contra contenedores PostgreSQL 18 reales |
 
 ---
 
@@ -34,7 +34,7 @@ apps/backend-service/
 │   └── seed.ts                 # Semilla idempotente de roles, permisos, abreviaturas (46), ajustes y super_admin opcional
 ├── scripts/
 │   ├── taxonomy-import.ts      # Importador declarativo no destructivo de taxonomía v1 (76 nodos + HomeSlots dinámicos)
-│   ├── lexicon-extract.ts      # Extractor OOXML seguro (xlsm) con UTS #39 y preservación estable de códigos
+│   ├── lexicon-extract.ts      # Extractor OOXML seguro (xlsm) con UTS #39, runs inline (<b/>/<i/> Spec 022), cotas anti-ZIP bomb (Spec 023) y preservación estable de códigos
 │   ├── lexicon-consolidate.ts  # Consolidación idempotente de duplicados C3 / C4.S6 transfiriendo FKs y ratificaciones
 │   ├── lexicon-import.ts       # Ingesta bulk no destructiva de sentidos (1.671) y formas Namtrik (1.789) in-place
 │   ├── equivalencias-sync.ts   # Sincronizador transaccional de matriz bilingüe (1.960+ equivalencias)
@@ -60,7 +60,7 @@ apps/backend-service/
 - **Identidad, Sesiones y Gobernanza**: `User` (con bloqueo temporal tras intentos fallidos y cambio obligatorio de clave temporal), `Role`, `Permission`, `UserRole`, `RolePermission`, `Session` (refresh tokens rotativos con revocación en cascada), `AuditLog` (bitácora inmutable de acciones editoriales y administrativas), `SystemSetting` (con soporte `version` OCC para `PUBLIC_ONLY_RATIFIED` y `HOME_HERO_CONFIG`).
 - **Taxonomía Semántica (`v1`)**: `CampoSemantico` (6 campos raíz: *Ya*, *Ya tul*, *Tra tul*, *Kau ushamera*, *Tusrmera*, *Namui nu pirɵ*), `SubcampoSemantico` (27 subcampos), `Microcampo` (43 microcampos con jerarquía recursiva `padreId` y `profundidad`), `HomeSlot` (6 slots de portada canónicos vinculados 1:1 a `C1..C6`, extensibles dinámicamente a `N`).
 - **Léxico Canónico (`Sentido + Formas` + Equivalencias + Abreviaturas)**: `SentidoLexico` (acepción semántica con glosa castellana, categoría gramatical, `nombreCientifico`, diálogo/ejemplo contextual, vector `embedding`, estado editorial `borrador` | `ratificado` y borrado lógico `deletedAt`), `FormaNamtrik` (variantes ortográficas/fonéticas reconciliadas *in-place* preservando `forma_id` en medios), `SentidoUbicacion` (asignación multinivel a campo, subcampo o microcampo), `EquivalenciaBilingue` (`1.960` relaciones indexadas en Neon / `2.055` en dev local, migración `0014`) y `AbreviaturaGramatical` (`46` abreviaturas lingüísticas oficiales en migraciones `0015` y `0019`).
-- **Medios Culturales, WebP, Hero y Taxonomía Visual (`Spec 017`, `Spec 018`, `Spec 021`)**: `MedioCultural` (audios, videos e imágenes culturales saneadas con `sharp` sin EXIF/GPS ni SVG; almacenadas mediante `IStorageService` por claves POSIX en `storage/media/` con fallback de solo lectura a `uploads/media/` cuando `baseDir` es por defecto en `LocalStorageAdapter`, o en bucket privado S3/R2 vía `S3StorageAdapter` con entrega `302` en `MEDIA_DELIVERY_MODE=redirect`), `MedioVariante` (perfiles WebP `thumb_320`, `card_640`, `medium_1024`, `hero_1600`), `HeroSlide` (diapositivas administrables del Hero con índice único parcial `uq_hero_slides_medio_active` en migración `0017` y OCC `version`) y `TaxonomiaMedio` (portada única y galería ordenada por nodo taxonómico en migración `0016`, con proyección cruzada hacia el Hero).
+- **Medios Culturales, WebP, Hero y Taxonomía Visual (`Spec 017`, `Spec 018`, `Spec 021`, `Spec 023`)**: `MedioCultural` (audios, videos e imágenes culturales saneadas con `sharp` sin EXIF/GPS ni SVG, validados con `detectDangerousSignature` + cabecera MPEG Layer III de `4` bytes contra BOM UTF-16LE, allowlist cerrada de `10` MIMEs con `nosniff`/`415`, almacenamiento mediante `IStorageService` por claves POSIX en `storage/media/` con fallback de solo lectura a `uploads/media/` cuando `baseDir` es por defecto en `LocalStorageAdapter`, o en bucket privado S3/R2 vía `S3StorageAdapter` con entrega `302` en `MEDIA_DELIVERY_MODE=redirect` y escaneo diario ClamAV en CI con cuarentena forense `quarantine/`), `MedioVariante` (perfiles WebP `thumb_320`, `card_640`, `medium_1024`, `hero_1600`), `HeroSlide` (diapositivas administrables del Hero con índice único parcial `uq_hero_slides_medio_active` en migración `0017` y OCC `version`) y `TaxonomiaMedio` (portada única y galería ordenada por nodo taxonómico en migración `0016`, con proyección cruzada hacia el Hero).
 
 > **Nota sobre tablas heredadas (Estrategia Opción B — ADR-0007):** El archivo `prisma/schema.prisma` conserva temporalmente las definiciones inactivas `PalabraModelo1`, `PalabraModelo2`, `PalabraM1Microcampo`, `PalabraM2Microcampo` y `PasswordReset` (`0` filas activas) para preservar la reproducibilidad íntegra de las migraciones históricas `0001`–`0019` antes del retiro físico programado mediante migración dedicada. Toda operación de lectura/escritura nueva debe operar sobre `SentidoLexico` + `FormaNamtrik`.
 
@@ -87,7 +87,7 @@ apps/backend-service/
 
 | Método | Ruta | Acceso | Descripción |
 | --- | --- | --- | --- |
-| `GET` | `/` | Público | Metadatos del servicio, versión (`0.8.0`) e índice de prefijos |
+| `GET` | `/` | Público | Metadatos del servicio, versión (`0.9.0`) e índice de prefijos |
 | `GET` | `/health` | Público (exento de `edgeProxyGuard`) | Liveness puro de proceso y `uptime` (sin consultar PostgreSQL) |
 | `GET` | `/health/ready` | Protegido por `edgeProxyGuard` | Readiness real contra PostgreSQL (`200` / `503`) |
 | `GET` | `/api/public/status` | Público (`no-store`) | Estado efectivo de `PUBLIC_ACCESS_ENABLED` e indicación editorial |
