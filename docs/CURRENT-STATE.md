@@ -1,7 +1,7 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
-**Última Actualización**: 2026-12-13  
-**Versión**: `v0.9.0`  
+**Última Actualización**: 2026-12-18  
+**Versión**: `v0.9.1`  
 **Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 023` consolidadas)  
 **Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y entorno cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Docker + Neon PostgreSQL 18 + Cloudflare R2`) con `6` campos semánticos reales (`C1..C6`), Espiral de Cosmovisión Misak polar `C¹` de `6` nodos, tipografía autoalojada `Andika` WOFF2-only, búsqueda híbrida multinivel, panel editorial RBAC endurecido, acceso público gobernable y entrega multimedia mismo origen `200`/`206` ($0 USD) con validación anti-SSRF y caché Edge/Workbox.
 
@@ -82,8 +82,8 @@
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
 | `apps/web-client` | `111` archivos | `815` tests | `100% PASS` |
-| `apps/backend-service` (unitarios / API) | `94` archivos | `724` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`205` archivos** | **`1.539` tests** | **`100% PASS`** |
+| `apps/backend-service` (unitarios / API) | `94` archivos | `727` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`205` archivos** | **`1.542` tests** | **`100% PASS`** |
 | `apps/backend-service` (integración PG) | `searchRankingMisak` (`14` tests) verificada | PostgreSQL 18 (`pgvector/pgvector:pg18`, migraciones `0001`–`0019`, incl. formato inline `Spec 022`) | `100% PASS` |
 | E2E Playwright + `@axe-core/playwright` | `18` pruebas (`2.3m`) | Chromium CDP `Slow 3G` + Espiral multi-viewport (`Andika` + cursivas + Escudo) + Lightbox + Acceso Público + Audio `206` móvil + WCAG 2.2 AA | `100% PASS` |
 
