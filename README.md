@@ -4,7 +4,7 @@
 [![Code Quality](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/lint.yml/badge.svg)](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/lint.yml)
 [![Build](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/build.yml/badge.svg)](https://github.com/TuMyXx93/misak-dictionary/actions/workflows/build.yml)
 [![codecov](https://codecov.io/gh/TuMyXx93/misak-dictionary/branch/main/graph/badge.svg)](https://codecov.io/gh/TuMyXx93/misak-dictionary)
-[![Version](https://img.shields.io/badge/Version-0.9.0-e52d6d.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-0.9.1-e52d6d.svg)](CHANGELOG.md)
 [![Node](https://img.shields.io/badge/Node.js-24.15.0_LTS-339933.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6.svg)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19.2-61DAFB.svg)](https://react.dev/)
@@ -85,7 +85,7 @@ misak-dictionary/
 | **Backend (`@misak/backend-service`)** | Fastify 5.8 · Prisma 7.4 (`@prisma/adapter-pg`) · PostgreSQL 18.1 · Argon2id (`@node-rs/argon2`) · JWT + Cookie `HttpOnly` · Zod 4 |
 | **Identidad Visual Misak** | Paleta oficial de 4 colores (`#e52d6d` magenta, `#0055aa` azul, `#ffffff` blanco, `#000000` negro), tipografía `Andika` autoalojada WOFF2-only para `ɵ`/`Ɵ` (`ADR-0016`), `<NamtrikInlineText />` (`**negrita**`, `_cursiva_`, `**_combinado_**` + micro-barra `/admin` `Spec 022`), `<ScientificName />`, Espiral de Cosmovisión Misak polar `C¹` y Escudo oficial del Resguardo de Guambia |
 | **Corpus Persistido (`v1`)** | `76` nodos taxonómicos recursivos (`6` campos, `27` subcampos, `43` microcampos), `6` Home Slots activos 1:1 (extensible a `N`), `1.671` sentidos léxicos activos, `1.789` formas en Namtrik, `1.960` equivalencias en Neon (`2.055` en dev local) y `46` abreviaturas gramaticales |
-| **Calidad Automatizada** | `1.539` pruebas unitarias/API (`815` frontend en `111` suites + `724` backend en `94` suites) + integración PG 18 (`searchRankingMisak` `14/14` PASS) + `18` pruebas E2E Playwright (`Slow 3G` + Espiral + Lightbox + Acceso Público + Audio `206` + WCAG 2.2 AA, `100% PASS`) |
+| **Calidad Automatizada** | `1.542` pruebas unitarias/API (`815` frontend en `111` suites + `727` backend en `94` suites) + integración PG 18 (`searchRankingMisak` `14/14` PASS) + `18` pruebas E2E Playwright (`Slow 3G` + Espiral + Lightbox + Acceso Público + Audio `206` + WCAG 2.2 AA, `100% PASS`) |
 
 ---
 

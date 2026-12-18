@@ -48,7 +48,7 @@ describe('Rate limiting integration in buildApp()', () => {
     await app.close();
   });
 
-  it('aplica límites independientes para /api/dictionary/* (300/m), /api/admin/* (600/m) y /health (100/15m)', async () => {
+  it('aplica límites independientes para /api/dictionary/* (300/m), /api/admin/* (600/m) y / (100/15m) mientras exime GET/HEAD /health', async () => {
     const tokenService = new TokenService();
     const tokenAdmin = tokenService.generateAccessToken({
       userId: 303n,
@@ -58,6 +58,8 @@ describe('Rate limiting integration in buildApp()', () => {
     });
 
     const resHealth = await app.inject({ method: 'GET', url: '/health' });
+    const resHealthHead = await app.inject({ method: 'HEAD', url: '/health' });
+    const resRoot = await app.inject({ method: 'GET', url: '/' });
     const resPublic = await app.inject({ method: 'GET', url: '/api/dictionary/home-slots' });
     const resAdmin = await app.inject({
       method: 'GET',
@@ -65,7 +67,13 @@ describe('Rate limiting integration in buildApp()', () => {
       headers: { authorization: `Bearer ${tokenAdmin}` },
     });
 
-    expect(resHealth.headers['x-ratelimit-limit']).toBe('100');
+    expect(resHealth.statusCode).toBe(200);
+    expect(resHealth.headers['x-ratelimit-limit']).toBeUndefined();
+    expect(resHealth.headers['x-ratelimit-remaining']).toBeUndefined();
+    expect(resHealthHead.statusCode).toBe(200);
+    expect(resHealthHead.headers['x-ratelimit-limit']).toBeUndefined();
+    expect(resHealthHead.headers['x-ratelimit-remaining']).toBeUndefined();
+    expect(resRoot.headers['x-ratelimit-limit']).toBe('100');
     expect(resPublic.headers['x-ratelimit-limit']).toBe('300');
     expect(resAdmin.headers['x-ratelimit-limit']).toBe('600');
 

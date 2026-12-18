@@ -4,11 +4,34 @@
  * Validación de variables de entorno con Zod
  */
 
+import { readFileSync } from 'node:fs';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
 // Cargar variables de entorno
 dotenv.config();
+
+const PACKAGE_JSON_URL = new URL('../../../package.json', import.meta.url);
+
+/**
+ * Resuelve la versión real del servicio desde `apps/backend-service/package.json`.
+ * Funciona tanto desde `src/` (desarrollo/tests) como desde `dist/` (producción Docker
+ * con `CMD ["node", "dist/server.js"]`, donde `npm_package_version` no se inyecta).
+ */
+export function resolvePackageVersion(packageJsonUrl: URL = PACKAGE_JSON_URL): string {
+  try {
+    const raw = readFileSync(packageJsonUrl, 'utf8');
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    if (typeof parsed.version === 'string' && parsed.version.trim() !== '') {
+      return parsed.version.trim();
+    }
+  } catch {
+    // Fallback seguro si el manifiesto no está accesible en entornos aislados
+  }
+  return '0.0.0';
+}
+
+const PACKAGE_VERSION = resolvePackageVersion();
 
 /**
  * Parsea variables booleanas sin caer en Boolean('false') === true.
@@ -155,7 +178,7 @@ export const envSchema = z
     ),
     npm_package_version: z.preprocess(
       (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-      z.string().default('0.5.0'),
+      z.string().default(PACKAGE_VERSION),
     ),
   })
   .superRefine((data, ctx) => {

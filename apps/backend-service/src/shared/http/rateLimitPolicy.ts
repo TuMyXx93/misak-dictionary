@@ -125,6 +125,17 @@ export function extractVerifiedActorId(
 }
 
 /**
+ * Identifica solicitudes de liveness puro (`GET` o `HEAD` sobre `/health`)
+ * exentas de `@fastify/rate-limit` para las sondas internas de Render.
+ * Nunca exime `/health/ready`, `/api/*` ni `/auth/*`.
+ */
+export function isHealthLivenessRequest(request: FastifyRequest): boolean {
+  const pathOnly = (request.url || '/').split('?')[0] ?? '/';
+  const method = request.method.toUpperCase();
+  return pathOnly === '/health' && (method === 'GET' || method === 'HEAD');
+}
+
+/**
  * Clasifica la ruta entrante en su dominio de rate limiting independiente.
  */
 export function classifyRateLimitBucket(request: FastifyRequest): RateLimitBucket {
@@ -181,7 +192,8 @@ export function createRateLimitPluginOptions(
 
   return {
     allowList: (request: FastifyRequest) =>
-      request.method === 'HEAD' && classifyRateLimitBucket(request) === 'stream',
+      isHealthLivenessRequest(request) ||
+      (request.method === 'HEAD' && classifyRateLimitBucket(request) === 'stream'),
     keyGenerator: (request: FastifyRequest) => {
       const bucket = classifyRateLimitBucket(request);
       const clientIp = getEffectiveClientIp(request);
