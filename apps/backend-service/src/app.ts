@@ -162,16 +162,26 @@ export const buildApp = async (): Promise<FastifyInstance> => {
   );
 
   /**
-   * Health Check Endpoint (Liveness puro — sin acceso a BD)
+   * Health Check Endpoint (Liveness puro — sin acceso a BD ni rate-limit)
+   * Exento de `@fastify/rate-limit` (GET y HEAD auto-expuesto) para evitar que
+   * las sondas internas de Render (~5 s) alcancen 429 y provoquen reinicios.
    */
-  app.get('/health', async () => {
-    return {
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      environment: env.NODE_ENV,
-    };
-  });
+  app.get(
+    '/health',
+    {
+      config: {
+        rateLimit: false,
+      },
+    },
+    async () => {
+      return {
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        uptime: process.uptime(),
+        environment: env.NODE_ENV,
+      };
+    },
+  );
 
   /**
    * Readiness Check Endpoint (SELECT 1 con rate limit estricto de ruta 10 req/min)

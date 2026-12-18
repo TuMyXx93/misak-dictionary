@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { envSchema, parseEnv } from './env.js';
+import { APP_VERSION, envSchema, parseEnv, resolvePackageVersion } from './env.js';
 
 const BASE_REQUIRED_ENV: Record<string, string> = {
   DATABASE_URL: 'postgresql://user:pass@localhost:5432/misak_test',
@@ -163,5 +164,34 @@ describe('envSchema y parseEnv (Spec 018 T-001)', () => {
     });
     expect(validEdge.EDGE_PROXY_ENFORCE).toBe(true);
     expect(validEdge.EDGE_PROXY_SECRET).toBe('edge-proxy-secret-valido-con-mas-de-32-caracteres');
+  });
+
+  it('resuelve APP_VERSION desde package.json incluso sin npm_package_version (producción Docker CMD node dist/server.js)', () => {
+    const pkg = JSON.parse(
+      readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
+    ) as { version: string };
+
+    expect(resolvePackageVersion()).toBe(pkg.version);
+    expect(resolvePackageVersion()).not.toBe('0.5.0');
+    expect(APP_VERSION).toBe(pkg.version);
+
+    const parsedWithoutNpmVar = parseEnv(BASE_REQUIRED_ENV);
+    expect(parsedWithoutNpmVar.npm_package_version).toBe(pkg.version);
+
+    const parsedWithBlankNpmVar = parseEnv({
+      ...BASE_REQUIRED_ENV,
+      npm_package_version: '   ',
+    });
+    expect(parsedWithBlankNpmVar.npm_package_version).toBe(pkg.version);
+
+    const parsedWithExplicitNpmVar = parseEnv({
+      ...BASE_REQUIRED_ENV,
+      npm_package_version: '9.9.9',
+    });
+    expect(parsedWithExplicitNpmVar.npm_package_version).toBe('9.9.9');
+
+    expect(resolvePackageVersion(new URL('./non-existent-package.json', import.meta.url))).toBe(
+      '0.0.0',
+    );
   });
 });
