@@ -5,6 +5,18 @@ Todos los cambios notables del proyecto estan documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 y el proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.1](https://github.com/TuMyXx93/misak-dictionary/compare/v0.9.0...v0.9.1) (2026-12-18)
+
+
+### Correcciones
+
+* **backend:** eximir `GET`/`HEAD /health` de `@fastify/rate-limit` (`config: { rateLimit: false }` en `app.ts` + `isHealthLivenessRequest()` en `allowList` de `rateLimitPolicy.ts`) preservando límites y `edgeProxyGuard` en `/health/ready`, `/api/*` y `/auth/*` para eliminar el bucle determinista de reinicios `429`/`SIGTERM` cada ~8 min en Render, resolver dinámicamente `APP_VERSION` desde `apps/backend-service/package.json` vía `resolvePackageVersion()` en `env.ts` dentro del runner Docker (`CMD ["node", "dist/server.js"]`) y añadir tests TDD anti-regresión (`> 120` sondas consecutivas, PR #71) ([719cee4](https://github.com/TuMyXx93/misak-dictionary/commit/719cee4))
+
+
+### Documentacion
+
+* **shared:** sincronizar documentos canónicos (`README.md`, `docs/CURRENT-STATE.md`, `docs/project.md`, `apps/web-client/README.md`, `apps/backend-service/README.md`) y métricas verificadas (`1.542` pruebas unitarias/API = `815` frontend en `111` suites + `727` backend en `94` suites, Biome `518` archivos) para `v0.9.1` manteniendo `ZERO_LEAKS_OK`
+
 ## [0.9.0](https://github.com/TuMyXx93/misak-dictionary/compare/v0.8.0...v0.9.0) (2026-12-13)
 
 

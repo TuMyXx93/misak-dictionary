@@ -4,6 +4,7 @@
  * Cache-Control: no-store en rutas administrativas y de autenticación.
  */
 
+import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
@@ -254,5 +255,86 @@ describe('Fastify buildApp configuration (T-027)', () => {
     expect(mediaRes.headers['cache-control']).toBe('no-store');
     expect(mediaRes.headers['retry-after']).toBe('3600');
     expect(JSON.parse(mediaRes.payload).code).toBe('PUBLIC_ACCESS_RESTRICTED');
+  });
+
+  it('exime GET y HEAD /health del rate-limit (>120 sondas desde misma IP sin secreto edge) manteniendo el límite global en otras rutas', async () => {
+    const { env } = await import('./shared/config/env.js');
+    const prevEnforce = env.EDGE_PROXY_ENFORCE;
+    const prevSecret = env.EDGE_PROXY_SECRET;
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      version: string;
+    };
+
+    try {
+      env.EDGE_PROXY_ENFORCE = true;
+      env.EDGE_PROXY_SECRET = 'app-test-edge-proxy-secret-minimo-32-chars';
+
+      // Más de 120 sondas GET /health consecutivas desde la misma IP (por encima del límite global de 100)
+      for (let i = 0; i < 125; i++) {
+        const res = await app.inject({
+          method: 'GET',
+          url: '/health',
+          remoteAddress: '10.200.0.10',
+        });
+        expect(res.statusCode).toBe(200);
+        expect(res.headers['x-ratelimit-limit']).toBeUndefined();
+        expect(res.headers['x-ratelimit-remaining']).toBeUndefined();
+      }
+
+      // Más de 120 sondas HEAD /health consecutivas desde la misma IP
+      for (let i = 0; i < 125; i++) {
+        const res = await app.inject({
+          method: 'HEAD',
+          url: '/health',
+          remoteAddress: '10.200.0.10',
+        });
+        expect(res.statusCode).toBe(200);
+        expect(res.headers['x-ratelimit-limit']).toBeUndefined();
+        expect(res.headers['x-ratelimit-remaining']).toBeUndefined();
+      }
+
+      // /health/ready (GET y HEAD) sin secreto edge sigue bloqueado con 403
+      const readyGetDirect = await app.inject({
+        method: 'GET',
+        url: '/health/ready',
+        remoteAddress: '10.200.0.10',
+      });
+      expect(readyGetDirect.statusCode).toBe(403);
+      expect(JSON.parse(readyGetDirect.payload).code).toBe('EDGE_PROXY_REQUIRED');
+
+      const readyHeadDirect = await app.inject({
+        method: 'HEAD',
+        url: '/health/ready',
+        remoteAddress: '10.200.0.10',
+      });
+      expect(readyHeadDirect.statusCode).toBe(403);
+
+      // Otro endpoint en bucket global (GET /) conserva su límite activo de 100 req / 15m y reporta la versión real
+      for (let i = 0; i < 100; i++) {
+        const res = await app.inject({
+          method: 'GET',
+          url: '/',
+          remoteAddress: '10.200.0.11',
+        });
+        expect(res.statusCode).toBe(200);
+        expect(res.headers['x-ratelimit-limit']).toBe('100');
+        if (i === 0) {
+          const payload = JSON.parse(res.payload) as { version: string };
+          expect(payload.version).toBe(pkg.version);
+          expect(payload.version).not.toBe('0.5.0');
+        }
+      }
+
+      const limitedRoot = await app.inject({
+        method: 'GET',
+        url: '/',
+        remoteAddress: '10.200.0.11',
+      });
+      expect(limitedRoot.statusCode).toBe(429);
+      expect(JSON.parse(limitedRoot.payload).code).toBe('RATE_LIMITED');
+    } finally {
+      env.EDGE_PROXY_ENFORCE = prevEnforce;
+      env.EDGE_PROXY_SECRET = prevSecret;
+    }
   });
 });
