@@ -67,7 +67,7 @@ describe('edgeProxyGuard & clientIp (Spec 018 T-015 / R-010)', () => {
     await app.ready();
 
     try {
-      // GET /health?ping=1 sigue accesible sin secreto
+      // GET y HEAD /health?ping=1 siguen accesibles sin secreto
       const healthRes = await app.inject({
         method: 'GET',
         url: '/health?ping=1',
@@ -75,6 +75,21 @@ describe('edgeProxyGuard & clientIp (Spec 018 T-015 / R-010)', () => {
       });
       expect(healthRes.statusCode).toBe(200);
       expect(JSON.parse(healthRes.payload)).toEqual({ ip: '10.1.1.5' });
+
+      const healthHeadRes = await app.inject({
+        method: 'HEAD',
+        url: '/health?ping=1',
+        remoteAddress: '10.1.1.5',
+      });
+      expect(healthHeadRes.statusCode).toBe(200);
+
+      // Acceso directo HEAD a /health/ready sin secreto sigue bloqueado con 403
+      const readyHeadDirect = await app.inject({
+        method: 'HEAD',
+        url: '/health/ready',
+        remoteAddress: '10.1.1.5',
+      });
+      expect(readyHeadDirect.statusCode).toBe(403);
 
       // Acceso directo a /health/ready con secreto de distinta longitud retorna 403, nunca 500 RangeError
       const readyShortSecret = await app.inject({

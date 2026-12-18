@@ -5,6 +5,7 @@ import {
   classifyRateLimitBucket,
   createRateLimitPluginOptions,
   extractVerifiedActorId,
+  isHealthLivenessRequest,
   parseTimeWindowMs,
 } from './rateLimitPolicy.js';
 
@@ -153,5 +154,46 @@ describe('rateLimitPolicy', () => {
     expect(keyGen(meReq)).toBe('auth-session:user:10');
     expect(maxFn(meReq, 'auth-session:user:10')).toBe(600);
     expect(windowFn(meReq, 'auth-session:user:10')).toBe(60_000);
+  });
+
+  it('isHealthLivenessRequest y allowList eximen únicamente GET y HEAD /health sin abrir /health/ready, /api/* ni /auth/*', () => {
+    const options = createRateLimitPluginOptions(
+      {
+        globalMax: 100,
+        globalWindow: '15m',
+        publicMax: 300,
+        publicWindow: '1m',
+        adminMax: 600,
+        adminWindow: '1m',
+        streamMax: 600,
+        streamWindow: '1m',
+      },
+      { verifyAccessToken: () => null },
+    );
+    const allowListFn = options.allowList as (req: FastifyRequest, key: string) => boolean;
+
+    for (const req of [
+      createMockRequest({ method: 'GET', url: '/health' }),
+      createMockRequest({ method: 'HEAD', url: '/health' }),
+      createMockRequest({ method: 'GET', url: '/health?probe=render' }),
+      createMockRequest({ method: 'HEAD', url: '/health?probe=render' }),
+    ]) {
+      expect(isHealthLivenessRequest(req)).toBe(true);
+      expect(allowListFn(req, 'global:ip:177.73.155.18')).toBe(true);
+    }
+
+    for (const req of [
+      createMockRequest({ method: 'GET', url: '/health/ready' }),
+      createMockRequest({ method: 'HEAD', url: '/health/ready' }),
+      createMockRequest({ method: 'POST', url: '/health' }),
+      createMockRequest({ method: 'GET', url: '/health/' }),
+      createMockRequest({ method: 'GET', url: '/' }),
+      createMockRequest({ method: 'GET', url: '/api/health' }),
+      createMockRequest({ method: 'GET', url: '/api/dictionary/home-slots' }),
+      createMockRequest({ method: 'GET', url: '/auth/me' }),
+    ]) {
+      expect(isHealthLivenessRequest(req)).toBe(false);
+      expect(allowListFn(req, 'global:ip:177.73.155.18')).toBe(false);
+    }
   });
 });
