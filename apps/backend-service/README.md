@@ -1,7 +1,7 @@
 # Backend Service — Diccionario Misak
 
-**Última Actualización**: 2026-12-18  
-**Versión**: `0.9.1`  
+**Última Actualización**: 2026-12-20  
+**Versión**: `0.9.2`  
 **Paquete**: `@misak/backend-service`
 
 Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18** bajo principios estrictos de **Clean Architecture** y **ESM** en TypeScript 5.9.
@@ -18,7 +18,7 @@ Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado so
 | **Seguridad & Auth** | `@node-rs/argon2` · `jsonwebtoken` · `bcryptjs` | Hashing primario **Argon2id** (parámetros OWASP); `bcryptjs` reservado exclusivamente para verificación y rehash transparente de hashes heredados en login; access token JWT HS256 (15 min) + refresh token opaco en cookie `HttpOnly` (7 días) con rotación *single-flight* |
 | **Validación & Config** | Zod `4.3` · `yaml` `2.9` | Validación tipada de variables de entorno al arranque (`src/shared/config/env.ts`), DTOs HTTP y manifiestos de taxonomía/léxico |
 | **Medios & Imágenes** | `sharp` | Auto-rotación `.rotate()`, stripping EXIF/GPS/IPTC, bloqueo SVG y generación de 4 perfiles WebP (`thumb_320`, `card_640`, `medium_1024`, `hero_1600`) |
-| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `727` pruebas unitarias/API aisladas en `94` suites con cobertura V8 (`> 87 %` stmts / `> 88 %` lines) y `5` suites de integración (`32` tests) contra contenedores PostgreSQL 18 reales |
+| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `735` pruebas unitarias/API aisladas en `94` suites con cobertura V8 (`> 87 %` stmts / `> 88 %` lines) y `5` suites de integración (`32` tests) contra contenedores PostgreSQL 18 reales |
 
 ---
 
@@ -87,7 +87,7 @@ apps/backend-service/
 
 | Método | Ruta | Acceso | Descripción |
 | --- | --- | --- | --- |
-| `GET` | `/` | Público | Metadatos del servicio, versión (`0.9.1`) e índice de prefijos |
+| `GET` | `/` | Público | Metadatos del servicio, versión (`0.9.2`) e índice de prefijos |
 | `GET` / `HEAD` | `/health` | Público (exento de `edgeProxyGuard` y `@fastify/rate-limit`) | Liveness puro de proceso y `uptime` (sin consultar PostgreSQL) |
 | `GET` | `/health/ready` | Protegido por `edgeProxyGuard` | Readiness real contra PostgreSQL (`200` / `503`) |
 | `GET` | `/api/public/status` | Público (`no-store`) | Estado efectivo de `PUBLIC_ACCESS_ENABLED` e indicación editorial |
