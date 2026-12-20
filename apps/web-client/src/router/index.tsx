@@ -193,7 +193,6 @@ export const routes: RouteObject[] = [
               Component: withPermission(
                 PERMISSIONS.DICCIONARIO_LEER,
                 (await import('@/pages/admin/DashboardPage')).DashboardPage,
-                [PERMISSIONS.DICCIONARIO_LEER, PERMISSIONS.AUDITORIA_LEER],
               ),
             }),
           },

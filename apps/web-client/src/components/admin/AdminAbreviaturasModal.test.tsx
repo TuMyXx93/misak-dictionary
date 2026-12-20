@@ -344,6 +344,24 @@ describe('AdminAbreviaturasModal', () => {
     expect(screen.queryByLabelText(/abreviatura \/ código/i)).toBeNull();
   });
 
+  it('oculta el botón Eliminar si el usuario tiene dictionary:write pero NO dictionary:delete', () => {
+    useAuthStore.getState().setSession(
+      {
+        userId: 'editor-1',
+        email: 'editor@misak.edu.co',
+        roles: ['content_admin'],
+        permissions: [PERMISSIONS.DICCIONARIO_ESCRIBIR],
+      },
+      'token-editor',
+    );
+
+    render(<AdminAbreviaturasModal isOpen={true} onClose={mockOnClose} />);
+
+    expect(screen.getByText(/agregar nueva abreviatura/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Editar abreviatura s.')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Eliminar abreviatura/i)).toBeNull();
+  });
+
   it('cierra el diálogo al hacer clic en el botón Cerrar del pie', async () => {
     render(<AdminAbreviaturasModal isOpen={true} onClose={mockOnClose} />);
 

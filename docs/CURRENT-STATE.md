@@ -1,7 +1,7 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
-**Última Actualización**: 2026-12-18  
-**Versión**: `v0.9.1`  
+**Última Actualización**: 2026-12-20  
+**Versión**: `v0.9.2`  
 **Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 023` consolidadas)  
 **Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y entorno cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Docker + Neon PostgreSQL 18 + Cloudflare R2`) con `6` campos semánticos reales (`C1..C6`), Espiral de Cosmovisión Misak polar `C¹` de `6` nodos, tipografía autoalojada `Andika` WOFF2-only, búsqueda híbrida multinivel, panel editorial RBAC endurecido, acceso público gobernable y entrega multimedia mismo origen `200`/`206` ($0 USD) con validación anti-SSRF y caché Edge/Workbox.
 
@@ -24,7 +24,7 @@
 9. **Matriz de Equivalencias Bilingüe, Búsqueda Híbrida Multinivel, Deep Linking y Gobierno Integral (`Spec 012 v0.3.0`, `ADR-0008`)**:
    - **Búsqueda Multinivel Semaforizada (`>= 1` car) y Deep Linking Anti-CLS**: Indexa y jerarquiza simultáneamente tanto nodos del árbol taxonómico (`Campo`, `Subcampo`, `Microcampo`, `Subnivel` recursivo) como términos léxicos y nombres científicos taxonómicos (`Gastropoda` ↔ *Milu kalik*). Navegación con anclaje profundo determinista (`#term-{id}` y `#subnivel-{slug}`) estabilizado con `MutationObserver` + `ResizeObserver` (`useDeepLinkAnchor`) y resaltado accesible post-scroll.
    - **Buscador Global Público `<dialog>` y Suite "Keyboard Geek"**: Acceso rápido en una sola acción (`⌘K` / `Ctrl+K` / `/`), modal nativo `<dialog>` (`showModal()`, `closedby="any"`) con auto-enfoque síncrono (`flushSync`) en móvil y adaptable en tiempo real a `window.visualViewport`, auto-scroll determinista acotado al `listbox` (`container.scrollTop`), comandos avanzados (`Ctrl+N/P`, `PageUp/Down`, `Ctrl+Home/End`, `Ctrl+Enter`, `Alt+O`, `Ctrl+U`), guardia IME y gatillo arrastrable flotante (`DraggableSearchTrigger`) con persistencia canónica de coordenadas (`FabAnchor` + proyección proporcional en `resize`/`orientationchange` y guardia `POST_MODAL_KEYBOARD_GUARD_MS`).
-   - **Catálogo Dinámico de Abreviaturas Gramaticales**: Tabla `abreviaturas_gramaticales` (migración `0015`), 41 abreviaturas normalizadas del documento lingüístico oficial (`Abreviaturas.pdf`), API CRUD con protección 409 Conflict ante uso activo, componente `AbbreviationBadge` responsivo (portal `position: fixed` en modo interactivo y `<abbr>` estático HTML5 válido dentro de `<Link role="option">`) y modal in-situ en el panel editorial.
+   - **Catálogo Dinámico de Abreviaturas Gramaticales**: Tabla `abreviaturas_gramaticales` (migración `0015` + `0019`), 46 abreviaturas normalizadas del documento lingüístico oficial (`Abreviaturas.pdf` + `data/lexicon/v1/abreviaturas.yaml`), API CRUD con protección 409 Conflict ante uso activo, componente `AbbreviationBadge` responsivo (portal `position: fixed` en modo interactivo y `<abbr>` estático HTML5 válido dentro de `<Link role="option">`) y modal in-situ en el panel editorial.
    - **Normalización Fonética Armónica y Filtros Admin**: Búsqueda en panel administrativo insensible a tildes y diacríticos (`corazon` ↔ `corazón`, `malo` ↔ `malɵ`), filtros de categoría gramatical y presencia de nombre científico.
    - **Reconstrucción de SentidoEditorPage**: Soporte integral de múltiples formas (`formas[]`), variantes (`V. 1..3`), sección especializada de Taxonomía Biológica (`nombreCientifico`), contexto cultural y estructuras dialógicas.
    - **Módulo de Gestión Taxonómica (`/admin/taxonomia`)**: Árbol jerárquico interactivo con bloqueo estricto de borrado (`HTTP 409 Conflict`) si existen nodos dependientes o términos asociados, garantizando la preservación patrimonial.
@@ -81,9 +81,9 @@
 
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
-| `apps/web-client` | `111` archivos | `815` tests | `100% PASS` |
-| `apps/backend-service` (unitarios / API) | `94` archivos | `727` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`205` archivos** | **`1.542` tests** | **`100% PASS`** |
+| `apps/web-client` | `111` archivos | `828` tests | `100% PASS` |
+| `apps/backend-service` (unitarios / API) | `94` archivos | `735` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`205` archivos** | **`1.563` tests** | **`100% PASS`** |
 | `apps/backend-service` (integración PG) | `searchRankingMisak` (`14` tests) verificada | PostgreSQL 18 (`pgvector/pgvector:pg18`, migraciones `0001`–`0019`, incl. formato inline `Spec 022`) | `100% PASS` |
 | E2E Playwright + `@axe-core/playwright` | `18` pruebas (`2.3m`) | Chromium CDP `Slow 3G` + Espiral multi-viewport (`Andika` + cursivas + Escudo) + Lightbox + Acceso Público + Audio `206` móvil + WCAG 2.2 AA | `100% PASS` |
 
@@ -102,7 +102,7 @@
 
 - **Runtime**: Node.js `24.15.0` LTS · pnpm `10.20.0` · TypeScript `5.9.3` (`0` errores en `web-client` y `backend-service`).
 - **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `518` archivos sin advertencias ni errores).
-- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `81.28 kB` (`83.23 kB` SI / `24.40 kB` gzip, `-65.66%` vs baseline de `236.67 kB`); fuente `Andika` empaquetada estrictamente en `8` archivos `.woff2` (`0` `.woff`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
+- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `74.89 kB` (`76,683` bytes / `76.68 kB` SI / `22.42 kB` gzip, `-68.36 %` vs baseline de `236.67 kB`); fuente `Andika` empaquetada estrictamente en `8` archivos `.woff2` (`0` `.woff`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
 - **Infraestructura Contenedorizada**: `docker/compose.yml` (desarrollo) y `docker/compose.prod.yml` (producción endurecida con `read_only: true`, `cap_drop: ALL`, `media_data` persistente y proxy reverso Nginx) validados con `docker compose config`.
 
 ---

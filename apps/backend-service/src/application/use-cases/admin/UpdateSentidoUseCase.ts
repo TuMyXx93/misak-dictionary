@@ -57,9 +57,8 @@ export class UpdateSentidoUseCase {
         );
       }
 
-      // 3. Preparar formas si se envían (preservando id opcional para reconciliación)
-      let nuevasFormasData: Array<{
-        id?: bigint;
+      // 3. Reconciliar formas preservando IDs y valores actuales ante PATCH parcial
+      type ResolvedFormaPayload = {
         orden: number;
         lema: string;
         acepcionHomonima: number | null;
@@ -68,23 +67,166 @@ export class UpdateSentidoUseCase {
         esNeologismo: boolean;
         rasgosGramaticales: string[];
         etiquetaOriginal: string | null;
-      }> | null = null;
+      };
+
+      const serializeFormaCultural = (f: {
+        orden: number;
+        lema: string;
+        acepcionHomonima?: number | null;
+        categoriaGramatical?: string | null;
+        variante?: string | null;
+        esNeologismo?: boolean;
+        rasgosGramaticales?: string[];
+      }) =>
+        JSON.stringify({
+          orden: f.orden,
+          lema: f.lema,
+          acepcionHomonima: f.acepcionHomonima ?? null,
+          categoriaGramatical: f.categoriaGramatical ?? null,
+          variante: f.variante ?? null,
+          esNeologismo: Boolean(f.esNeologismo),
+          rasgosGramaticales: f.rasgosGramaticales ?? [],
+        });
+
+      const toFormaAuditSnapshot = (f: {
+        orden: number;
+        lema: string;
+        categoriaGramatical?: string | null;
+        variante?: string | null;
+        esNeologismo?: boolean;
+        rasgosGramaticales?: string[];
+        etiquetaOriginal?: string | null;
+      }) => ({
+        orden: f.orden,
+        lema: f.lema,
+        categoriaGramatical: f.categoriaGramatical ?? null,
+        variante: f.variante ?? null,
+        esNeologismo: Boolean(f.esNeologismo),
+        rasgosGramaticales: f.rasgosGramaticales ?? [],
+        etiquetaOriginal: f.etiquetaOriginal ?? null,
+      });
+
+      const matchedExistingIds = new Set<bigint>();
+      const matchedTargets: Array<
+        | {
+            kind: 'update';
+            existingId: bigint;
+            existingOrden: number;
+            payload: ResolvedFormaPayload;
+          }
+        | { kind: 'create'; payload: ResolvedFormaPayload }
+      > = [];
+      let hasFormasUpdate = false;
 
       if (dto.formas !== undefined) {
         if (dto.formas.length === 0) {
           throw new AppError('Debe incluir al menos una forma léxica', 400);
         }
-        nuevasFormasData = dto.formas.map((f, index) => ({
-          ...(f.id && /^\d+$/.test(f.id) ? { id: BigInt(f.id) } : {}),
+        hasFormasUpdate = true;
+
+        const existingFormas = sentidoActual.formas;
+        const existingById = new Map(existingFormas.map((ef) => [ef.id, ef]));
+        const parsedFormas = dto.formas.map((f, index) => ({
+          parsedId: f.id && /^\d+$/.test(f.id) ? BigInt(f.id) : undefined,
           orden: f.orden ?? index + 1,
           lema: normalizarNamtrik(f.lema).valor,
-          acepcionHomonima: f.acepcionHomonima ?? null,
-          categoriaGramatical: f.categoriaGramatical ?? null,
-          variante: f.variante ?? null,
-          esNeologismo: f.esNeologismo ?? false,
-          rasgosGramaticales: f.rasgosGramaticales ?? [],
-          etiquetaOriginal: f.etiquetaOriginal ?? null,
+          raw: f,
         }));
+
+        matchedTargets.length = parsedFormas.length;
+
+        const mergeWithExisting = (
+          parsed: (typeof parsedFormas)[number],
+          existing: (typeof existingFormas)[number],
+        ): ResolvedFormaPayload => ({
+          orden: parsed.orden,
+          lema: parsed.lema,
+          acepcionHomonima:
+            parsed.raw.acepcionHomonima !== undefined
+              ? parsed.raw.acepcionHomonima
+              : (existing.acepcionHomonima ?? null),
+          categoriaGramatical:
+            parsed.raw.categoriaGramatical !== undefined
+              ? parsed.raw.categoriaGramatical
+              : (existing.categoriaGramatical ?? null),
+          variante:
+            parsed.raw.variante !== undefined ? parsed.raw.variante : (existing.variante ?? null),
+          esNeologismo:
+            parsed.raw.esNeologismo !== undefined
+              ? parsed.raw.esNeologismo
+              : Boolean(existing.esNeologismo),
+          rasgosGramaticales:
+            parsed.raw.rasgosGramaticales !== undefined
+              ? parsed.raw.rasgosGramaticales
+              : (existing.rasgosGramaticales ?? []),
+          etiquetaOriginal:
+            parsed.raw.etiquetaOriginal !== undefined
+              ? parsed.raw.etiquetaOriginal
+              : (existing.etiquetaOriginal ?? null),
+        });
+
+        // Primera pasada: emparejar formas que envían explícitamente un id válido del sentido
+        for (let i = 0; i < parsedFormas.length; i++) {
+          const parsed = parsedFormas[i];
+          if (!parsed) continue;
+          if (
+            parsed.parsedId !== undefined &&
+            existingById.has(parsed.parsedId) &&
+            !matchedExistingIds.has(parsed.parsedId)
+          ) {
+            const existing = existingById.get(parsed.parsedId);
+            if (existing) {
+              matchedExistingIds.add(existing.id);
+              matchedTargets[i] = {
+                kind: 'update',
+                existingId: existing.id,
+                existingOrden: existing.orden,
+                payload: mergeWithExisting(parsed, existing),
+              };
+            }
+          }
+        }
+
+        // Segunda pasada: formas sin id se emparejan por orden o posicionalmente solo si el payload no envía ids explícitos
+        const hasAnyExplicitId = parsedFormas.some((f) => f.parsedId !== undefined);
+        for (let i = 0; i < parsedFormas.length; i++) {
+          if (matchedTargets[i]) continue;
+          const parsed = parsedFormas[i];
+          if (!parsed) continue;
+
+          if (!hasAnyExplicitId) {
+            const matchByOrden = existingFormas.find(
+              (ef) => !matchedExistingIds.has(ef.id) && ef.orden === parsed.orden,
+            );
+            const fallbackExisting =
+              matchByOrden ?? existingFormas.find((ef) => !matchedExistingIds.has(ef.id));
+
+            if (fallbackExisting) {
+              matchedExistingIds.add(fallbackExisting.id);
+              matchedTargets[i] = {
+                kind: 'update',
+                existingId: fallbackExisting.id,
+                existingOrden: fallbackExisting.orden,
+                payload: mergeWithExisting(parsed, fallbackExisting),
+              };
+              continue;
+            }
+          }
+
+          matchedTargets[i] = {
+            kind: 'create',
+            payload: {
+              orden: parsed.orden,
+              lema: parsed.lema,
+              acepcionHomonima: parsed.raw.acepcionHomonima ?? null,
+              categoriaGramatical: parsed.raw.categoriaGramatical ?? null,
+              variante: parsed.raw.variante ?? null,
+              esNeologismo: parsed.raw.esNeologismo ?? false,
+              rasgosGramaticales: parsed.raw.rasgosGramaticales ?? [],
+              etiquetaOriginal: parsed.raw.etiquetaOriginal ?? null,
+            },
+          };
+        }
       }
 
       // 4. Detectar si hay edición cultural (dispara R-010 si estaba ratificado)
@@ -138,11 +280,17 @@ export class UpdateSentidoUseCase {
         huboEdicionCultural = true;
       }
 
-      if (nuevasFormasData !== null) {
-        // Comparar lemas de las formas
-        const lemasActuales = sentidoActual.formas.map((f) => f.lema).join('|');
-        const lemasNuevos = nuevasFormasData.map((f) => f.lema).join('|');
-        if (lemasActuales !== lemasNuevos) {
+      if (hasFormasUpdate) {
+        const formasActuales = [...sentidoActual.formas]
+          .sort((a, b) => a.orden - b.orden)
+          .map(serializeFormaCultural)
+          .join('|');
+        const formasNuevas = matchedTargets
+          .map((t) => t.payload)
+          .sort((a, b) => a.orden - b.orden)
+          .map(serializeFormaCultural)
+          .join('|');
+        if (formasActuales !== formasNuevas) {
           huboEdicionCultural = true;
         }
       }
@@ -198,72 +346,9 @@ export class UpdateSentidoUseCase {
       if (dto.respuestaEspanolExplicacion !== undefined)
         updateData.respuestaEspanolExplicacion = dto.respuestaEspanolExplicacion;
 
-      // 7. Reconciliar formas preservando IDs existentes (sin borrado masivo que destruya medios)
-      if (nuevasFormasData !== null) {
+      // 7. Persistir reconciliación de formas preservando IDs existentes (sin borrado masivo que destruya medios)
+      if (hasFormasUpdate) {
         const existingFormas = sentidoActual.formas;
-        const existingById = new Map(existingFormas.map((ef) => [ef.id, ef]));
-        const matchedExistingIds = new Set<bigint>();
-        const matchedTargets: Array<
-          | {
-              kind: 'update';
-              existingId: bigint;
-              existingOrden: number;
-              payload: (typeof nuevasFormasData)[number];
-            }
-          | { kind: 'create'; payload: (typeof nuevasFormasData)[number] }
-        > = new Array(nuevasFormasData.length);
-
-        // Primera pasada: emparejar formas que envían explícitamente un id válido del sentido
-        for (let i = 0; i < nuevasFormasData.length; i++) {
-          const form = nuevasFormasData[i];
-          if (!form) continue;
-          if (
-            form.id !== undefined &&
-            existingById.has(form.id) &&
-            !matchedExistingIds.has(form.id)
-          ) {
-            const existing = existingById.get(form.id);
-            if (existing) {
-              matchedExistingIds.add(existing.id);
-              matchedTargets[i] = {
-                kind: 'update',
-                existingId: existing.id,
-                existingOrden: existing.orden,
-                payload: form,
-              };
-            }
-          }
-        }
-
-        // Segunda pasada: formas sin id se emparejan por orden o posicionalmente solo si el payload no envía ids explícitos
-        const hasAnyExplicitId = nuevasFormasData.some((f) => f.id !== undefined);
-        for (let i = 0; i < nuevasFormasData.length; i++) {
-          if (matchedTargets[i]) continue;
-          const form = nuevasFormasData[i];
-          if (!form) continue;
-
-          if (!hasAnyExplicitId) {
-            const matchByOrden = existingFormas.find(
-              (ef) => !matchedExistingIds.has(ef.id) && ef.orden === form.orden,
-            );
-            const fallbackExisting =
-              matchByOrden ?? existingFormas.find((ef) => !matchedExistingIds.has(ef.id));
-
-            if (fallbackExisting) {
-              matchedExistingIds.add(fallbackExisting.id);
-              matchedTargets[i] = {
-                kind: 'update',
-                existingId: fallbackExisting.id,
-                existingOrden: fallbackExisting.orden,
-                payload: form,
-              };
-              continue;
-            }
-          }
-
-          matchedTargets[i] = { kind: 'create', payload: form };
-        }
-
         const removedIds = existingFormas
           .filter((ef) => !matchedExistingIds.has(ef.id))
           .map((ef) => ef.id);
@@ -295,7 +380,7 @@ export class UpdateSentidoUseCase {
           const maxOrden = Math.max(
             10000,
             ...existingFormas.map((ef) => ef.orden),
-            ...nuevasFormasData.map((nf) => nf.orden),
+            ...matchedTargets.map((t) => t.payload.orden),
           );
           for (let i = 0; i < retainedUpdates.length; i++) {
             const item = retainedUpdates[i];
@@ -308,10 +393,9 @@ export class UpdateSentidoUseCase {
         }
 
         for (const item of retainedUpdates) {
-          const { id: _ignoredId, ...fieldsToUpdate } = item.payload;
           await tx.formaNamtrik.update({
             where: { id: item.existingId },
-            data: fieldsToUpdate,
+            data: item.payload,
           });
         }
 
@@ -320,13 +404,10 @@ export class UpdateSentidoUseCase {
             (t): t is Extract<(typeof matchedTargets)[number], { kind: 'create' }> =>
               t.kind === 'create',
           )
-          .map(({ payload }) => {
-            const { id: _ignoredId, ...fieldsToCreate } = payload;
-            return {
-              ...fieldsToCreate,
-              sentidoId: id,
-            };
-          });
+          .map(({ payload }) => ({
+            ...payload,
+            sentidoId: id,
+          }));
 
         if (toCreate.length > 0) {
           await tx.formaNamtrik.createMany({
@@ -354,13 +435,13 @@ export class UpdateSentidoUseCase {
           version: sentidoActual.version,
           estado: sentidoActual.estado,
           espanolGlosa: sentidoActual.espanolGlosa,
-          formas: sentidoActual.formas.map((f) => ({ orden: f.orden, lema: f.lema })),
+          formas: sentidoActual.formas.map(toFormaAuditSnapshot),
         },
         newData: {
           version: sentidoActualizado.version,
           estado: sentidoActualizado.estado,
           espanolGlosa: sentidoActualizado.espanolGlosa,
-          formas: sentidoActualizado.formas.map((f) => ({ orden: f.orden, lema: f.lema })),
+          formas: sentidoActualizado.formas.map(toFormaAuditSnapshot),
           huboEdicionCultural,
         },
       });

@@ -1,8 +1,8 @@
 # Documento Maestro de Arquitectura y Dominio — Diccionario Misak
 
 **Proyecto**: `Wamtɵrmarɵpik — Diccionario Misak`  
-**Última Actualización**: 2026-12-18  
-**Versión Vigente**: `v0.9.1`
+**Última Actualización**: 2026-12-20  
+**Versión Vigente**: `v0.9.2`
 
 ---
 

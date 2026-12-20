@@ -60,6 +60,8 @@ function sleep(ms: number): Promise<void> {
 
 export interface ListPapeleraOptions {
   soloMedios?: boolean;
+  incluirDiccionario?: boolean;
+  incluirMedios?: boolean;
 }
 
 function buildMediaCascadeWhere(nivel: Exclude<NivelPapelera, 'medio'>, id: bigint) {
@@ -178,30 +180,31 @@ export class PapeleraUseCase {
   }
 
   async listar(options?: ListPapeleraOptions): Promise<ElementoPapelera[]> {
-    const soloMedios = Boolean(options?.soloMedios);
+    const incluirDiccionario = options?.incluirDiccionario ?? !options?.soloMedios;
+    const incluirMedios = options?.incluirMedios ?? true;
     const [campos, subcampos, microcampos, sentidos, medios] = await Promise.all([
-      soloMedios
+      !incluirDiccionario
         ? Promise.resolve([])
         : prisma.campoSemantico.findMany({
             where: { deletedAt: { not: null } },
             orderBy: { deletedAt: 'desc' },
             take: 200,
           }),
-      soloMedios
+      !incluirDiccionario
         ? Promise.resolve([])
         : prisma.subcampoSemantico.findMany({
             where: { deletedAt: { not: null } },
             orderBy: { deletedAt: 'desc' },
             take: 200,
           }),
-      soloMedios
+      !incluirDiccionario
         ? Promise.resolve([])
         : prisma.microcampo.findMany({
             where: { deletedAt: { not: null } },
             orderBy: { deletedAt: 'desc' },
             take: 200,
           }),
-      soloMedios
+      !incluirDiccionario
         ? Promise.resolve([])
         : prisma.sentidoLexico.findMany({
             where: { deletedAt: { not: null } },
@@ -209,7 +212,7 @@ export class PapeleraUseCase {
             orderBy: { deletedAt: 'desc' },
             take: 200,
           }),
-      prisma.medioCultural?.findMany
+      incluirMedios && prisma.medioCultural?.findMany
         ? prisma.medioCultural.findMany({
             where: { deletedAt: { not: null } },
             orderBy: { deletedAt: 'desc' },
