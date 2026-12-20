@@ -5,7 +5,11 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ABREVIATURAS_OFICIALES, setDynamicAbreviaturasCatalog } from '@/constants/abreviaturas';
+import {
+  ABREVIATURAS_OFICIALES,
+  refreshDynamicAbreviaturasCatalog,
+  setDynamicAbreviaturasCatalog,
+} from '@/constants/abreviaturas';
 import { AdminApiError, adminHttp } from '@/services/adminHttp';
 import { useAuthStore } from '@/stores/authStore';
 import type { HeroScrimIntensity, HomeHeroConfig } from '@/types/semanticField';
@@ -172,7 +176,10 @@ export interface AuditLogItem {
 
 // ========== 1. Sentidos & CRUD ==========
 
-export function useAdminSentidos(params: AdminSentidosParams = {}) {
+export function useAdminSentidos(
+  params: AdminSentidosParams = {},
+  options?: { enabled?: boolean },
+) {
   const queryParams = new URLSearchParams();
   if (params.nodo) queryParams.set('nodo', params.nodo);
   if (params.estado) queryParams.set('estado', params.estado);
@@ -191,6 +198,7 @@ export function useAdminSentidos(params: AdminSentidosParams = {}) {
 
   return useQuery({
     queryKey: ['admin', 'sentidos', params],
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const res = await adminHttp<AdminSentidosResponse>(path);
       // Mapear lema y glosa si vienen en formas o espanolGlosa
@@ -259,6 +267,9 @@ export function useCreateSentido() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -284,7 +295,7 @@ export function useUpdateSentido(defaultId?: string) {
           formas: [
             {
               lema: body.lema,
-              categoriaGramatical: body.categoriaGramatical ?? 's.',
+              categoriaGramatical: body.categoriaGramatical ?? null,
             },
           ],
           espanolGlosa: body.glosa ?? body.espanolGlosa,
@@ -304,6 +315,8 @@ export function useUpdateSentido(defaultId?: string) {
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       if (targetId) queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos', targetId] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -321,6 +334,9 @@ export function useDeleteSentido() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'papelera'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -368,7 +384,10 @@ export function useCreateAbreviatura() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'abreviaturas'] });
-      queryClient.invalidateQueries({ queryKey: ['abreviaturas'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+      void refreshDynamicAbreviaturasCatalog();
     },
   });
 }
@@ -383,7 +402,10 @@ export function useUpdateAbreviatura() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'abreviaturas'] });
-      queryClient.invalidateQueries({ queryKey: ['abreviaturas'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+      void refreshDynamicAbreviaturasCatalog();
     },
   });
 }
@@ -397,7 +419,10 @@ export function useDeleteAbreviatura() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'abreviaturas'] });
-      queryClient.invalidateQueries({ queryKey: ['abreviaturas'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+      void refreshDynamicAbreviaturasCatalog();
     },
   });
 }
@@ -458,6 +483,11 @@ export function useCreateCampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios', 'catalogo-taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -472,6 +502,9 @@ export function useUpdateCampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios', 'catalogo-taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
@@ -490,6 +523,12 @@ export function useDeleteCampo() {
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'papelera'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios', 'catalogo-taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -504,6 +543,11 @@ export function useCreateSubcampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios', 'catalogo-taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -518,6 +562,9 @@ export function useUpdateSubcampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios', 'catalogo-taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
@@ -536,6 +583,12 @@ export function useDeleteSubcampo() {
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'papelera'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios', 'catalogo-taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -550,6 +603,11 @@ export function useCreateMicrocampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios', 'catalogo-taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -564,6 +622,9 @@ export function useUpdateMicrocampo() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios', 'catalogo-taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
@@ -593,8 +654,9 @@ export function useRatificarNodo() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'governance'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
@@ -612,6 +674,12 @@ export function useDeleteMicrocampo() {
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'papelera'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios', 'catalogo-taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home', 'slots'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -630,6 +698,8 @@ export function useRatificarSentido() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos', id] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
     onError: (err, { id }) => {
       if (err instanceof AdminApiError && err.statusCode === 409) {
@@ -653,6 +723,8 @@ export function useRevertirSentido() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos', id] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
     onError: (err, { id }) => {
       if (err instanceof AdminApiError && err.statusCode === 409) {
@@ -702,6 +774,9 @@ export function useRatificarLote() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
     onError: (err) => {
       if (err instanceof AdminApiError && err.statusCode === 409) {
@@ -873,6 +948,11 @@ export function useRestaurarPapelera() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'papelera'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -1171,6 +1251,7 @@ export function useUpdateSystemSettings() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'settings'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
       queryClient.invalidateQueries({ queryKey: ['public', 'status'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
     },
   });
 }
@@ -1375,6 +1456,9 @@ export function useUploadAdminMedia() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
@@ -1395,6 +1479,9 @@ export function useRatifyAdminMedia() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
@@ -1413,6 +1500,9 @@ export function useDeleteAdminMedia() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'papelera'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
@@ -1431,6 +1521,9 @@ export function useUpdateAdminMediaMetadata() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'sentidos'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'progreso'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
+      queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
@@ -1611,6 +1704,7 @@ export function useCreateHeroSlide() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -1633,6 +1727,7 @@ export function useUpdateHeroSlide() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -1655,6 +1750,7 @@ export function useRatifyHeroSlide() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -1677,6 +1773,7 @@ export function useReorderHeroSlides() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -1695,6 +1792,7 @@ export function useDeleteHeroSlide() {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary', 'home-hero'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
 }
@@ -1922,6 +2020,7 @@ export function useAssignTaxonomiaMedio() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
@@ -1963,6 +2062,7 @@ export function useUpdateTaxonomiaMedio() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
@@ -2026,6 +2126,7 @@ export function useUnlinkTaxonomiaMedio() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'taxonomia'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'medios'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'home'] });
       queryClient.invalidateQueries({ queryKey: ['dictionary'] });
       queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },

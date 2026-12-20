@@ -255,10 +255,12 @@ describe('TaxonomiaAdminPage (Spec 012 v0.2.0 + Spec 017 T-029)', () => {
 
     const codigoInput = screen.getByPlaceholderText(/ej: c1, c1\.s1/i);
     const slugInput = screen.getByLabelText(/slug url/i);
+    const namtrikInput = screen.getByLabelText(/término \(namtrik\)/i);
     const espanolInput = screen.getByLabelText(/término \(castellano\)/i);
 
     await userEvent.type(codigoInput, 'C2');
     await userEvent.type(slugInput, 'cultura');
+    await userEvent.type(namtrikInput, 'Misak');
     await userEvent.type(espanolInput, 'Cultura Misak');
 
     const saveBtn = screen.getByRole('button', { name: /guardar nodo/i });
@@ -269,10 +271,33 @@ describe('TaxonomiaAdminPage (Spec 012 v0.2.0 + Spec 017 T-029)', () => {
         expect.objectContaining({
           codigo: 'C2',
           slug: 'cultura',
+          namtrikTermino: 'Misak',
           espanolTermino: 'Cultura Misak',
         }),
       );
     });
+  });
+
+  it('bloquea guardar Campo o Subcampo cuando falta namtrikTermino', async () => {
+    const mockCreateCampo = vi.fn();
+    vi.mocked(useAdminModule.useCreateCampo).mockReturnValue({
+      mutateAsync: mockCreateCampo,
+      isPending: false,
+    } as unknown as ReturnType<typeof useAdminModule.useCreateCampo>);
+
+    render(<TaxonomiaAdminPage />);
+
+    await userEvent.click(screen.getByRole('button', { name: /\+ nuevo campo \(nivel 1\)/i }));
+    await userEvent.type(screen.getByPlaceholderText(/ej: c1, c1\.s1/i), 'C9');
+    await userEvent.type(screen.getByLabelText(/slug url/i), 'nuevo-campo');
+    await userEvent.type(screen.getByLabelText(/término \(castellano\)/i), 'Nuevo Campo');
+
+    await userEvent.click(screen.getByRole('button', { name: /guardar nodo/i }));
+
+    expect(
+      await screen.findByText(/el término en namtrik es obligatorio para campos y subcampos/i),
+    ).toBeInTheDocument();
+    expect(mockCreateCampo).not.toHaveBeenCalled();
   });
 
   it('oculta el campo libre de URL de imagen, integra TaxonomyMediaSection al editar, ratifica nodo y gestiona 409 OCC', async () => {

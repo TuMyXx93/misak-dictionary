@@ -5,6 +5,19 @@ Todos los cambios notables del proyecto estan documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 y el proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.2](https://github.com/TuMyXx93/misak-dictionary/compare/v0.9.1...v0.9.2) (2026-12-20)
+
+
+### Correcciones
+
+* **backend:** blindar actualizaciones `PATCH` parciales contra sobrescritura silenciosa desacoplando `UpdateFormaNamtrikInputSchema` sin `.default()` y preservando `rasgosGramaticales`, `etiquetaOriginal`, `categoriaGramatical`, `variante` y `esNeologismo` existentes en `UpdateSentidoUseCase` (ampliando `huboEdicionCultural` R-010 y el snapshot de `audit_log`), desacoplando `UpdateHomeHeroConfigSchema` de defaults vía `HomeHeroConfigBaseSchema` en `SystemSettingsService`, preservando `focalX`/`focalY`/`caption` en `ManageTaxonomiaMediosUseCase` (`existingSameMedio`), permitiendo `null` explícito en `actualizarMicrocampo` (`ManageTaxonomiaUseCase`) y exigiendo `media:delete` para listar/restaurar `medio` en `PapeleraUseCase`/`adminPapeleraRoutes` (PR #74) ([1216f64](https://github.com/TuMyXx93/misak-dictionary/commit/1216f64))
+* **web-client:** sincronizar `ABREVIATURAS_OFICIALES` de `41` a `46` (`loc. adv.`, `entom.`, `polit.`, `gén.`, `s.c.`) y fallback en `SentidosPage`, corregir alias erróneo `loc. adv.` vs. `loc. adv. l.`, hidratar/reenviar `rasgosGramaticales`/`etiquetaOriginal` sin forzar `'s.'`, excluir `V. 1..3`/`neol.` del selector preservando opciones *read-through* compuestas/heredadas con micro-nota UX en `SentidoEditorPage`, validar `namtrikTermino` obligatorio en Campo/Subcampo (`TaxonomiaAdminPage`), sincronizar `consentimientoComunitario || consentimientoVerificado` en `AdminMediaEditModal`, enrutar `ensureDynamicAbreviaturasLoaded` vía `fetchAbreviaturas` con reintento tras fallo y `credentials: 'include'` en llamadas JSON de `dictionaryApi` (preservando la invariante de `/stream`) + `resolveApiAssetUrl` en `posterUrl`/`streamUrl`, alinear RBAC UI ↔ Backend (`AdminAbreviaturasModal`, `TaxonomyMediaSection`, `RevisionPage`, `SentidoEditorPage`, `/admin/dashboard` y `PapeleraPage`) y completar invalidaciones de React Query en `useAdmin.ts` retirando claves fantasma (`['admin','governance']`, `['abreviaturas']`) (PR #74) ([d7c2351](https://github.com/TuMyXx93/misak-dictionary/commit/d7c2351))
+
+
+### Documentacion
+
+* **shared:** sincronizar documentos canónicos (`README.md`, `docs/CURRENT-STATE.md`, `docs/project.md`, `apps/backend-service/README.md`, `apps/web-client/README.md`) y métricas verificadas (`1.563` pruebas unitarias/API = `828` frontend en `111` suites + `735` backend en `94` suites, bundle principal `76,683` bytes / `-68.36 %` vs. baseline, `8/8` `.woff2` `Andika`, Biome `518` archivos) para `v0.9.2` manteniendo `ZERO_LEAKS_OK`
+
 ## [0.9.1](https://github.com/TuMyXx93/misak-dictionary/compare/v0.9.0...v0.9.1) (2026-12-18)
 
 

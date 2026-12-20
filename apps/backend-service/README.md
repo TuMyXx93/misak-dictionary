@@ -1,7 +1,7 @@
 # Backend Service — Diccionario Misak
 
-**Última Actualización**: 2026-12-18  
-**Versión**: `0.9.1`  
+**Última Actualización**: 2026-12-20  
+**Versión**: `0.9.2`  
 **Paquete**: `@misak/backend-service`
 
 Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado sobre **Fastify 5**, **Prisma 7** y **PostgreSQL 18** bajo principios estrictos de **Clean Architecture** y **ESM** en TypeScript 5.9.
@@ -18,7 +18,7 @@ Servicio API HTTP del **Diccionario Misak** (`Wamtɵrmarɵpik`), implementado so
 | **Seguridad & Auth** | `@node-rs/argon2` · `jsonwebtoken` · `bcryptjs` | Hashing primario **Argon2id** (parámetros OWASP); `bcryptjs` reservado exclusivamente para verificación y rehash transparente de hashes heredados en login; access token JWT HS256 (15 min) + refresh token opaco en cookie `HttpOnly` (7 días) con rotación *single-flight* |
 | **Validación & Config** | Zod `4.3` · `yaml` `2.9` | Validación tipada de variables de entorno al arranque (`src/shared/config/env.ts`), DTOs HTTP y manifiestos de taxonomía/léxico |
 | **Medios & Imágenes** | `sharp` | Auto-rotación `.rotate()`, stripping EXIF/GPS/IPTC, bloqueo SVG y generación de 4 perfiles WebP (`thumb_320`, `card_640`, `medium_1024`, `hero_1600`) |
-| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `727` pruebas unitarias/API aisladas en `94` suites con cobertura V8 (`> 87 %` stmts / `> 88 %` lines) y `5` suites de integración (`32` tests) contra contenedores PostgreSQL 18 reales |
+| **Testing** | Vitest `4.1` · `@testcontainers/postgresql` | `735` pruebas unitarias/API aisladas en `94` suites con cobertura V8 (`> 87 %` stmts / `> 88 %` lines) y `5` suites de integración (`32` tests) contra contenedores PostgreSQL 18 reales |
 
 ---
 
@@ -87,7 +87,7 @@ apps/backend-service/
 
 | Método | Ruta | Acceso | Descripción |
 | --- | --- | --- | --- |
-| `GET` | `/` | Público | Metadatos del servicio, versión (`0.9.1`) e índice de prefijos |
+| `GET` | `/` | Público | Metadatos del servicio, versión (`0.9.2`) e índice de prefijos |
 | `GET` / `HEAD` | `/health` | Público (exento de `edgeProxyGuard` y `@fastify/rate-limit`) | Liveness puro de proceso y `uptime` (sin consultar PostgreSQL) |
 | `GET` | `/health/ready` | Protegido por `edgeProxyGuard` | Readiness real contra PostgreSQL (`200` / `503`) |
 | `GET` | `/api/public/status` | Público (`no-store`) | Estado efectivo de `PUBLIC_ACCESS_ENABLED` e indicación editorial |
@@ -112,7 +112,7 @@ apps/backend-service/
 | `GET` | `/api/dictionary/semantic-fields/slug/:slug` | Público | Detalle jerárquico, portadas/galerías y sentidos publicados de un campo por `slug` |
 | `GET` | `/api/dictionary/semantic-fields/:id` | Público | Detalle jerárquico y portadas/galerías de un campo semántico por `id` |
 | `GET` | `/api/dictionary/words/search` | Público | Buscador híbrido multinivel (`>= 1` car) sobre taxonomía (`nivel 1..4`, acotada a `page = 1`) y léxico (`nivel 5`) con RRF y clave compuesta `resultKey` (`Spec 016`) |
-| `GET` | `/api/dictionary/abbreviations` | Público | Catálogo dinámico de abreviaturas gramaticales activas |
+| `GET` | `/api/dictionary/abreviaturas` | Público | Catálogo dinámico de abreviaturas gramaticales activas |
 | `GET` | `/api/dictionary/words/modelo1/:id` | Público (legado Opción B) | Lectura residual de compatibilidad previa a `Spec 012` |
 | `GET` | `/api/dictionary/words/modelo2/:id` | Público (legado Opción B) | Lectura residual de compatibilidad previa a `Spec 012` |
 | `GET` | `/api/media/:uuid/meta` | Público | Metadatos públicos de un recurso multimedia validado |
@@ -123,7 +123,7 @@ apps/backend-service/
 | Prefijo | Operaciones principales | Permiso / Guard requerido |
 | --- | --- | --- |
 | `/api/admin/dictionary/sentidos` | `GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `DELETE /:id` (papelera), `POST /:id/ratificar`, `POST /:id/revertir` | `dictionary:read`, `dictionary:write`, `dictionary:delete`, `taxonomy:ratify`, `taxonomy:revert` |
-| `/api/admin/abbreviations` | `GET /`, `POST /`, `PATCH /:id`, `DELETE /:id` (bloqueo `409` si está en uso en sentidos activos) | `dictionary:read`, `dictionary:write` |
+| `/api/admin/dictionary/abreviaturas` | `GET /`, `POST /`, `PATCH /:id`, `DELETE /:id` (bloqueo `409` si está en uso en sentidos activos) | `dictionary:read`, `dictionary:write`, `dictionary:delete` |
 | `/api/admin/dictionary/taxonomia` | CRUD de campos/subcampos/microcampos (OCC `version` + `409`) y `/api/admin/dictionary/taxonomia/:nivel/:id/medios*` (portada única y galería con estado `heroSlide`) | `dictionary:read`, `dictionary:write`, `dictionary:delete`, `media:write`, `taxonomy:ratify` |
 | `/api/admin/home` | `hero-slides` (`GET`, `POST`, `PATCH`, `PUT /reordenar`, `POST /:id/ratificar`, `DELETE`) con `origenTaxonomia` y unicidad `409`; `slots` (`GET`, `PATCH /:id`) | `media:read/write`, `taxonomy:ratify`, `settings:manage` |
 | `/api/admin/governance` | `GET /progreso`, `POST /nodos/:nivel/:id/ratificar`, `POST /nodos/:nivel/:id/ratificar-lote`, `POST /ratificar-lote/:nivel/:id` | `dictionary:read`, `taxonomy:ratify` |

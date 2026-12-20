@@ -11,6 +11,8 @@ import {
   getAbreviaturaInfo,
   getDynamicAbreviaturasCatalog,
   parseComposedAbreviatura,
+  refreshDynamicAbreviaturasCatalog,
+  resetDynamicAbreviaturasCache,
   setDynamicAbreviaturasCatalog,
   subscribeAbreviaturasCatalog,
 } from './abreviaturas';
@@ -21,15 +23,22 @@ describe('Catálogo y resolución de abreviaturas', () => {
   });
 
   afterEach(() => {
-    // Restaurar catálogo oficial por defecto
+    // Restaurar catálogo oficial por defecto y estado de caché
     setDynamicAbreviaturasCatalog(ABREVIATURAS_OFICIALES);
+    resetDynamicAbreviaturasCache();
   });
 
   describe('ABREVIATURAS_OFICIALES', () => {
-    it('contiene exactamente las 41 abreviaturas normativas del PDF', () => {
-      expect(ABREVIATURAS_OFICIALES).toHaveLength(41);
-      expect(ABREVIATURAS_OFICIALES.find((a) => a.codigo === 's.')).toBeDefined();
-      expect(ABREVIATURAS_OFICIALES.find((a) => a.codigo === 'O. S. E. A. P. I.')).toBeDefined();
+    it('contiene exactamente las 46 abreviaturas oficiales (PDF + corpus v1)', () => {
+      expect(ABREVIATURAS_OFICIALES).toHaveLength(46);
+      const codigos = ABREVIATURAS_OFICIALES.map((a) => a.codigo);
+      expect(codigos).toContain('s.');
+      expect(codigos).toContain('O. S. E. A. P. I.');
+      expect(codigos).toContain('loc. adv.');
+      expect(codigos).toContain('entom.');
+      expect(codigos).toContain('polit.');
+      expect(codigos).toContain('gén.');
+      expect(codigos).toContain('s.c.');
     });
   });
 
@@ -62,6 +71,16 @@ describe('Catálogo y resolución de abreviaturas', () => {
       const custom = [{ codigo: 'custom.', etiquetaCompleta: 'Abreviatura personalizada' }];
       const info = getAbreviaturaInfo('custom.', custom);
       expect(info?.etiquetaCompleta).toBe('Abreviatura personalizada');
+    });
+
+    it('distingue loc. adv. (Locución adverbial) de loc. adv. l. (Locución adverbial de lugar)', () => {
+      const locAdv = getAbreviaturaInfo('loc. adv.');
+      expect(locAdv?.codigo).toBe('loc. adv.');
+      expect(locAdv?.etiquetaCompleta).toBe('Locución adverbial');
+
+      const locAdvL = getAbreviaturaInfo('loc. adv. l.');
+      expect(locAdvL?.codigo).toBe('loc. adv. l.');
+      expect(locAdvL?.etiquetaCompleta).toBe('Locución adverbial de lugar');
     });
 
     it('retorna null cuando el código no existe en el catálogo', () => {
@@ -130,8 +149,47 @@ describe('Catálogo y resolución de abreviaturas', () => {
       expect(getDynamicAbreviaturasCatalog()).toEqual(initial);
     });
 
-    it('ensureDynamicAbreviaturasLoaded no lanza errores al ejecutarse', () => {
-      expect(() => ensureDynamicAbreviaturasLoaded()).not.toThrow();
+    it('ensureDynamicAbreviaturasLoaded reintenta tras un fallo (503) y resincroniza con refreshDynamicAbreviaturasCatalog', async () => {
+      resetDynamicAbreviaturasCache();
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+          json: async () => ({ message: 'Restricted' }),
+        } as unknown as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => [
+            { codigo: 'dyn.', etiquetaCompleta: 'Dinámica desde API', activo: true },
+          ],
+        } as unknown as Response);
+
+      ensureDynamicAbreviaturasLoaded();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/api/dictionary/abreviaturas'),
+        expect.objectContaining({ credentials: 'include' }),
+      );
+
+      // Tras el 503 no debe quedar bloqueado: debe reintentar
+      ensureDynamicAbreviaturasLoaded();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(getAbreviaturaInfo('dyn.')?.etiquetaCompleta).toBe('Dinámica desde API');
+
+      // refreshDynamicAbreviaturasCatalog resincroniza desde API
+      fetchSpy.mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          { codigo: 'dyn2.', etiquetaCompleta: 'Actualizada desde API', activo: true },
+        ],
+      } as unknown as Response);
+
+      await refreshDynamicAbreviaturasCatalog();
+      expect(getAbreviaturaInfo('dyn2.')?.etiquetaCompleta).toBe('Actualizada desde API');
     });
   });
 });

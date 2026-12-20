@@ -170,8 +170,9 @@ export function toLightboxMediaItem(
           baseSrc,
         )
       : baseSrc;
-  const posterUrl =
+  const posterUrlRaw =
     media.posterUrl ?? (media.posterUuid ? `/api/media/${media.posterUuid}/stream` : null);
+  const posterUrl = posterUrlRaw ? resolveApiAssetUrl(posterUrlRaw) : null;
   const defaultPrefix =
     media.tipo === 'video'
       ? `Video cultural de ${fallbackTitle}`
@@ -289,7 +290,7 @@ export const SectionMediaShowcase = ({
                     items: [
                       {
                         tipo: 'imagen',
-                        src: imagen,
+                        src: resolveApiAssetUrl(imagen),
                         alt: `Ilustración de la sección ${title}`,
                       },
                     ],

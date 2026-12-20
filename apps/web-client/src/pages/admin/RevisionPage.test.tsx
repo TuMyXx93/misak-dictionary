@@ -358,4 +358,39 @@ describe('RevisionPage (T-045, R-011, R-013, R-014, R-025)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent(/ratificado exitosamente/i);
     });
   });
+
+  it('respeta RBAC: deshabilita useAdminSentidos sin dictionary:read y oculta enlaces sin permiso', async () => {
+    useAuthStore.getState().setSession(
+      {
+        userId: 'rev-no-dict',
+        email: 'rev2@namtrik.org',
+        roles: ['media_viewer'],
+        permissions: ['taxonomy:ratify', 'media:read'],
+      },
+      'token-rev-2',
+    );
+
+    renderComponent();
+
+    expect(useAdminModule.useAdminSentidos).toHaveBeenCalledWith(expect.any(Object), {
+      enabled: false,
+    });
+
+    await userEvent.click(screen.getByRole('tab', { name: /medios culturales por ratificar/i }));
+    expect(screen.queryByRole('link', { name: /C4\.S6\.E040/i })).toBeNull();
+    expect(screen.getByText(/C4\.S6\.E040 · Pisindɵ/)).toBeInTheDocument();
+
+    useAuthStore.getState().setSession(
+      {
+        userId: 'rev-no-portada',
+        email: 'rev3@namtrik.org',
+        roles: ['analytics_viewer'],
+        permissions: ['dictionary:read', 'media:read'],
+      },
+      'token-rev-3',
+    );
+
+    await userEvent.click(screen.getByRole('tab', { name: /slides del hero/i }));
+    expect(screen.queryByRole('link', { name: /ver en portada/i })).toBeNull();
+  });
 });

@@ -2,10 +2,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AudioPlayerProvider } from '@/contexts/AudioPlayerContext';
 import { resolveBilingualTitle } from '@/types/semanticField';
+import { resolveApiAssetUrl } from '@/utils/mediaUrl';
 import {
   getCulturalResourceAdapter,
   registerCulturalResourceAdapter,
   SectionMediaShowcase,
+  toLightboxMediaItem,
 } from './CulturalResourceRegistry';
 
 describe('CulturalResourceRegistry & resolveBilingualTitle', () => {
@@ -128,5 +130,30 @@ describe('CulturalResourceRegistry & resolveBilingualTitle', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar visor de imagen cultural' }));
     expect(document.activeElement).toBe(secondThumb);
+  });
+
+  it('toLightboxMediaItem normaliza posterUrl y posterUuid con resolveApiAssetUrl', () => {
+    const withPosterUuid = toLightboxMediaItem(
+      {
+        uuid: 'vid-1',
+        tipo: 'video',
+        proposito: 'recorrido_territorial',
+        streamUrl: '/api/media/vid-1/stream',
+        posterUuid: 'poster-1',
+      },
+      'Ya',
+    );
+    expect(withPosterUuid.posterUrl).toBe(resolveApiAssetUrl('/api/media/poster-1/stream'));
+
+    const withRelativePoster = toLightboxMediaItem(
+      {
+        uuid: 'vid-2',
+        tipo: 'video',
+        proposito: 'recorrido_territorial',
+        posterUrl: '/api/media/poster-2/stream',
+      },
+      'Ya',
+    );
+    expect(withRelativePoster.posterUrl).toBe(resolveApiAssetUrl('/api/media/poster-2/stream'));
   });
 });

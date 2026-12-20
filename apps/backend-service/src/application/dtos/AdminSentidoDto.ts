@@ -23,6 +23,18 @@ const FormaNamtrikInputSchema = z.object({
   etiquetaOriginal: z.string().max(255).nullable().optional(),
 });
 
+const UpdateFormaNamtrikInputSchema = z.object({
+  id: z.string().optional(),
+  orden: z.number().int().positive().optional(),
+  lema: z.string().min(1).max(255),
+  acepcionHomonima: z.number().int().positive().nullable().optional(),
+  categoriaGramatical: z.string().max(100).nullable().optional(),
+  variante: z.string().max(100).nullable().optional(),
+  esNeologismo: z.boolean().optional(),
+  rasgosGramaticales: z.array(z.string()).optional(),
+  etiquetaOriginal: z.string().max(255).nullable().optional(),
+});
+
 export const CreateSentidoSchema = z.object({
   ubicacion: UbicacionSentidoSchema,
   tipo: z.enum(['estandar', 'dialogico']).optional().default('estandar'),
@@ -43,7 +55,7 @@ export type CreateSentidoDTO = z.infer<typeof CreateSentidoSchema>;
 export const UpdateSentidoSchema = z.object({
   version: z.number().int().positive('La versión es obligatoria para control de concurrencia'),
   tipo: z.enum(['estandar', 'dialogico']).optional(),
-  formas: z.array(FormaNamtrikInputSchema).min(1).optional(),
+  formas: z.array(UpdateFormaNamtrikInputSchema).min(1).optional(),
   espanolGlosa: z.string().min(1).optional(),
   espanolExplicacion: z.string().nullable().optional(),
   namtrikContexto: z.string().nullable().optional(),

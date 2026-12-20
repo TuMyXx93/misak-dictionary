@@ -9,14 +9,19 @@ import { ABREVIATURAS_OFICIALES } from '@/constants/abreviaturas';
 import { AbbreviationBadge } from './AbbreviationBadge';
 
 describe('AbbreviationBadge', () => {
-  it('contiene exactamente las 41 abreviaturas oficiales de Abreviaturas.pdf sin adj. cal. ni mamíf.', () => {
-    expect(ABREVIATURAS_OFICIALES).toHaveLength(41);
+  it('contiene exactamente las 46 abreviaturas oficiales (Abreviaturas.pdf + corpus v1) sin adj. cal. ni mamíf.', () => {
+    expect(ABREVIATURAS_OFICIALES).toHaveLength(46);
     const codigos = ABREVIATURAS_OFICIALES.map((a) => a.codigo);
     expect(codigos).not.toContain('adj. cal.');
     expect(codigos).not.toContain('mamíf.');
     expect(codigos).toContain('cal.');
     expect(codigos).toContain('s.');
     expect(codigos).toContain('Zool.');
+    expect(codigos).toContain('loc. adv.');
+    expect(codigos).toContain('entom.');
+    expect(codigos).toContain('polit.');
+    expect(codigos).toContain('gén.');
+    expect(codigos).toContain('s.c.');
   });
 
   it('renderiza el código de la abreviatura oficial', () => {

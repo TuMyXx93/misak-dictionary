@@ -375,7 +375,7 @@ export function AdminAbreviaturasModal({
                           Editar
                         </AdminButton>
                       )}
-                      {(canDelete || canWrite) && (
+                      {canDelete && (
                         <AdminButton
                           type="button"
                           variant="danger"

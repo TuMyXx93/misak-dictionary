@@ -830,9 +830,12 @@ export class ManageTaxonomiaUseCase {
         throw new AppError('Microcampo no encontrado', 404);
       }
 
-      const normNamtrik = dto.namtrikTermino
-        ? normalizarNamtrik(dto.namtrikTermino).valor
-        : undefined;
+      const normNamtrik: string | null | undefined =
+        dto.namtrikTermino === undefined
+          ? undefined
+          : dto.namtrikTermino === null || dto.namtrikTermino.trim() === ''
+            ? null
+            : normalizarNamtrik(dto.namtrikTermino).valor;
 
       const editorialPayload = buildEditorialPayload(dto, normNamtrik);
 

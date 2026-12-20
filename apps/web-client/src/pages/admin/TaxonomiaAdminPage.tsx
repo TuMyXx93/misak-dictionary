@@ -44,6 +44,8 @@ export function TaxonomiaAdminPage() {
   const { hasPermission } = useAuthStore();
   const canWrite = hasPermission(PERMISSIONS.DICCIONARIO_ESCRIBIR);
   const canManageHero = hasPermission(PERMISSIONS.MEDIOS_ESCRIBIR);
+  const canUploadMedia = hasPermission(PERMISSIONS.MEDIOS_ESCRIBIR);
+  const canReadMedia = hasPermission(PERMISSIONS.MEDIOS_LEER);
   const canDelete = hasPermission(PERMISSIONS.DICCIONARIO_BORRAR);
   const canRatify = hasPermission(PERMISSIONS.TAXONOMIA_RATIFICAR);
 
@@ -173,6 +175,12 @@ export function TaxonomiaAdminPage() {
   const handleSaveNode = async () => {
     setFormError(null);
     setFeedbackMessage(null);
+    const activeLevel = modalMode === 'create' ? modalLevel : editingNode?.nivel;
+    const requiresNamtrik = activeLevel === 'campo' || activeLevel === 'subcampo';
+    if (requiresNamtrik && !formNamtrikTermino.trim()) {
+      setFormError('El término en Namtrik es obligatorio para campos y subcampos.');
+      return;
+    }
     if (!formEspanolTermino.trim()) {
       setFormError('El término en castellano es obligatorio.');
       return;
@@ -185,7 +193,9 @@ export function TaxonomiaAdminPage() {
     const payload: Record<string, unknown> = {
       codigo: formCodigo.trim(),
       slug: formSlug.trim(),
-      namtrikTermino: formNamtrikTermino.trim() || null,
+      namtrikTermino: requiresNamtrik
+        ? formNamtrikTermino.trim()
+        : formNamtrikTermino.trim() || null,
       espanolTermino: formEspanolTermino.trim(),
       namtrikDescripcion: formNamtrikDescripcion.trim() || null,
       espanolDescripcion: formEspanolDescripcion.trim() || null,
@@ -672,7 +682,13 @@ export function TaxonomiaAdminPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <AdminFieldLabel htmlFor="form-nodo-namtrik">Término (Namtrik)</AdminFieldLabel>
+              <AdminFieldLabel htmlFor="form-nodo-namtrik">
+                Término (Namtrik){' '}
+                {((modalMode === 'create' ? modalLevel : editingNode?.nivel) === 'campo' ||
+                  (modalMode === 'create' ? modalLevel : editingNode?.nivel) === 'subcampo') && (
+                  <span className="text-[#E52D6D]">*</span>
+                )}
+              </AdminFieldLabel>
               <CampoNamtrik
                 id="form-nodo-namtrik"
                 value={formNamtrikTermino}
@@ -760,6 +776,8 @@ export function TaxonomiaAdminPage() {
               nodoLabel={`${editingNode.codigo} — ${editingNode.espanolTermino}`}
               nodeVersion={editingNode.version}
               canWrite={canWrite}
+              canUploadMedia={canUploadMedia}
+              canReadMedia={canReadMedia}
               canManageHero={canManageHero}
             />
           )}

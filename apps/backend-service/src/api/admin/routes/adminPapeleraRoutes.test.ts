@@ -86,7 +86,10 @@ describe('adminPapeleraRoutes — Acceso acotado de media_admin (Spec 017 R-005)
 
     const res = await app.inject({ method: 'GET', url: '/' });
     expect(res.statusCode).toBe(200);
-    expect(mockListar).toHaveBeenCalledWith({ soloMedios: true });
+    expect(mockListar).toHaveBeenCalledWith({
+      incluirDiccionario: false,
+      incluirMedios: true,
+    });
     expect(res.json()).toHaveLength(1);
     expect(res.json()[0].nivel).toBe('medio');
   });
@@ -113,5 +116,30 @@ describe('adminPapeleraRoutes — Acceso acotado de media_admin (Spec 017 R-005)
 
     const res = await app.inject({ method: 'GET', url: '/' });
     expect(res.statusCode).toBe(403);
+  });
+
+  it('acota a admin (solo dictionary:delete sin media:delete) a entidades de diccionario', async () => {
+    mockPermissions = [PERMISSIONS.DICCIONARIO_BORRAR];
+    mockListar.mockResolvedValue([]);
+
+    const resList = await app.inject({ method: 'GET', url: '/' });
+    expect(resList.statusCode).toBe(200);
+    expect(mockListar).toHaveBeenCalledWith({
+      incluirDiccionario: true,
+      incluirMedios: false,
+    });
+
+    const resMedio = await app.inject({ method: 'POST', url: '/medio/7/restaurar' });
+    expect(resMedio.statusCode).toBe(403);
+    expect(mockRestaurar).not.toHaveBeenCalled();
+
+    mockRestaurar.mockResolvedValueOnce(undefined);
+    const resSentido = await app.inject({ method: 'POST', url: '/sentido/15/restaurar' });
+    expect(resSentido.statusCode).toBe(204);
+    expect(mockRestaurar).toHaveBeenCalledWith(
+      'sentido',
+      15n,
+      expect.objectContaining({ userId: 10n }),
+    );
   });
 });

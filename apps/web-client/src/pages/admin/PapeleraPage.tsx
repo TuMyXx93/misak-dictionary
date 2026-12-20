@@ -207,8 +207,7 @@ export function PapeleraPage() {
                     const dias = getDiasEliminado(item.deletedAt);
                     const canPurgeItem = isSuperAdmin && dias >= 30;
                     const itemLevel = item.nivel ?? item.tipo;
-                    const canRestoreItem =
-                      itemLevel === 'medio' ? canDeleteDict || canDeleteMedia : canDeleteDict;
+                    const canRestoreItem = itemLevel === 'medio' ? canDeleteMedia : canDeleteDict;
 
                     return (
                       <tr
