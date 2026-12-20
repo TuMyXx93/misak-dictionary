@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AssignTaxonomyMediaSchema,
   CreateCampoSchema,
   CreateMicrocampoSchema,
   CreateSubcampoSchema,
@@ -66,5 +67,15 @@ describe('AdminTaxonomiaDto — Validación segura del campo imagen (Spec 017 R-
         }).success,
       ).toBe(true);
     }
+  });
+
+  it('AssignTaxonomyMediaSchema deja focalX y focalY como undefined cuando se omiten', () => {
+    const parsed = AssignTaxonomyMediaSchema.parse({
+      medioId: '42',
+      rol: 'portada',
+    });
+    expect(parsed.focalX).toBeUndefined();
+    expect(parsed.focalY).toBeUndefined();
+    expect(parsed.caption).toBeUndefined();
   });
 });

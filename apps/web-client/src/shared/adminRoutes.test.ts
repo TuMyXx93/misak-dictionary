@@ -113,4 +113,14 @@ describe('adminRoutes — Matriz de 6 roles en /admin/portada (Spec 018 R-004)',
     };
     expect(canAccessAdminPath(user, '/admin/portada')).toBe(expectedPortada);
   });
+
+  it('exige dictionary:read para /admin/dashboard (no basta con audit:read)', () => {
+    const auditorOnly: AdminUserLike = {
+      userId: '200',
+      roles: ['auditor'],
+      permissions: [PERMISSIONS.AUDITORIA_LEER],
+    };
+    expect(canAccessAdminPath(auditorOnly, '/admin/dashboard')).toBe(false);
+    expect(resolveFirstAllowedRoute(auditorOnly)).toBe('/admin/auditoria');
+  });
 });

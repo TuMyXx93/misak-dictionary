@@ -245,4 +245,50 @@ describe('PapeleraPage (T-047, R-016, R-017)', () => {
     expect(restoreButtons).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /^purgar$/i })).toBeNull();
   });
+
+  it('oculta Restaurar en medios para admin con dictionary:delete pero sin media:delete', () => {
+    useAuthStore.getState().setSession(
+      {
+        userId: 'dict-admin',
+        email: 'admin@namtrik.org',
+        roles: ['admin'],
+        permissions: ['dictionary:read', 'dictionary:delete'],
+      },
+      'token-admin',
+    );
+
+    vi.mocked(useAdminModule.usePapelera).mockReturnValue({
+      data: {
+        items: [
+          {
+            id: 'med-9',
+            codigo: 'MED-9',
+            tipo: 'medio',
+            nivel: 'medio',
+            lema: 'kɵtɵ.mp3',
+            glosa: 'Pronunciación',
+            deletedAt: date40DaysAgo,
+          },
+          {
+            id: 'sen-1',
+            codigo: 'C1.E001',
+            tipo: 'sentido',
+            nivel: 'sentido',
+            lema: 'ya',
+            glosa: 'casa',
+            deletedAt: date40DaysAgo,
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof useAdminModule.usePapelera>);
+
+    render(<PapeleraPage />);
+
+    const restoreButtons = screen.getAllByRole('button', { name: /^restaurar$/i });
+    expect(restoreButtons).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /^purgar$/i })).toBeNull();
+  });
 });

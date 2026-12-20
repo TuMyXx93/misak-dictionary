@@ -17,21 +17,31 @@ export const KEY_PUBLIC_ACCESS_ENABLED = 'PUBLIC_ACCESS_ENABLED';
 export const KEY_HOME_HERO_CONFIG = 'HOME_HERO_CONFIG';
 export const CACHE_TTL_MS = 30_000; // 30 segundos
 
+const HomeHeroConfigBaseSchema = z.object({
+  autoRotateEnabled: z.boolean(),
+  intervalSeconds: z.number().int().min(5).max(30),
+  transitionDurationMs: z.number().int().min(250).max(1200),
+  transitionStyle: z.enum(['crossfade', 'subtle-zoom', 'none']),
+  pauseOnHoverOrFocus: z.boolean(),
+  showIndicators: z.boolean(),
+  showCreditsChip: z.boolean(),
+});
+
 export const HomeHeroConfigSchema = z.object({
-  autoRotateEnabled: z.boolean().default(true),
-  intervalSeconds: z.number().int().min(5).max(30).default(8),
-  transitionDurationMs: z.number().int().min(250).max(1200).default(700),
-  transitionStyle: z.enum(['crossfade', 'subtle-zoom', 'none']).default('crossfade'),
-  pauseOnHoverOrFocus: z.boolean().default(true),
-  showIndicators: z.boolean().default(true),
-  showCreditsChip: z.boolean().default(false),
+  autoRotateEnabled: HomeHeroConfigBaseSchema.shape.autoRotateEnabled.default(true),
+  intervalSeconds: HomeHeroConfigBaseSchema.shape.intervalSeconds.default(8),
+  transitionDurationMs: HomeHeroConfigBaseSchema.shape.transitionDurationMs.default(700),
+  transitionStyle: HomeHeroConfigBaseSchema.shape.transitionStyle.default('crossfade'),
+  pauseOnHoverOrFocus: HomeHeroConfigBaseSchema.shape.pauseOnHoverOrFocus.default(true),
+  showIndicators: HomeHeroConfigBaseSchema.shape.showIndicators.default(true),
+  showCreditsChip: HomeHeroConfigBaseSchema.shape.showCreditsChip.default(false),
 });
 
 export type HomeHeroConfig = z.infer<typeof HomeHeroConfigSchema>;
 
 export const DEFAULT_HOME_HERO_CONFIG: HomeHeroConfig = HomeHeroConfigSchema.parse({});
 
-export const UpdateHomeHeroConfigSchema = HomeHeroConfigSchema.partial().extend({
+export const UpdateHomeHeroConfigSchema = HomeHeroConfigBaseSchema.partial().extend({
   version: z.number().int().min(1),
 });
 
@@ -227,9 +237,12 @@ export class SystemSettingsService {
       const currentConfig = existing
         ? parseStoredHomeHeroConfig(existing.value)
         : { ...DEFAULT_HOME_HERO_CONFIG };
+      const definedPatch = Object.fromEntries(
+        Object.entries(patch).filter(([, value]) => value !== undefined),
+      );
       const nextConfig = HomeHeroConfigSchema.parse({
         ...currentConfig,
-        ...patch,
+        ...definedPatch,
       });
       const ahora = new Date();
 

@@ -432,5 +432,48 @@ describe('dictionaryApi adapters (R-026)', () => {
         globalThis.fetch = originalFetch;
       }
     });
+
+    it('envía credentials: "include" en getJson y fetchPublicStatus y resuelve URLs de medios', async () => {
+      const calls: Array<{ url: string; init?: RequestInit }> = [];
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = async (input, init) => {
+        calls.push({ url: String(input), init });
+        return {
+          ok: true,
+          json: async () => [],
+        } as unknown as Response;
+      };
+
+      try {
+        const { fetchAbreviaturas, fetchPublicStatus } = await import('./dictionaryApi');
+        await fetchAbreviaturas();
+        await fetchPublicStatus();
+
+        expect(calls[0]?.url).toContain('/api/dictionary/abreviaturas');
+        expect(calls[0]?.init?.credentials).toBe('include');
+        expect(calls[1]?.url).toContain('/api/public/status');
+        expect(calls[1]?.init?.credentials).toBe('include');
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+
+      const term = toTerm({
+        id: 's-media',
+        posicion: 1,
+        namtrikTermino: 'Ya',
+        espanolTermino: 'Casa',
+        medios: [
+          {
+            uuid: 'vid-uuid-1',
+            tipo: 'video',
+            proposito: 'recorrido_territorial',
+            streamUrl: '/api/media/vid-uuid-1/stream',
+            posterUuid: 'poster-uuid-1',
+          },
+        ],
+      });
+      expect(term.medios?.[0]?.streamUrl).toContain('/api/media/vid-uuid-1/stream');
+      expect(term.medios?.[0]?.posterUrl).toContain('/api/media/poster-uuid-1/stream');
+    });
   });
 });

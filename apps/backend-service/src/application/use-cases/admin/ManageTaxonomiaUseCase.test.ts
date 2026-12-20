@@ -674,5 +674,82 @@ describe('ManageTaxonomiaUseCase (Spec 012 v0.2.0 - Protección Jerárquica 409)
         code: 'VERSION_CONFLICT',
       });
     });
+
+    it('actualizarMicrocampo permite null explícito en namtrikTermino y dispara R-010 si estaba ratificado', async () => {
+      const updateManyMock = vi.fn().mockResolvedValue({ count: 1 });
+      const txAudit = { recordInTx: vi.fn().mockResolvedValue(undefined) };
+      const txPrisma = {
+        ...mockPrisma,
+        $transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(txPrisma)),
+        microcampo: {
+          ...mockPrisma.microcampo,
+          findUnique: vi
+            .fn()
+            .mockResolvedValueOnce({
+              id: 10n,
+              codigo: 'C1.S1.M1',
+              namtrikTermino: 'Wammera',
+              espanolTermino: 'Lengua',
+              estado: 'ratificado',
+              version: 2,
+              deletedAt: null,
+            })
+            .mockResolvedValueOnce({
+              id: 10n,
+              codigo: 'C1.S1.M1',
+              namtrikTermino: null,
+              espanolTermino: 'Lengua',
+              estado: 'borrador',
+              version: 3,
+              deletedAt: null,
+            }),
+          updateMany: updateManyMock,
+        },
+      };
+      const txUseCase = new ManageTaxonomiaUseCase(
+        txPrisma as unknown as PrismaClient,
+        txAudit as unknown as AuditService,
+      );
+
+      await txUseCase.actualizarMicrocampo('10', { namtrikTermino: null, version: 2 }, mockActor);
+
+      expect(updateManyMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 10n, version: 2, deletedAt: null },
+          data: expect.objectContaining({
+            namtrikTermino: null,
+            estado: 'borrador',
+            ratificadoPorId: null,
+            ratificadoAt: null,
+          }),
+        }),
+      );
+
+      // Con undefined no incluye namtrikTermino en el payload de actualización
+      updateManyMock.mockClear();
+      txPrisma.microcampo.findUnique
+        .mockResolvedValueOnce({
+          id: 10n,
+          codigo: 'C1.S1.M1',
+          namtrikTermino: 'Wammera',
+          espanolTermino: 'Lengua',
+          estado: 'borrador',
+          version: 3,
+          deletedAt: null,
+        })
+        .mockResolvedValueOnce({
+          id: 10n,
+          codigo: 'C1.S1.M1',
+          namtrikTermino: 'Wammera',
+          espanolTermino: 'Lengua',
+          estado: 'borrador',
+          version: 4,
+          deletedAt: null,
+        });
+
+      await txUseCase.actualizarMicrocampo('10', { version: 3 }, mockActor);
+      const secondCallData = updateManyMock.mock.calls[0]?.[0]?.data as Record<string, unknown>;
+      expect(secondCallData).not.toHaveProperty('namtrikTermino');
+    });
   });
 });

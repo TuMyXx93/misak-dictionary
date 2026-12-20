@@ -27,6 +27,13 @@ function canManageDictionaryTrash(request: FastifyRequest): boolean {
   return Boolean(request.user?.roles?.includes('super_admin'));
 }
 
+function canManageMediaTrash(request: FastifyRequest): boolean {
+  if (request.userPermissions) {
+    return request.userPermissions.includes(PERMISSIONS.MEDIOS_BORRAR);
+  }
+  return Boolean(request.user?.roles?.includes('super_admin'));
+}
+
 const PapeleraParamsSchema = z.object({
   nivel: z.enum(NIVELES_PAPELERA),
   id: z
@@ -59,9 +66,11 @@ export async function adminPapeleraRoutes(fastify: FastifyInstance) {
 
   fastify.get('/', async (request) => {
     const canDictionary = canManageDictionaryTrash(request);
-    const listado = canDictionary
-      ? await papeleraUseCase.listar()
-      : await papeleraUseCase.listar({ soloMedios: true });
+    const canMedia = canManageMediaTrash(request);
+    const listado = await papeleraUseCase.listar({
+      incluirDiccionario: canDictionary,
+      incluirMedios: canMedia,
+    });
     const items = listado.map((it) => ({
       ...it,
       tipo: it.nivel,
@@ -77,8 +86,12 @@ export async function adminPapeleraRoutes(fastify: FastifyInstance) {
     idBigInt: bigint,
     actor: ActorAuditoria,
     canDictionary: boolean,
+    canMedia: boolean,
     reply: FastifyReply,
   ) => {
+    if (nivelStr === 'medio' && !canMedia) {
+      throw new AppError('No tienes permiso para restaurar medios culturales de la papelera', 403);
+    }
     if (!canDictionary && nivelStr && nivelStr !== 'medio') {
       throw new AppError(
         'Solo tienes permiso para restaurar medios culturales de la papelera',
@@ -88,7 +101,9 @@ export async function adminPapeleraRoutes(fastify: FastifyInstance) {
 
     let nivel = nivelStr as (typeof NIVELES_PAPELERA)[number] | undefined;
     if (!nivel || !NIVELES_PAPELERA.includes(nivel)) {
-      const candidateLevels = canDictionary ? NIVELES_PAPELERA : (['medio'] as const);
+      const candidateLevels = NIVELES_PAPELERA.filter((n) =>
+        n === 'medio' ? canMedia : canDictionary,
+      );
       // Intentar auto-detectar nivel buscando el registro eliminado en las tablas permitidas
       for (const n of candidateLevels) {
         try {
@@ -126,6 +141,7 @@ export async function adminPapeleraRoutes(fastify: FastifyInstance) {
       parametros.data.id,
       actor,
       canManageDictionaryTrash(request),
+      canManageMediaTrash(request),
       reply,
     );
   });
@@ -151,6 +167,7 @@ export async function adminPapeleraRoutes(fastify: FastifyInstance) {
       params.data.id,
       actor,
       canManageDictionaryTrash(request),
+      canManageMediaTrash(request),
       reply,
     );
   });

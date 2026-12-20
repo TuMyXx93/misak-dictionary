@@ -8,6 +8,7 @@ import {
   KEY_PUBLIC_ACCESS_ENABLED,
   KEY_PUBLIC_ONLY_RATIFIED,
   SystemSettingsService,
+  UpdateHomeHeroConfigSchema,
 } from './SystemSettingsService.js';
 
 describe('SystemSettingsService', () => {
@@ -223,6 +224,54 @@ describe('SystemSettingsService', () => {
       statusCode: 409,
       code: 'VERSION_CONFLICT',
     });
+  });
+
+  it('UpdateHomeHeroConfigSchema no inyecta defaults y updateHomeHeroConfig parcial preserva ajustes previos personalizados', async () => {
+    const parsed = UpdateHomeHeroConfigSchema.parse({ version: 2, intervalSeconds: 15 });
+    expect(parsed).toEqual({ version: 2, intervalSeconds: 15 });
+    expect(parsed).not.toHaveProperty('autoRotateEnabled');
+    expect(parsed).not.toHaveProperty('showCreditsChip');
+    expect(parsed).not.toHaveProperty('transitionStyle');
+
+    const customCurrent = {
+      ...DEFAULT_HOME_HERO_CONFIG,
+      autoRotateEnabled: false,
+      transitionStyle: 'subtle-zoom' as const,
+      showCreditsChip: true,
+      intervalSeconds: 10,
+    };
+
+    mockPrisma.systemSetting.findUnique
+      .mockResolvedValueOnce({
+        key: KEY_HOME_HERO_CONFIG,
+        value: customCurrent,
+        version: 2,
+        updatedAt: new Date('2026-12-01T10:00:00.000Z'),
+      })
+      .mockResolvedValueOnce({
+        key: KEY_HOME_HERO_CONFIG,
+        value: { ...customCurrent, intervalSeconds: 15 },
+        version: 3,
+        updatedAt: new Date('2026-12-01T11:00:00.000Z'),
+      });
+    mockPrisma.systemSetting.updateMany.mockResolvedValue({ count: 1 });
+
+    await service.updateHomeHeroConfig(
+      { intervalSeconds: 15, autoRotateEnabled: undefined },
+      2,
+      actor,
+    );
+
+    expect(mockPrisma.systemSetting.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          value: {
+            ...customCurrent,
+            intervalSeconds: 15,
+          },
+        }),
+      }),
+    );
   });
 
   describe('PUBLIC_ACCESS_ENABLED', () => {

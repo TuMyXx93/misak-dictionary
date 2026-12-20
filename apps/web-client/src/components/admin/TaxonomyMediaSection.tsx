@@ -36,6 +36,8 @@ export interface TaxonomyMediaSectionProps {
   nodoLabel: string;
   nodeVersion?: number;
   canWrite: boolean;
+  canUploadMedia?: boolean;
+  canReadMedia?: boolean;
   canManageHero?: boolean;
 }
 
@@ -56,9 +58,13 @@ export function TaxonomyMediaSection({
   nodoLabel,
   nodeVersion,
   canWrite,
+  canUploadMedia,
+  canReadMedia,
   canManageHero,
 }: TaxonomyMediaSectionProps) {
-  const allowManageHero = canManageHero ?? canWrite;
+  const allowManageHero = Boolean(canManageHero);
+  const allowUploadMedia = Boolean(canUploadMedia);
+  const allowReadMedia = Boolean(canReadMedia);
   const {
     data: mediosData,
     isLoading,
@@ -102,7 +108,7 @@ export function TaxonomyMediaSection({
       query: pickerSearch.trim() || undefined,
       limit: 24,
     },
-    { enabled: pickerMode !== null },
+    { enabled: allowReadMedia && pickerMode !== null },
   );
 
   const isMutating =
@@ -445,24 +451,28 @@ export function TaxonomyMediaSection({
               </span>
               {canWrite && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <AdminButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setPickerMode(pickerMode === 'portada' ? null : 'portada')}
-                    disabled={isMutating}
-                  >
-                    {portada ? 'Cambiar desde DAM' : 'Seleccionar del DAM'}
-                  </AdminButton>
-                  <AdminButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setUploadTargetRol('portada')}
-                    disabled={isMutating}
-                  >
-                    Subir nueva imagen
-                  </AdminButton>
+                  {allowReadMedia && (
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setPickerMode(pickerMode === 'portada' ? null : 'portada')}
+                      disabled={isMutating}
+                    >
+                      {portada ? 'Cambiar desde DAM' : 'Seleccionar del DAM'}
+                    </AdminButton>
+                  )}
+                  {allowUploadMedia && (
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setUploadTargetRol('portada')}
+                      disabled={isMutating}
+                    >
+                      Subir nueva imagen
+                    </AdminButton>
+                  )}
                   {portada && (
                     <AdminButton
                       type="button"
@@ -582,26 +592,30 @@ export function TaxonomyMediaSection({
               <span className="text-xs font-bold uppercase tracking-wider text-[var(--admin-text-secondary)]">
                 Galería del Nodo ({galeria.length})
               </span>
-              {canWrite && (
+              {canWrite && (allowReadMedia || allowUploadMedia) && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <AdminButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setPickerMode(pickerMode === 'galeria' ? null : 'galeria')}
-                    disabled={isMutating}
-                  >
-                    + Añadir desde DAM
-                  </AdminButton>
-                  <AdminButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setUploadTargetRol('galeria')}
-                    disabled={isMutating}
-                  >
-                    + Subir imagen a galería
-                  </AdminButton>
+                  {allowReadMedia && (
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setPickerMode(pickerMode === 'galeria' ? null : 'galeria')}
+                      disabled={isMutating}
+                    >
+                      + Añadir desde DAM
+                    </AdminButton>
+                  )}
+                  {allowUploadMedia && (
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setUploadTargetRol('galeria')}
+                      disabled={isMutating}
+                    >
+                      + Subir imagen a galería
+                    </AdminButton>
+                  )}
                 </div>
               )}
             </div>

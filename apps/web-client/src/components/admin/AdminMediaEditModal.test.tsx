@@ -215,4 +215,40 @@ describe('AdminMediaEditModal (Spec 014 R-004, R-010)', () => {
     expect(descNamToolbar?.querySelector('[aria-label*="cursiva"]')).toBeTruthy();
     expect(descNamToolbar?.querySelectorAll('[aria-label*="Insertar letra"]').length).toBe(2);
   });
+
+  it('inicializa consentimiento con OR (consentimientoComunitario || consentimientoVerificado) y envía ambos sincronizados', async () => {
+    mockUpdateMutateAsync.mockResolvedValue({
+      success: true,
+      data: { ...ratifiedAudioMedia, estado: 'borrador' },
+    });
+
+    render(
+      <AdminMediaEditModal
+        isOpen
+        onClose={mockOnClose}
+        media={{
+          ...ratifiedAudioMedia,
+          estado: 'borrador',
+          consentimientoComunitario: false,
+          consentimientoVerificado: true,
+        }}
+      />,
+    );
+
+    const consentCheckbox = screen.getByLabelText(/Consentimiento comunitario/i);
+    expect(consentCheckbox).toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', { name: /guardar cambios/i }));
+    await waitFor(() => {
+      expect(mockUpdateMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'med-edit-1',
+          data: expect.objectContaining({
+            consentimientoComunitario: true,
+            consentimientoVerificado: true,
+          }),
+        }),
+      );
+    });
+  });
 });

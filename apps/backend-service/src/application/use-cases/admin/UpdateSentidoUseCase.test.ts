@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '../../../generated/prisma/client.js';
 import type { AuditService } from '../../../shared/audit/AuditService.js';
+import { UpdateSentidoSchema } from '../../dtos/AdminSentidoDto.js';
 import { UpdateSentidoUseCase } from './UpdateSentidoUseCase.js';
 
 describe('UpdateSentidoUseCase', () => {
@@ -367,5 +368,190 @@ describe('UpdateSentidoUseCase', () => {
       statusCode: 404,
       message: 'Sentido no encontrado',
     });
+  });
+
+  it('UpdateSentidoSchema no inyecta defaults destructivos y preserva rasgosGramaticales, etiquetaOriginal, categoria, variante y neologismo en PATCH parcial', async () => {
+    const parsed = UpdateSentidoSchema.parse({
+      version: 2,
+      formas: [{ id: '1', orden: 1, lema: 'mɵk' }],
+    });
+
+    expect(parsed.formas?.[0]).not.toHaveProperty('rasgosGramaticales');
+    expect(parsed.formas?.[0]).not.toHaveProperty('esNeologismo');
+
+    const sentidoActual = {
+      id: 50n,
+      version: 2,
+      estado: 'ratificado',
+      espanolGlosa: 'árbol',
+      espanolExplicacion: null,
+      namtrikContexto: null,
+      nombreCientifico: null,
+      observacionEditorial: null,
+      respuestaNamtrik: null,
+      respuestaNamtrikContexto: null,
+      respuestaEspanolGlosa: null,
+      respuestaEspanolExplicacion: null,
+      ratificadoPorId: 77n,
+      ratificadoAt: new Date('2026-10-10'),
+      deletedAt: null,
+      formas: [
+        {
+          id: 1n,
+          orden: 1,
+          lema: 'mɵk',
+          acepcionHomonima: 2,
+          categoriaGramatical: 's., bot.',
+          variante: 'V. 1',
+          esNeologismo: true,
+          rasgosGramaticales: ['s.', 'bot.'],
+          etiquetaOriginal: 's., bot.',
+        },
+      ],
+    };
+
+    mockPrisma.sentidoLexico.findUnique.mockResolvedValue(sentidoActual);
+    mockPrisma.sentidoLexico.update.mockResolvedValue({
+      ...sentidoActual,
+      version: 3,
+    });
+
+    await useCase.execute(50n, parsed, actor);
+
+    expect(mockPrisma.formaNamtrik.update).toHaveBeenCalledWith({
+      where: { id: 1n },
+      data: {
+        orden: 1,
+        lema: 'mɵk',
+        acepcionHomonima: 2,
+        categoriaGramatical: 's., bot.',
+        variante: 'V. 1',
+        esNeologismo: true,
+        rasgosGramaticales: ['s.', 'bot.'],
+        etiquetaOriginal: 's., bot.',
+      },
+    });
+    // Sin cambios reales: conserva estado ratificado
+    expect(mockPrisma.sentidoLexico.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          estado: 'ratificado',
+          ratificadoPorId: 77n,
+        }),
+      }),
+    );
+  });
+
+  it('degrada a borrador (R-010) y audita oldData/newData al editar categoría, rasgos, variante o neologismo de una forma', async () => {
+    const sentidoActual = {
+      id: 50n,
+      version: 2,
+      estado: 'ratificado',
+      espanolGlosa: 'montaña',
+      espanolExplicacion: null,
+      namtrikContexto: null,
+      nombreCientifico: null,
+      observacionEditorial: null,
+      respuestaNamtrik: null,
+      respuestaNamtrikContexto: null,
+      respuestaEspanolGlosa: null,
+      respuestaEspanolExplicacion: null,
+      ratificadoPorId: 99n,
+      ratificadoAt: new Date('2026-10-10'),
+      deletedAt: null,
+      formas: [
+        {
+          id: 1n,
+          orden: 1,
+          lema: 'pish',
+          acepcionHomonima: null,
+          categoriaGramatical: 's.',
+          variante: null,
+          esNeologismo: false,
+          rasgosGramaticales: ['s.'],
+          etiquetaOriginal: 's.',
+        },
+      ],
+    };
+
+    const updatedForm = {
+      id: 1n,
+      orden: 1,
+      lema: 'pish',
+      acepcionHomonima: null,
+      categoriaGramatical: 'adj.',
+      variante: 'Occidental',
+      esNeologismo: true,
+      rasgosGramaticales: ['adj.', 'neol.'],
+      etiquetaOriginal: 's.',
+    };
+
+    mockPrisma.sentidoLexico.findUnique.mockResolvedValue(sentidoActual);
+    mockPrisma.sentidoLexico.update.mockResolvedValue({
+      ...sentidoActual,
+      version: 3,
+      estado: 'borrador',
+      ratificadoPorId: null,
+      ratificadoAt: null,
+      formas: [updatedForm],
+    });
+
+    await useCase.execute(
+      50n,
+      {
+        version: 2,
+        formas: [
+          {
+            id: '1',
+            orden: 1,
+            lema: 'pish',
+            categoriaGramatical: 'adj.',
+            variante: 'Occidental',
+            esNeologismo: true,
+            rasgosGramaticales: ['adj.', 'neol.'],
+          },
+        ],
+      },
+      actor,
+    );
+
+    expect(mockPrisma.sentidoLexico.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          estado: 'borrador',
+          ratificadoPorId: null,
+          ratificadoAt: null,
+        }),
+      }),
+    );
+
+    expect(mockAuditService.recordInTx).toHaveBeenCalledWith(
+      mockPrisma,
+      expect.objectContaining({
+        oldData: expect.objectContaining({
+          formas: [
+            expect.objectContaining({
+              categoriaGramatical: 's.',
+              variante: null,
+              esNeologismo: false,
+              rasgosGramaticales: ['s.'],
+              etiquetaOriginal: 's.',
+            }),
+          ],
+        }),
+        newData: expect.objectContaining({
+          huboEdicionCultural: true,
+          formas: [
+            expect.objectContaining({
+              categoriaGramatical: 'adj.',
+              variante: 'Occidental',
+              esNeologismo: true,
+              rasgosGramaticales: ['adj.', 'neol.'],
+              etiquetaOriginal: 's.',
+            }),
+          ],
+        }),
+      }),
+    );
   });
 });

@@ -16,6 +16,16 @@ vi.mock('@/hooks/useAdmin', () => ({
     data: [
       { id: 'abrev-s', codigo: 's.', etiquetaCompleta: 'Sustantivo', orden: 33, activo: true },
       { id: 'abrev-v', codigo: 'v.', etiquetaCompleta: 'Verbo', orden: 36, activo: true },
+      { id: 'abrev-v1', codigo: 'V. 1', etiquetaCompleta: 'Variante 1', orden: 35, activo: true },
+      { id: 'abrev-v2', codigo: 'V. 2', etiquetaCompleta: 'Variante 2', orden: 36, activo: true },
+      { id: 'abrev-v3', codigo: 'V. 3', etiquetaCompleta: 'Variante 3', orden: 37, activo: true },
+      {
+        id: 'abrev-neol',
+        codigo: 'neol.',
+        etiquetaCompleta: 'Neologismo',
+        orden: 19,
+        activo: true,
+      },
     ],
     isLoading: false,
   })),
@@ -469,5 +479,126 @@ describe('SentidoEditorPage (T-044, R-007, R-008, R-010, R-022)', () => {
       ?.parentElement?.querySelector('[role="toolbar"]');
     expect(respExplicacionToolbar?.querySelector('[aria-label*="negrita"]')).toBeTruthy();
     expect(respExplicacionToolbar?.querySelector('[aria-label*="Insertar letra"]')).toBeNull();
+  });
+
+  it('preserva rasgosGramaticales, etiquetaOriginal, null y categorías compuestas/heredadas y excluye V. 1..3/neol. del select', async () => {
+    vi.mocked(useAdminModule.useAdminSentido).mockReturnValue({
+      data: {
+        id: 's-preserve-1',
+        codigo: 'C1.S1.M3.E001',
+        lema: 'Mallatik kɵmik',
+        glosa: 'saludar',
+        categoriaGramatical: 'sn., adj.',
+        estado: 'borrador',
+        version: 4,
+        tipo: 'estandar',
+        formas: [
+          {
+            id: 'f-1',
+            orden: 1,
+            lema: 'Mallatik kɵmik',
+            categoriaGramatical: 'sn., adj.',
+            variante: 'V. 1',
+            esNeologismo: true,
+            rasgosGramaticales: ['sn.', 'adj.', 'V. 1'],
+            etiquetaOriginal: 'sn., adj., V. 1',
+          },
+          {
+            id: 'f-2',
+            orden: 2,
+            lema: 'Kɵmik',
+            categoriaGramatical: null,
+            variante: null,
+            esNeologismo: false,
+            rasgosGramaticales: [],
+            etiquetaOriginal: null,
+          },
+        ],
+      },
+      isLoading: false,
+      refetch: mockRefetch,
+    } as unknown as ReturnType<typeof useAdminModule.useAdminSentido>);
+    mockUpdateMutateAsync.mockResolvedValueOnce({ success: true });
+
+    renderComponent('/admin/sentidos/s-preserve-1/editar');
+
+    // Sin media:read el hook de medios no debe ejecutarse
+    expect(useAdminModule.useAdminMediaList).toHaveBeenCalledWith(expect.any(Object), {
+      enabled: false,
+    });
+
+    // Micro-nota UX presente
+    expect(screen.getByText(/no en Categoría Gramatical/i)).toBeInTheDocument();
+
+    const firstSelect = document.getElementById('sentido-categoria') as HTMLSelectElement;
+    const optionValues = Array.from(firstSelect.options).map((o) => o.value);
+    expect(optionValues).not.toContain('V. 1');
+    expect(optionValues).not.toContain('V. 2');
+    expect(optionValues).not.toContain('V. 3');
+    expect(optionValues).not.toContain('neol.');
+    expect(optionValues).toContain('sn., adj.');
+    expect(firstSelect.value).toBe('sn., adj.');
+
+    const secondSelect = document.getElementById('sentido-categoria-1') as HTMLSelectElement;
+    expect(secondSelect.value).toBe('');
+
+    await userEvent.click(screen.getByRole('button', { name: /guardar cambios/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 's-preserve-1',
+          version: 4,
+          categoriaGramatical: 'sn., adj.',
+          formas: [
+            expect.objectContaining({
+              id: 'f-1',
+              categoriaGramatical: 'sn., adj.',
+              rasgosGramaticales: ['sn.', 'adj.', 'V. 1'],
+              etiquetaOriginal: 'sn., adj., V. 1',
+            }),
+            expect.objectContaining({
+              id: 'f-2',
+              categoriaGramatical: null,
+              rasgosGramaticales: [],
+              etiquetaOriginal: null,
+            }),
+          ],
+        }),
+      );
+    });
+  });
+
+  it('preserva como opción read-through un valor heredado V. 1 aunque esté excluido del catálogo seleccionable', () => {
+    vi.mocked(useAdminModule.useAdminSentido).mockReturnValue({
+      data: {
+        id: 's-legacy-v1',
+        codigo: 'C1.S1.M3.E099',
+        lema: 'Wam',
+        glosa: 'palabra',
+        categoriaGramatical: 'V. 1',
+        estado: 'borrador',
+        version: 1,
+        tipo: 'estandar',
+        formas: [
+          {
+            id: 'f-v1',
+            orden: 1,
+            lema: 'Wam',
+            categoriaGramatical: 'V. 1',
+            rasgosGramaticales: ['V. 1'],
+            etiquetaOriginal: 'V. 1',
+          },
+        ],
+      },
+      isLoading: false,
+      refetch: mockRefetch,
+    } as unknown as ReturnType<typeof useAdminModule.useAdminSentido>);
+
+    renderComponent('/admin/sentidos/s-legacy-v1/editar');
+
+    const select = document.getElementById('sentido-categoria') as HTMLSelectElement;
+    expect(select.value).toBe('V. 1');
+    expect(screen.getByRole('option', { name: /V\. 1 \(valor actual preservado\)/i })).toBeTruthy();
   });
 });

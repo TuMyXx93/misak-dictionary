@@ -23,8 +23,8 @@ export interface TaxonomiaMediaActor {
 export interface AssignTaxonomiaMediaInput {
   medioId: bigint;
   rol: 'portada' | 'galeria';
-  focalX: number;
-  focalY: number;
+  focalX?: number | undefined;
+  focalY?: number | undefined;
   caption?: string | null | undefined;
   orden?: number | undefined;
   nodeVersion?: number | undefined;
@@ -299,9 +299,9 @@ export class ManageTaxonomiaMediosUseCase {
           where: { id: existingSameMedio.id },
           data: {
             rol: input.rol,
-            focalX: input.focalX,
-            focalY: input.focalY,
-            caption: input.caption?.trim() || null,
+            ...(input.focalX !== undefined ? { focalX: input.focalX } : {}),
+            ...(input.focalY !== undefined ? { focalY: input.focalY } : {}),
+            ...(input.caption !== undefined ? { caption: input.caption?.trim() || null } : {}),
             ...(input.orden !== undefined ? { orden: input.orden } : {}),
             version: { increment: 1 },
           },
@@ -324,8 +324,8 @@ export class ManageTaxonomiaMediosUseCase {
             ...fkWhere,
             rol: input.rol,
             orden: nextOrden,
-            focalX: input.focalX,
-            focalY: input.focalY,
+            focalX: input.focalX ?? 50,
+            focalY: input.focalY ?? 50,
             caption: input.caption?.trim() || null,
             creadoPorId: actor.userId,
           },

@@ -70,7 +70,7 @@ export const AdminMediaEditModal = ({
       setDescripcionNamtrik(media.descripcionNamtrik ?? '');
       setAltText(media.altText ?? '');
       setConsentimientoComunitario(
-        Boolean(media.consentimientoComunitario ?? media.consentimientoVerificado),
+        Boolean(media.consentimientoComunitario || media.consentimientoVerificado),
       );
       setLicenciaComunitaria(
         media.licenciaComunitaria || 'Propiedad Intelectual Colectiva del Pueblo Misak',
@@ -106,6 +106,7 @@ export const AdminMediaEditModal = ({
       descripcionNamtrik: descripcionNamtrik.trim() || null,
       altText: altText.trim() || null,
       consentimientoComunitario,
+      consentimientoVerificado: consentimientoComunitario,
       licenciaComunitaria: licenciaComunitaria.trim() || undefined,
       sentidoId: sentidoId || null,
       formaId: sentidoId && formaId ? formaId : null,

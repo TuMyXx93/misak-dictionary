@@ -112,7 +112,7 @@ apps/backend-service/
 | `GET` | `/api/dictionary/semantic-fields/slug/:slug` | Público | Detalle jerárquico, portadas/galerías y sentidos publicados de un campo por `slug` |
 | `GET` | `/api/dictionary/semantic-fields/:id` | Público | Detalle jerárquico y portadas/galerías de un campo semántico por `id` |
 | `GET` | `/api/dictionary/words/search` | Público | Buscador híbrido multinivel (`>= 1` car) sobre taxonomía (`nivel 1..4`, acotada a `page = 1`) y léxico (`nivel 5`) con RRF y clave compuesta `resultKey` (`Spec 016`) |
-| `GET` | `/api/dictionary/abbreviations` | Público | Catálogo dinámico de abreviaturas gramaticales activas |
+| `GET` | `/api/dictionary/abreviaturas` | Público | Catálogo dinámico de abreviaturas gramaticales activas |
 | `GET` | `/api/dictionary/words/modelo1/:id` | Público (legado Opción B) | Lectura residual de compatibilidad previa a `Spec 012` |
 | `GET` | `/api/dictionary/words/modelo2/:id` | Público (legado Opción B) | Lectura residual de compatibilidad previa a `Spec 012` |
 | `GET` | `/api/media/:uuid/meta` | Público | Metadatos públicos de un recurso multimedia validado |
@@ -123,7 +123,7 @@ apps/backend-service/
 | Prefijo | Operaciones principales | Permiso / Guard requerido |
 | --- | --- | --- |
 | `/api/admin/dictionary/sentidos` | `GET /`, `GET /:id`, `POST /`, `PATCH /:id`, `DELETE /:id` (papelera), `POST /:id/ratificar`, `POST /:id/revertir` | `dictionary:read`, `dictionary:write`, `dictionary:delete`, `taxonomy:ratify`, `taxonomy:revert` |
-| `/api/admin/abbreviations` | `GET /`, `POST /`, `PATCH /:id`, `DELETE /:id` (bloqueo `409` si está en uso en sentidos activos) | `dictionary:read`, `dictionary:write` |
+| `/api/admin/dictionary/abreviaturas` | `GET /`, `POST /`, `PATCH /:id`, `DELETE /:id` (bloqueo `409` si está en uso en sentidos activos) | `dictionary:read`, `dictionary:write`, `dictionary:delete` |
 | `/api/admin/dictionary/taxonomia` | CRUD de campos/subcampos/microcampos (OCC `version` + `409`) y `/api/admin/dictionary/taxonomia/:nivel/:id/medios*` (portada única y galería con estado `heroSlide`) | `dictionary:read`, `dictionary:write`, `dictionary:delete`, `media:write`, `taxonomy:ratify` |
 | `/api/admin/home` | `hero-slides` (`GET`, `POST`, `PATCH`, `PUT /reordenar`, `POST /:id/ratificar`, `DELETE`) con `origenTaxonomia` y unicidad `409`; `slots` (`GET`, `PATCH /:id`) | `media:read/write`, `taxonomy:ratify`, `settings:manage` |
 | `/api/admin/governance` | `GET /progreso`, `POST /nodos/:nivel/:id/ratificar`, `POST /nodos/:nivel/:id/ratificar-lote`, `POST /ratificar-lote/:nivel/:id` | `dictionary:read`, `taxonomy:ratify` |
