@@ -1,7 +1,7 @@
 # Web Client — Diccionario Misak
 
-**Última Actualización**: 2026-12-18  
-**Versión**: `0.9.1`  
+**Última Actualización**: 2026-12-20  
+**Versión**: `0.9.2`  
 **Paquete**: `web-client`
 
 Aplicación web progresiva (**PWA**) del **Diccionario Misak** (`Wamtɵrmarɵpik`), construida con **React 19**, **Vite 8** (`Rolldown` + `Oxc`), **TailwindCSS 4** (`Lightning CSS`) y **Framer Motion 12**. Combina una experiencia pública inmersiva de exploración territorial y lingüística con un panel administrativo aislado en bundles independientes (`admin`, `admin-editorial`, `admin-home` y `admin-media-governance`).
@@ -18,7 +18,7 @@ Aplicación web progresiva (**PWA**) del **Diccionario Misak** (`Wamtɵrmarɵpik
 | **Enrutamiento & Estado** | React Router `7.13` · TanStack Query `5.90` · Zustand `5.0` | `createBrowserRouter` con `route.lazy`, `<ScrollRestoration />`, `HydrateFallback`, protección RBAC, pantalla `PublicRestrictedScreen` ante `503 PUBLIC_ACCESS_RESTRICTED` y store de sesión JWT exclusivamente en memoria |
 | **Formularios & Esquemas** | React Hook Form `7.71` · `@hookform/resolvers` · Zod `4.3` | Validación tipada en formularios editoriales de sentidos, formas Namtrik, medios y usuarios |
 | **PWA & Offline** | `vite-plugin-pwa` `1.2` · Workbox `7.4` | Manifiesto instalable con Escudo oficial sin recorte (`any` y `maskable` `18 %`), precache WOFF2-only (`Andika`) y WebP, Service Worker filtrado por `request.destination === 'image'` y `status: 200` (bloqueando `no-store`/`private` vía `cacheWillUpdate` y excluyendo `/api/media/*/stream`, `/api/admin/*` y chunks `admin*`) |
-| **Testing** | Vitest `4.1` · Testing Library · Playwright · `@axe-core/playwright` | `815` pruebas unitarias en `111` suites + `18` pruebas E2E Playwright (`Slow 3G`, multi-viewport, audio `206` móvil y WCAG 2.2 AA) |
+| **Testing** | Vitest `4.1` · Testing Library · Playwright · `@axe-core/playwright` | `828` pruebas unitarias en `111` suites + `18` pruebas E2E Playwright (`Slow 3G`, multi-viewport, audio `206` móvil y WCAG 2.2 AA) |
 
 ---
 

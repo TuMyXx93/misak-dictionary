@@ -1,7 +1,7 @@
 # Estado Actual del Proyecto — Diccionario Misak
 
-**Última Actualización**: 2026-12-18  
-**Versión**: `v0.9.1`  
+**Última Actualización**: 2026-12-20  
+**Versión**: `v0.9.2`  
 **Rama Base de Integración**: `dev` / `main` (`Spec 001` – `Spec 023` consolidadas)  
 **Estado Operativo**: Plataforma funcional de extremo a extremo en desarrollo local (Docker) y entorno cloud `$0 USD` (`Cloudflare Pages + Pages Functions BFF + Render Docker + Neon PostgreSQL 18 + Cloudflare R2`) con `6` campos semánticos reales (`C1..C6`), Espiral de Cosmovisión Misak polar `C¹` de `6` nodos, tipografía autoalojada `Andika` WOFF2-only, búsqueda híbrida multinivel, panel editorial RBAC endurecido, acceso público gobernable y entrega multimedia mismo origen `200`/`206` ($0 USD) con validación anti-SSRF y caché Edge/Workbox.
 
@@ -81,9 +81,9 @@
 
 | Paquete | Suites | Tests | Estado |
 | --- | --- | --- | --- |
-| `apps/web-client` | `111` archivos | `815` tests | `100% PASS` |
-| `apps/backend-service` (unitarios / API) | `94` archivos | `727` tests | `100% PASS` |
-| **Total Unitario Monorepo** | **`205` archivos** | **`1.542` tests** | **`100% PASS`** |
+| `apps/web-client` | `111` archivos | `828` tests | `100% PASS` |
+| `apps/backend-service` (unitarios / API) | `94` archivos | `735` tests | `100% PASS` |
+| **Total Unitario Monorepo** | **`205` archivos** | **`1.563` tests** | **`100% PASS`** |
 | `apps/backend-service` (integración PG) | `searchRankingMisak` (`14` tests) verificada | PostgreSQL 18 (`pgvector/pgvector:pg18`, migraciones `0001`–`0019`, incl. formato inline `Spec 022`) | `100% PASS` |
 | E2E Playwright + `@axe-core/playwright` | `18` pruebas (`2.3m`) | Chromium CDP `Slow 3G` + Espiral multi-viewport (`Andika` + cursivas + Escudo) + Lightbox + Acceso Público + Audio `206` móvil + WCAG 2.2 AA | `100% PASS` |
 
@@ -102,7 +102,7 @@
 
 - **Runtime**: Node.js `24.15.0` LTS · pnpm `10.20.0` · TypeScript `5.9.3` (`0` errores en `web-client` y `backend-service`).
 - **Linting & Formato**: Biome `2.4.6` (`pnpm run ci` en verde sobre `518` archivos sin advertencias ni errores).
-- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `81.28 kB` (`83.23 kB` SI / `24.40 kB` gzip, `-65.66%` vs baseline de `236.67 kB`); fuente `Andika` empaquetada estrictamente en `8` archivos `.woff2` (`0` `.woff`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
+- **CSS & Bundles**: Vite `8.3` (`Rolldown` + `Oxc`) + TailwindCSS `4.2.2` + `Lightning CSS` sobre `BROWSER_BASELINE`; bundle inicial `index-*.js` de `74.89 kB` (`76,683` bytes / `76.68 kB` SI / `22.42 kB` gzip, `-68.36 %` vs baseline de `236.67 kB`); fuente `Andika` empaquetada estrictamente en `8` archivos `.woff2` (`0` `.woff`); chunks `admin`, `admin-editorial`, `admin-home` y `admin-media-governance` separados del bundle público y excluidos del precache de Service Worker.
 - **Infraestructura Contenedorizada**: `docker/compose.yml` (desarrollo) y `docker/compose.prod.yml` (producción endurecida con `read_only: true`, `cap_drop: ALL`, `media_data` persistente y proxy reverso Nginx) validados con `docker compose config`.
 
 ---
