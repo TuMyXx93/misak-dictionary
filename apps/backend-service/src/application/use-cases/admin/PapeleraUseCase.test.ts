@@ -159,6 +159,24 @@ describe('PapeleraUseCase', () => {
     ]);
   });
 
+  it('respeta incluirDiccionario e incluirMedios al listar papelera', async () => {
+    vi.mocked(prisma.campoSemantico.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.subcampoSemantico.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.microcampo.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.sentidoLexico.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.medioCultural.findMany).mockResolvedValue([]);
+
+    await useCase.listar({ incluirDiccionario: true, incluirMedios: false });
+    expect(prisma.sentidoLexico.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.medioCultural.findMany).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    await useCase.listar({ incluirDiccionario: false, incluirMedios: true });
+    expect(prisma.sentidoLexico.findMany).not.toHaveBeenCalled();
+    expect(prisma.campoSemantico.findMany).not.toHaveBeenCalled();
+    expect(prisma.medioCultural.findMany).toHaveBeenCalledTimes(1);
+  });
+
   describe('purgar', () => {
     const superAdminActor = {
       userId: 1n,

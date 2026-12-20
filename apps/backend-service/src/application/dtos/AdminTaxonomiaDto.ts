@@ -123,8 +123,8 @@ export const TaxonomyMediaLinkParamSchema = TaxonomyMediaNodeParamSchema.extend(
 export const AssignTaxonomyMediaSchema = z.object({
   medioId: z.string().regex(/^\d+$/, 'medioId numérico requerido'),
   rol: z.enum(['portada', 'galeria']),
-  focalX: z.number().int().min(0).max(100).default(50),
-  focalY: z.number().int().min(0).max(100).default(50),
+  focalX: z.number().int().min(0).max(100).optional(),
+  focalY: z.number().int().min(0).max(100).optional(),
   caption: z.string().trim().max(240).nullable().optional(),
   orden: z.number().int().min(0).optional(),
   nodeVersion: z.number().int().min(1).optional(),

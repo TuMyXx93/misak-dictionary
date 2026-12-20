@@ -220,4 +220,45 @@ describe('ManageTaxonomiaMediosUseCase (Spec 017 T-025)', () => {
       version: 3,
     });
   });
+
+  it('conserva focalX, focalY y caption en existingSameMedio cuando se omiten y usa 50 al crear', async () => {
+    mockPrisma.medioCultural.findFirst.mockResolvedValue({
+      id: 20n,
+      uuid: 'med-uuid-20',
+      tipo: 'imagen',
+      estado: 'ratificado',
+    });
+    mockPrisma.campoSemantico.findFirst.mockResolvedValue({
+      id: 1n,
+      version: 2,
+      updatedAt: new Date('2026-12-01T09:00:00.000Z'),
+    });
+    mockPrisma.taxonomiaMedio.findFirst.mockResolvedValueOnce(baseLinkRow);
+    mockPrisma.taxonomiaMedio.update.mockResolvedValue({ id: 500n });
+    mockPrisma.taxonomiaMedio.findMany.mockResolvedValue([baseLinkRow]);
+
+    await useCase.assign('campo', 1n, { medioId: 20n, rol: 'portada' }, actor);
+
+    const updateArg = mockPrisma.taxonomiaMedio.update.mock.calls[0]?.[0] as {
+      data: Record<string, unknown>;
+    };
+    expect(updateArg.data).not.toHaveProperty('focalX');
+    expect(updateArg.data).not.toHaveProperty('focalY');
+    expect(updateArg.data).not.toHaveProperty('caption');
+
+    mockPrisma.taxonomiaMedio.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    mockPrisma.taxonomiaMedio.create.mockResolvedValue({ id: 501n });
+
+    await useCase.assign('campo', 1n, { medioId: 20n, rol: 'galeria' }, actor);
+
+    expect(mockPrisma.taxonomiaMedio.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          focalX: 50,
+          focalY: 50,
+          caption: null,
+        }),
+      }),
+    );
+  });
 });
