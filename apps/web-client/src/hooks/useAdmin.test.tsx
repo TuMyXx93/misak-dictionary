@@ -25,14 +25,18 @@ import {
   useAdminSentido,
   useAdminSentidos,
   useAdminUsers,
+  useCreateAbreviatura,
+  useCreateHeroSlide,
   useCreateSentido,
   useCreateUser,
+  useDeleteAbreviatura,
   useDeleteAdminMedia,
   useDeleteSentido,
   usePapelera,
   useProgresoRatificacion,
   usePurgarPapelera,
   useRatificarLote,
+  useRatificarNodo,
   useRatificarSentido,
   useRatifyAdminMedia,
   useRestaurarPapelera,
@@ -41,6 +45,7 @@ import {
   useSystemSettings,
   useToggleUserStatus,
   useUnlockUser,
+  useUpdateAbreviatura,
   useUpdateAdminMediaMetadata,
   useUpdateSentido,
   useUpdateSystemSettings,
@@ -514,6 +519,74 @@ describe('useAdmin hooks', () => {
       expect(mockAdminHttp).toHaveBeenCalledWith(
         '/api/admin/medios/buscar-sentidos?q=milu&limit=15',
       );
+    });
+  });
+
+  describe('Invalidaciones de caché de React Query', () => {
+    it('invalida las claves correctas (sin claves fantasma) en mutaciones críticas', async () => {
+      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+      mockAdminHttp.mockResolvedValue({ success: true, data: [] });
+
+      const { result: updateSentido } = renderHook(() => useUpdateSentido('s-42'), { wrapper });
+      await updateSentido.current.mutateAsync({ version: 1, glosa: 'Nueva glosa' });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dictionary'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'audit'] });
+
+      invalidateSpy.mockClear();
+      const { result: ratifyNode } = renderHook(() => useRatificarNodo(), { wrapper });
+      await ratifyNode.current.mutateAsync({ nivel: 'campo', id: '1', version: 1 });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'progreso'] });
+      expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['admin', 'governance'] });
+
+      for (const hookFn of [useCreateAbreviatura, useUpdateAbreviatura, useDeleteAbreviatura]) {
+        invalidateSpy.mockClear();
+        const { result } = renderHook(() => hookFn(), { wrapper });
+        if (hookFn === useDeleteAbreviatura) {
+          await (result.current as ReturnType<typeof useDeleteAbreviatura>).mutateAsync('a-1');
+        } else if (hookFn === useUpdateAbreviatura) {
+          await (result.current as ReturnType<typeof useUpdateAbreviatura>).mutateAsync({
+            id: 'a-1',
+            codigo: 'x.',
+            etiquetaCompleta: 'X',
+          });
+        } else {
+          await (result.current as ReturnType<typeof useCreateAbreviatura>).mutateAsync({
+            codigo: 'y.',
+            etiquetaCompleta: 'Y',
+          });
+        }
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'abreviaturas'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'sentidos'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dictionary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'audit'] });
+        expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['abreviaturas'] });
+      }
+
+      invalidateSpy.mockClear();
+      const { result: restore } = renderHook(() => useRestaurarPapelera(), { wrapper });
+      await restore.current.mutateAsync({ id: 'pap-1', nivel: 'medio' });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'taxonomia'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'medios'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'home'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dictionary'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'audit'] });
+
+      invalidateSpy.mockClear();
+      const { result: settings } = renderHook(() => useUpdateSystemSettings(), { wrapper });
+      await settings.current.mutateAsync({ publicAccessEnabled: true });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dictionary'] });
+
+      invalidateSpy.mockClear();
+      const { result: ratifyMedia } = renderHook(() => useRatifyAdminMedia(), { wrapper });
+      await ratifyMedia.current.mutateAsync('m-1');
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'taxonomia'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'home'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dictionary'] });
+
+      invalidateSpy.mockClear();
+      const { result: createHero } = renderHook(() => useCreateHeroSlide(), { wrapper });
+      await createHero.current.mutateAsync({ medioId: 'm-1' });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'audit'] });
     });
   });
 });

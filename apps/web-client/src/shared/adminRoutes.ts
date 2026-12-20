@@ -34,7 +34,6 @@ export const ADMIN_ROUTE_POLICIES: readonly AdminRoutePolicy[] = [
   {
     path: '/admin/dashboard',
     permission: PERMISSIONS.DICCIONARIO_LEER,
-    anyOfPermissions: [PERMISSIONS.DICCIONARIO_LEER, PERMISSIONS.AUDITORIA_LEER],
   },
   {
     path: '/admin/sentidos',

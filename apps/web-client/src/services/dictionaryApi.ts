@@ -18,6 +18,7 @@ import type {
   SemanticField,
   Term,
 } from '@/types/semanticField';
+import { resolveApiAssetUrl } from '@/utils/mediaUrl';
 
 /**
  * Contenido de un campo desde la API. La configuración de presentación
@@ -256,6 +257,14 @@ export interface ApiPublicStatus {
   message: string;
 }
 
+export interface ApiAbreviaturaItem {
+  id?: string;
+  codigo: string;
+  etiquetaCompleta: string;
+  orden?: number;
+  activo?: boolean;
+}
+
 const API_BASE = import.meta.env.VITE_API_URL ?? '';
 
 export class DictionaryApiError extends Error {
@@ -281,7 +290,7 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const headers = buildOptionalEditorialHeaders();
   const response = await fetch(`${API_BASE}${path}`, {
     signal,
-    credentials: 'same-origin',
+    credentials: 'include',
     ...(headers ? { headers } : {}),
   });
   if (!response.ok) {
@@ -319,7 +328,7 @@ export async function fetchPublicStatus(signal?: AbortSignal): Promise<ApiPublic
   const response = await fetch(`${API_BASE}/api/public/status`, {
     signal,
     cache: 'no-store',
-    credentials: 'same-origin',
+    credentials: 'include',
     ...(headers ? { headers } : {}),
   });
   if (!response.ok) {
@@ -344,6 +353,14 @@ export function fetchHomeSlots(signal?: AbortSignal): Promise<ApiHomeSlot[]> {
 
 export function fetchHomeHero(signal?: AbortSignal): Promise<ApiHomeHero> {
   return getJson<ApiHomeHero>('/api/dictionary/home-hero', signal);
+}
+
+export async function fetchAbreviaturas(signal?: AbortSignal): Promise<ApiAbreviaturaItem[]> {
+  const payload = await getJson<ApiAbreviaturaItem[] | { data?: ApiAbreviaturaItem[] }>(
+    '/api/dictionary/abreviaturas',
+    signal,
+  );
+  return Array.isArray(payload) ? payload : (payload?.data ?? []);
 }
 
 export function fetchSemanticFieldBySlug(
@@ -453,9 +470,10 @@ export async function fetchSearch(query: string, signal?: AbortSignal): Promise<
 }
 
 function toCulturalMediaSummary(api: ApiCulturalMedia): CulturalMediaSummary {
-  const streamUrl = api.streamUrl ?? `/api/media/${api.uuid}/stream`;
-  const posterUrl =
+  const streamUrl = resolveApiAssetUrl(api.streamUrl ?? `/api/media/${api.uuid}/stream`);
+  const posterUrlRaw =
     api.posterUrl ?? (api.posterUuid ? `/api/media/${api.posterUuid}/stream` : null);
+  const posterUrl = posterUrlRaw ? resolveApiAssetUrl(posterUrlRaw) : null;
   return {
     id: api.id,
     uuid: api.uuid,

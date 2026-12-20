@@ -359,4 +359,27 @@ describe('TaxonomyMediaSection (Spec 017 T-029)', () => {
     expect(screen.queryByRole('button', { name: /Mostrar .* en el carrusel Hero/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Quitar .* del carrusel Hero/i })).toBeNull();
   });
+
+  it('separa permisos media:write / media:read y no hace fallback de Hero a canWrite', () => {
+    render(
+      <TaxonomyMediaSection
+        nivel="campo"
+        nodoId="c-1"
+        nodoLabel="C1 — Naturaleza"
+        nodeVersion={2}
+        canWrite
+        canUploadMedia={false}
+        canReadMedia={false}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Subir nueva imagen/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /\+ Subir imagen a galería/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cambiar desde DAM/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /\+ Añadir desde DAM/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mostrar .* en el carrusel Hero/i })).toBeNull();
+    expect(useAdminModule.useAdminMediaList).toHaveBeenCalledWith(expect.any(Object), {
+      enabled: false,
+    });
+  });
 });

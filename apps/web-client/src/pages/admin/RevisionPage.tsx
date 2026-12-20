@@ -44,14 +44,19 @@ import {
   useRevertirSentido,
 } from '@/hooks/useAdmin';
 import { useDebounce } from '@/hooks/useDebounce';
+import { canAccessAdminPath } from '@/shared/adminRoutes';
+import { PERMISSIONS } from '@/shared/permissions';
 import { useAuthStore } from '@/stores/authStore';
 import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
 
 export function RevisionPage() {
-  const { hasPermission } = useAuthStore();
-  const canRatify = hasPermission('taxonomy:ratify');
-  const canRevert = hasPermission('taxonomy:revert');
-  const canReadMedia = hasPermission('media:read');
+  const { user, hasPermission } = useAuthStore();
+  const canReadDict = hasPermission(PERMISSIONS.DICCIONARIO_LEER);
+  const canWriteDict = hasPermission(PERMISSIONS.DICCIONARIO_ESCRIBIR);
+  const canRatify = hasPermission(PERMISSIONS.TAXONOMIA_RATIFICAR);
+  const canRevert = hasPermission(PERMISSIONS.TAXONOMIA_REVERTIR);
+  const canReadMedia = hasPermission(PERMISSIONS.MEDIOS_LEER);
+  const canAccessPortada = canAccessAdminPath(user, '/admin/portada');
 
   // Pestaña activa de revisión
   const [activeQueueTab, setActiveQueueTab] = useState<'sentidos' | 'medios' | 'hero'>('sentidos');
@@ -65,12 +70,15 @@ export function RevisionPage() {
   const [microcampoFilter, setMicrocampoFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearchQuery = useDebounce(searchQuery, 250);
-  const { data, isLoading, isError, error } = useAdminSentidos({
-    estado: estadoFilter,
-    nodo: microcampoFilter || undefined,
-    search: debouncedSearchQuery || undefined,
-    limit: 50,
-  });
+  const { data, isLoading, isError, error } = useAdminSentidos(
+    {
+      estado: estadoFilter,
+      nodo: microcampoFilter || undefined,
+      search: debouncedSearchQuery || undefined,
+      limit: 50,
+    },
+    { enabled: canReadDict },
+  );
 
   const {
     data: pendingMediaData,
@@ -657,7 +665,7 @@ export function RevisionPage() {
                             <div className="text-xs text-[var(--admin-text-secondary)] flex flex-wrap items-center gap-x-2 gap-y-0.5">
                               <span>
                                 Vinculación:{' '}
-                                {item.sentido ? (
+                                {item.sentido && canWriteDict ? (
                                   <Link
                                     to={`/admin/sentidos/${item.sentido.id}/editar`}
                                     className="font-semibold text-[#0055AA] hover:underline"
@@ -791,12 +799,14 @@ export function RevisionPage() {
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                        <Link
-                          to="/admin/portada"
-                          className="inline-flex items-center justify-center rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-text-secondary)] hover:text-[var(--admin-text)] hover:border-[#0055AA] transition-colors"
-                        >
-                          Ver en Portada
-                        </Link>
+                        {canAccessPortada && (
+                          <Link
+                            to="/admin/portada"
+                            className="inline-flex items-center justify-center rounded-xl border border-[var(--admin-border)] bg-[var(--admin-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--admin-text-secondary)] hover:text-[var(--admin-text)] hover:border-[#0055AA] transition-colors"
+                          >
+                            Ver en Portada
+                          </Link>
+                        )}
                         {canRatify && (
                           <AdminButton
                             variant="primary"

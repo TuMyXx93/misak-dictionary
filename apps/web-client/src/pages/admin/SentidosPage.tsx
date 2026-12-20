@@ -155,7 +155,7 @@ export function SentidosPage() {
                 onClick={() => setIsAbrevModalOpen(true)}
                 className="text-xs text-[#0055AA] dark:text-[#5599EE] hover:underline font-semibold cursor-pointer mb-1.5"
               >
-                Catálogo ({abreviaturas?.length ?? 41})
+                Catálogo ({abreviaturas?.length ?? 46})
               </button>
             )}
           </div>

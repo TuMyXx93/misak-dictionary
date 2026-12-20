@@ -1,8 +1,10 @@
 /**
- * Catálogo base y resolución de abreviaturas lingüísticas (Abreviaturas.pdf).
+ * Catálogo base y resolución de abreviaturas lingüísticas (Abreviaturas.pdf + corpus v1).
  * Provee respuesta en 0ms antes de que resuelva `/api/dictionary/abreviaturas` o en modo offline PWA,
  * y sincroniza reactivamente los cambios realizados desde el panel administrativo.
  */
+
+import { fetchAbreviaturas } from '@/services/dictionaryApi';
 
 export interface AbreviaturaItem {
   id?: string;
@@ -62,6 +64,11 @@ export const ABREVIATURAS_OFICIALES: readonly AbreviaturaItem[] = [
   { codigo: 'v.', etiquetaCompleta: 'Verbo', orden: 39 },
   { codigo: 'VB.', etiquetaCompleta: 'Vesícula Biliar', orden: 40 },
   { codigo: 'Zool.', etiquetaCompleta: 'Zoología', orden: 41 },
+  { codigo: 'loc. adv.', etiquetaCompleta: 'Locución adverbial', orden: 42 },
+  { codigo: 'entom.', etiquetaCompleta: 'Entomología', orden: 43 },
+  { codigo: 'polit.', etiquetaCompleta: 'Política', orden: 44 },
+  { codigo: 'gén.', etiquetaCompleta: 'Género', orden: 45 },
+  { codigo: 's.c.', etiquetaCompleta: 'Sustantivo compuesto', orden: 46 },
 ];
 
 const normalizarCodigo = (str: string) =>
@@ -79,7 +86,6 @@ const ALIAS_ABREVIATURA: Record<string, string> = {
   'edu.': 'educ.',
   gast: 'gast.',
   ren: 'ren.',
-  'loc. adv.': 'loc. adv. l.',
   'v.pos.': 'v. pos.',
   'v.posic.': 'v. pos.',
   'loc.nom.': 'loc. nom.',
@@ -101,6 +107,7 @@ const MAPA_ABREVIATURAS = new Map<string, AbreviaturaItem>(
 
 let dynamicCatalogState: readonly AbreviaturaItem[] = ABREVIATURAS_OFICIALES;
 let hasFetchedPublicCatalog = false;
+let inFlightCatalogPromise: Promise<void> | null = null;
 const catalogListeners = new Set<() => void>();
 
 export function getDynamicAbreviaturasCatalog(): readonly AbreviaturaItem[] {
@@ -111,8 +118,32 @@ export function setDynamicAbreviaturasCatalog(items: readonly AbreviaturaItem[])
   if (!Array.isArray(items) || items.length === 0) return;
   dynamicCatalogState = items;
   hasFetchedPublicCatalog = true;
+  inFlightCatalogPromise = null;
   for (const listener of catalogListeners) {
     listener();
+  }
+}
+
+export function resetDynamicAbreviaturasCache(): void {
+  hasFetchedPublicCatalog = false;
+  inFlightCatalogPromise = null;
+}
+
+export async function refreshDynamicAbreviaturasCatalog(
+  items?: readonly AbreviaturaItem[],
+): Promise<void> {
+  if (Array.isArray(items) && items.length > 0) {
+    setDynamicAbreviaturasCatalog(items);
+    return;
+  }
+  resetDynamicAbreviaturasCache();
+  try {
+    const list = await fetchAbreviaturas();
+    if (Array.isArray(list) && list.length > 0) {
+      setDynamicAbreviaturasCatalog(list);
+    }
+  } catch {
+    // Fallback silencioso al catálogo actual en memoria
   }
 }
 
@@ -124,20 +155,20 @@ export function subscribeAbreviaturasCatalog(listener: () => void): () => void {
 }
 
 export function ensureDynamicAbreviaturasLoaded(): void {
-  if (hasFetchedPublicCatalog || typeof window === 'undefined' || typeof fetch !== 'function') {
+  if (hasFetchedPublicCatalog || inFlightCatalogPromise || typeof window === 'undefined') {
     return;
   }
-  hasFetchedPublicCatalog = true;
-  fetch('/api/dictionary/abreviaturas')
-    .then((res) => (res.ok ? res.json() : null))
-    .then((payload) => {
-      const list = Array.isArray(payload) ? payload : payload?.data;
+  inFlightCatalogPromise = fetchAbreviaturas()
+    .then((list) => {
       if (Array.isArray(list) && list.length > 0) {
         setDynamicAbreviaturasCatalog(list);
       }
     })
     .catch(() => {
-      // Fallback silencioso a ABREVIATURAS_OFICIALES
+      // Permitir reintento cuando la sesión editorial se hidrate o la red se recupere
+    })
+    .finally(() => {
+      inFlightCatalogPromise = null;
     });
 }
 

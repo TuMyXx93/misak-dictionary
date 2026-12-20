@@ -52,8 +52,11 @@ import {
   useUpdateSentido,
 } from '@/hooks/useAdmin';
 import { AdminApiError } from '@/services/adminHttp';
+import { PERMISSIONS } from '@/shared/permissions';
 import { useAuthStore } from '@/stores/authStore';
 import { buildAdminMediaStreamUrl, buildAdminMediaStreamUrlByUuid } from '@/utils/mediaUrl';
+
+const CATEGORIAS_EXCLUIDAS_SELECT = new Set(['v. 1', 'v. 2', 'v. 3', 'neol.']);
 
 interface FormaItemState {
   id?: string;
@@ -63,6 +66,8 @@ interface FormaItemState {
   variante: string;
   acepcionHomonima: string;
   esNeologismo: boolean;
+  rasgosGramaticales: string[];
+  etiquetaOriginal: string | null;
 }
 
 export function SentidoEditorPage() {
@@ -71,9 +76,10 @@ export function SentidoEditorPage() {
   const navigate = useNavigate();
 
   const { hasPermission } = useAuthStore();
-  const canWriteMedia = hasPermission('media:write');
-  const canDeleteMedia = hasPermission('media:delete');
-  const canRatifyMedia = hasPermission('taxonomy:ratify');
+  const canReadMedia = hasPermission(PERMISSIONS.MEDIOS_LEER);
+  const canWriteMedia = hasPermission(PERMISSIONS.MEDIOS_ESCRIBIR);
+  const canDeleteMedia = hasPermission(PERMISSIONS.MEDIOS_BORRAR);
+  const canRatifyMedia = hasPermission(PERMISSIONS.TAXONOMIA_RATIFICAR);
 
   const { data: sentido, isLoading, refetch } = useAdminSentido(isEditing ? id : undefined);
   const createMutation = useCreateSentido();
@@ -94,7 +100,7 @@ export function SentidoEditorPage() {
 
   const { data: mediaData, refetch: refetchMedia } = useAdminMediaList(
     isEditing && id ? { sentidoId: id } : {},
-    { enabled: Boolean(isEditing && id) },
+    { enabled: Boolean(isEditing && id && canReadMedia) },
   );
   const deleteMediaMutation = useDeleteAdminMedia();
   const ratifyMediaMutation = useRatifyAdminMedia();
@@ -113,6 +119,8 @@ export function SentidoEditorPage() {
       variante: '',
       acepcionHomonima: '',
       esNeologismo: false,
+      rasgosGramaticales: [],
+      etiquetaOriginal: null,
     },
   ]);
 
@@ -160,10 +168,14 @@ export function SentidoEditorPage() {
             id: f.id,
             orden: f.orden ?? i + 1,
             lema: f.lema ?? '',
-            categoriaGramatical: f.categoriaGramatical ?? 's.',
+            categoriaGramatical: f.categoriaGramatical ?? '',
             variante: f.variante ?? '',
             acepcionHomonima: f.acepcionHomonima != null ? String(f.acepcionHomonima) : '',
             esNeologismo: Boolean(f.esNeologismo),
+            rasgosGramaticales: Array.isArray(f.rasgosGramaticales)
+              ? [...f.rasgosGramaticales]
+              : [],
+            etiquetaOriginal: f.etiquetaOriginal ?? null,
           })),
         );
       } else {
@@ -171,10 +183,12 @@ export function SentidoEditorPage() {
           {
             orden: 1,
             lema: sentido.lema ?? '',
-            categoriaGramatical: sentido.categoriaGramatical ?? 's.',
+            categoriaGramatical: sentido.categoriaGramatical ?? '',
             variante: '',
             acepcionHomonima: '',
             esNeologismo: false,
+            rasgosGramaticales: [],
+            etiquetaOriginal: null,
           },
         ]);
       }
@@ -195,6 +209,8 @@ export function SentidoEditorPage() {
         variante: `V. ${prev.length + 1}`,
         acepcionHomonima: '',
         esNeologismo: false,
+        rasgosGramaticales: [],
+        etiquetaOriginal: null,
       },
     ]);
   };
@@ -223,9 +239,11 @@ export function SentidoEditorPage() {
       variante: f.variante || null,
       acepcionHomonima: f.acepcionHomonima ? parseInt(f.acepcionHomonima, 10) : null,
       esNeologismo: f.esNeologismo,
+      rasgosGramaticales: f.rasgosGramaticales,
+      etiquetaOriginal: f.etiquetaOriginal,
     }));
 
-    const firstForma = formas[0] ?? { lema: '', categoriaGramatical: 's.' };
+    const firstForma = formas[0] ?? { lema: '', categoriaGramatical: '' };
 
     try {
       if (isEditing && id) {
@@ -233,7 +251,7 @@ export function SentidoEditorPage() {
           id,
           lema: firstForma.lema,
           glosa,
-          categoriaGramatical: firstForma.categoriaGramatical,
+          categoriaGramatical: firstForma.categoriaGramatical || null,
           tipo,
           version: versionToUse,
           formas: formasPayload,
@@ -255,7 +273,7 @@ export function SentidoEditorPage() {
           ubicacion: { nivel: 'microcampo', id: nodoCodigo },
           lema: firstForma.lema,
           glosa,
-          categoriaGramatical: firstForma.categoriaGramatical,
+          categoriaGramatical: firstForma.categoriaGramatical || null,
           tipo,
           formas: formasPayload,
           espanolGlosa: glosa,
@@ -300,17 +318,28 @@ export function SentidoEditorPage() {
       setLocalVersion(data.version);
       setGlosa(data.glosa ?? data.espanolGlosa ?? '');
       setExplicacion(data.espanolExplicacion ?? '');
+      setNamtrikContexto(data.namtrikContexto ?? '');
       setNombreCientifico(data.nombreCientifico ?? '');
+      setObservacionEditorial(data.observacionEditorial ?? '');
+      setTipo(data.tipo === 'dialogico' ? 'dialogico' : 'estandar');
+      setRespuestaNamtrik(data.respuestaNamtrik ?? '');
+      setRespuestaNamtrikContexto(data.respuestaNamtrikContexto ?? '');
+      setRespuestaEspanolGlosa(data.respuestaEspanolGlosa ?? '');
+      setRespuestaEspanolExplicacion(data.respuestaEspanolExplicacion ?? '');
       if (data.formas && data.formas.length > 0) {
         setFormas(
           data.formas.map((f, i) => ({
             id: f.id,
             orden: f.orden ?? i + 1,
             lema: f.lema ?? '',
-            categoriaGramatical: f.categoriaGramatical ?? 's.',
+            categoriaGramatical: f.categoriaGramatical ?? '',
             variante: f.variante ?? '',
             acepcionHomonima: f.acepcionHomonima != null ? String(f.acepcionHomonima) : '',
             esNeologismo: Boolean(f.esNeologismo),
+            rasgosGramaticales: Array.isArray(f.rasgosGramaticales)
+              ? [...f.rasgosGramaticales]
+              : [],
+            etiquetaOriginal: f.etiquetaOriginal ?? null,
           })),
         );
       }
@@ -411,6 +440,9 @@ export function SentidoEditorPage() {
   const isRatificado = sentido?.estado === 'ratificado';
   const mediaItems = mediaData?.items ?? [];
   const primaryLema = formas[0]?.lema ?? '';
+  const selectableAbreviaturas = (abreviaturas ?? []).filter(
+    (abrev) => !CATEGORIAS_EXCLUIDAS_SELECT.has(abrev.codigo.trim().toLowerCase()),
+  );
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -561,7 +593,10 @@ export function SentidoEditorPage() {
                   </h2>
                   <p className="text-xs text-[var(--admin-text-muted)] mt-0.5">
                     Permite registrar múltiples variantes dialectales, acepciones homónimas y
-                    neologismos.
+                    neologismos. Las variantes dialectales (<code>V. 1</code>–<code>V. 3</code>) se
+                    registran en <strong>Variante Dialectal / Nota</strong> (no en Categoría
+                    Gramatical), y los términos adicionales del mismo sentido se agregan con{' '}
+                    <strong>+ Añadir forma / variante</strong>.
                   </p>
                 </div>
                 <AdminButton type="button" variant="secondary" size="sm" onClick={addForma}>
@@ -632,7 +667,16 @@ export function SentidoEditorPage() {
                             updateForma(idx, { categoriaGramatical: e.target.value })
                           }
                         >
-                          {abreviaturas?.map((abrev) => (
+                          <option value="">Sin categoría gramatical</option>
+                          {forma.categoriaGramatical.trim() !== '' &&
+                            !selectableAbreviaturas.some(
+                              (abrev) => abrev.codigo === forma.categoriaGramatical,
+                            ) && (
+                              <option value={forma.categoriaGramatical}>
+                                {forma.categoriaGramatical} (valor actual preservado)
+                              </option>
+                            )}
+                          {selectableAbreviaturas.map((abrev) => (
                             <option key={abrev.id} value={abrev.codigo}>
                               {abrev.codigo} — {abrev.etiquetaCompleta}
                             </option>
@@ -911,13 +955,15 @@ export function SentidoEditorPage() {
             </div>
             {canWriteMedia && (
               <div className="flex flex-wrap items-center gap-2">
-                <AdminButton
-                  variant="secondary"
-                  size="md"
-                  onClick={() => setIsLinkExistingModalOpen(true)}
-                >
-                  Vincular medio existente
-                </AdminButton>
+                {canReadMedia && (
+                  <AdminButton
+                    variant="secondary"
+                    size="md"
+                    onClick={() => setIsLinkExistingModalOpen(true)}
+                  >
+                    Vincular medio existente
+                  </AdminButton>
+                )}
                 <AdminButton variant="accent" size="md" onClick={() => setIsMediaModalOpen(true)}>
                   <svg
                     aria-hidden="true"

@@ -5,7 +5,7 @@
  * - Tabla responsiva (@container) de recursos multimedia (audio, imagen y video cultural).
  * - Filtros por tipo, estado (borrador/ratificado) y texto.
  * - Previsualización directa de audio (AudioPlayButton), imágenes y videos (CulturalMediaLightbox).
- * - Acciones de ratificación comunitaria (media:write) y borrado lógico (media:delete).
+ * - Acciones de edición (media:write), ratificación comunitaria (taxonomy:ratify) y borrado lógico (media:delete).
  * - Modal de carga y catalogación comunitaria (AdminMediaUploadModal).
  */
 
